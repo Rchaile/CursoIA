@@ -1,0 +1,44 @@
+# 12 · Checklist Entrega 2 (Nivel 2)
+
+Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corrección · repo público con **commits progresivos** (un solo commit = desaprobado) · prohibido subir .zip · con confidencialidad: código sanitizado + **datos sintéticos**.
+
+## Primera página: tabla de acceso directo
+| Recurso | Estado | Dónde se obtiene |
+|---|---|---|
+| Repositorio GitHub público | ☐ | — |
+| Aplicación en vivo | ☐ | `11-despliegue.md` |
+| Swagger / logs / dashboard | ☐ | `/api/docs`; opcional Grafana o endpoint `/salud` |
+| Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
+
+## Ficha técnica
+Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organización, abstract ≤ 250 palabras actualizado con lo efectivamente construido).
+
+## Matriz de evaluación
+| Criterio | Peso | Qué presentamos | Archivo fuente | ☐ |
+|---|---|---|---|---|
+| App funcionando y enlaces verificables | 30 % | URL viva + repo con historial | `09-plan`, `11-despliegue` | ☐ |
+| Arquitectura y stack justificado | 20 % | Diagrama de arquitectura completo (frontend, API, motor IA, caché*, BD) + UML de secuencia + tabla de stack | `03-arquitectura`, `06-rag-ia` | ☐ |
+| UX/UI (Nielsen + usuarios) | 20 % | 5+ heurísticas con capturas + prueba con usuario real | `08-ux-pantallas`, `10-pruebas` | ☐ |
+| Reflexión crítica IA local | 20 % | 4 preguntas respondidas (ver abajo) + captura de Ollama | este archivo | ☐ |
+| Ciberseguridad OWASP | 10 % | ≥ 4 riesgos mitigados **en código**, con ruta al archivo | `07-seguridad` | ☐ |
+\* Capa de caché: explicar que no se usa caché de respuestas (cada consulta depende de fecha y texto); sí `keep_alive` del modelo en Ollama, `shared_buffers` de PostgreSQL y caché HTTP de estáticos.
+
+## Sección 3 · Evidencia empírica
+- [ ] Captura 1: Login.
+- [ ] Captura 2: Nueva consulta / flujo central.
+- [ ] Captura 3: Sugerencia con citas, vigencia y anonimización.
+- [ ] Extra: bandeja de aprobación, documento "Para revisión", caso EX-03.
+- [ ] Logs reales: request 200 con ms + `ia.generar` con tokens.
+
+## Sección 6 · Registro de co-work
+Completar desde `14-registro-cowork.md` (herramienta, uso, evaluación crítica) + reflexión: qué hubiera tardado el triple sin IA y qué fallo grave tuvo que corregir la programadora.
+
+## Sección 7 · IA local — borrador de respuestas
+1. **Sustitución de componentes.** En AIMA no hay llamadas a la nube: generación, embeddings y clasificación corren en Ollama. Analizar qué haría un diseño cloud típico (GPT-4o para generar, `text-embedding-3` para vectores) y el costo evitado (~7,7 M tokens de entrada y 1,3 M de salida al mes según la Primera Entrega).
+2. **Aporte al negocio.** Datos de salud bajo Ley 25.326: operar sin internet convierte un proyecto inviable en viable; además costo marginal cero por consulta y repago del hardware estimado en < 45 días hábiles.
+3. **Transformación profesional.** Aprendizajes concretos medidos en el VPS: VRAM/RAM por modelo, cuantización Q4, efecto de `num_ctx` y `keep_alive`, latencia de carga en frío vs. en caliente, tokens/s en CPU vs. GPU.
+4. **Limitaciones.** Latencia real medida (p50/p90) frente a RNF-06; degradación de razonamiento de un 3B (citas incompletas, español menos natural); límite de contexto que obliga a k=3–4 fragmentos; concurrencia limitada (`OLLAMA_NUM_PARALLEL`). Mitigaciones: confianza determinística, validación de citas, timeout + modo manual.
+- [ ] Captura opcional: `ollama run qwen2.5:3b-instruct` respondiendo una pregunta sobre el SIA con un fragmento del modelo de datos.
+
+## Guía visual
+Portada sin estética caricaturesca; profesionales de 40–60 años. Hay un prompt sugerido en la plantilla de la cátedra.

@@ -1,0 +1,36 @@
+# Hooks de pre-commit de AIMA (docs/07-seguridad.md: "Exposición de secretos").
+# Instalar una vez:   pip install pre-commit && pre-commit install
+# Correr a mano:      pre-commit run --all-files
+# Actualizar revs:    pre-commit autoupdate   (revisar el diff antes de commitear)
+
+repos:
+  # --- Secretos: bloquea el commit si hay credenciales en lo que se está commiteando ---
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  # --- Higiene general ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+      - id: detect-private-key
+
+  # --- Python: lint + formato (config en backend/pyproject.toml) ---
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(backend|login-mock)/
+        types_or: [python, pyi]
+      - id: ruff-format
+        files: ^(backend|login-mock)/
+        types_or: [python, pyi]

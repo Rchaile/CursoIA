@@ -1,0 +1,8 @@
+# Normalización de fin de línea (el repo se edita desde Windows y Linux)
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+# Binarios
+*.png binary
+*.pdf binary

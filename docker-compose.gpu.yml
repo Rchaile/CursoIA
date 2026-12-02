@@ -1,0 +1,14 @@
+# Override para servidores con GPU NVIDIA (servidor institucional de la Etapa 1).
+# Requisitos en el host: driver NVIDIA + NVIDIA Container Toolkit.
+# Uso: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# Con GPU, en .env: IA_MODELO_LLM=llama3.1:8b (o qwen2.5:14b) e IA_TIMEOUT_S=8.5
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -1,0 +1,42 @@
+# TAREAS — Tablero del orquestador
+
+Fuente: `docs/09-plan-implementacion.md`. El orquestador lee y actualiza este archivo; la desarrolladora puede reordenar.
+Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` · `DIFERIDA`.
+
+| ID | Día | Tarea | Agente | Depende de | Verifica (CP/HU) | Estado |
+|---|---|---|---|---|---|---|
+| T-01 | 0 | Repo con docs, .gitignore, .env.example, pre-commit (gitleaks, ruff) | devops | — | — | HECHA |
+| T-02 | 0 | Compose db + ollama + ollama-init; verificar modelos y latencia | devops | T-01 | script verificar-ollama | PENDIENTE |
+| T-03 | 0 | Backend base: config, logging JSON, /salud | backend-api | T-02 | /api/v1/salud ok | PENDIENTE |
+| T-04 | 0 | Frontend base Vite + React + TS, layout y router | frontend-ux | T-01 | build ok | PENDIENTE |
+| T-05 | 0 | Datos sintéticos: 3 documentos × 2 versiones, CSV, PNG, PDF vacío, consultas.jsonl | datos-db | T-01 | docs/10 tabla | PENDIENTE |
+| T-06 | 1 | Modelos SQLAlchemy + migración inicial Alembic (enums, constraints, HNSW) | datos-db | T-03 | CP-08 (constraint) | PENDIENTE |
+| T-07 | 1 | Seed: catálogos, módulos, secciones, perfiles, usuarios | datos-db | T-06 | — | PENDIENTE |
+| T-08 | 1 | Login delegado + sesión + require_perfil + /sesion/yo; EX-04 | seguridad-privacidad | T-06 | HU-01, CP-10 | PENDIENTE |
+| T-09 | 1 | Módulo auditoría (registrar en misma transacción) | backend-api | T-06 | RF-23 | PENDIENTE |
+| T-10 | 1 | Pantalla 0 (login) + manejo de sesión en front | frontend-ux | T-08, T-04 | HU-01 | PENDIENTE |
+| T-11 | 1 | Gateway IA: embeddings, generar, timeout, circuit breaker, logs de tokens | ia-rag | T-03 | CP-04 | PENDIENTE |
+| T-12 | 1 | Documentación: alta documento/versión, hash, solapamiento, encolado | backend-api | T-06, T-09 | CP-08, HU-07 | PENDIENTE |
+| T-13 | 1 | Cola SKIP LOCKED + worker de ingesta (extracción, EX-09, fragmentación, embeddings) | ia-rag | T-11, T-12 | CP-08, EX-09 | PENDIENTE |
+| T-14 | 1 | Pantalla 7 (documentos y estados) | frontend-ux | T-12, T-10 | HU-07 | PENDIENTE |
+| T-15 | 2 | Anonimizador entrada/salida (regex + disparadores) | seguridad-privacidad | T-03 | CP-11, HU-16 | PENDIENTE |
+| T-16 | 2 | Consultas: registro, bandeja, detalle, máquina de estados, pertenencia | backend-api | T-08, T-09, T-15 | CP-01, CP-09 | PENDIENTE |
+| T-17 | 2 | Recuperador pgvector: vigencia + RRF + EX-06 + RF-11 | ia-rag | T-13 | CP-02 | PENDIENTE |
+| T-18 | 2 | Asistente: prompt, validación de citas, confianza, EX-01/03/07/08/10 | ia-rag | T-15, T-16, T-17 | CP-03, CP-04, CP-05, CP-11, CP-12 | PENDIENTE |
+| T-19 | 2 | Pantallas 1, 1b, 2, 3, 3b | frontend-ux | T-16, T-18 | HU-02..04, Nielsen 1/2/5 | PENDIENTE |
+| T-20 | 2 | Despliegue en VPS con HTTPS + recorrido sintético | devops | T-19 | /salud público, demo | PENDIENTE |
+| T-21 | 3 | Respuesta final, marcas, copiar, cierre, derivación y retorno Nivel 2, revisión EX-08 | backend-api | T-18 | CP-06, HU-15, HU-17..19 | PENDIENTE |
+| T-22 | 3 | Pantallas 4 y 5 | frontend-ux | T-21 | Nielsen 3/9 | PENDIENTE |
+| T-23 | 3 | Conocimiento: bandeja, aprobar/rechazar (autor ≠ aprobador), indexación, uso como [C#] | backend-api + ia-rag | T-21, T-13 | CP-07, CP-10 | PENDIENTE |
+| T-24 | 3 | Pantalla 6 (bandeja de aprobación) | frontend-ux | T-23 | HU-06 | PENDIENTE |
+| T-25 | 3 | Rate limit, cabeceras, pruebas XSS/SQLi/prompt injection | seguridad-privacidad | T-18 | CP-12 | PENDIENTE |
+| T-26 | 3 | Set de evaluación RAG + script evaluar; calibrar umbrales | qa-pruebas | T-18 | eval.jsonl | PENDIENTE |
+| T-27 | 3 | (Si hay tiempo) Tablero, visor de auditoría, clasificación por catálogo | backend-api + frontend-ux | T-21 | HU-09, HU-11, HU-14 | PENDIENTE |
+| T-28 | 4 | Capturas, logs con tokens/ms, captura de Ollama | devops + documentador-entrega | T-20 | sección 3 | PENDIENTE |
+| T-29 | 4 | Checklist entrega, reflexión IA local, registro co-work, documento final | documentador-entrega | T-28 | docs/12 | PENDIENTE |
+| T-30 | 4 | Verificación final: app viva, healthcheck, restart, video plan B | devops | T-29 | docs/12 | PENDIENTE |
+
+## Bitácora de delegaciones
+| Fecha | Tarea | Agente | Resultado | Vueltas de corrección | Commit |
+|---|---|---|---|---|---|
+| 2026-12-02 | T-01 | devops (+ ia-rag formato) | QA RECHAZADO (ruff-format en 3 archivos) → corregido; revisor CON OBSERVACIONES. Pendientes: tag ollama y env_file opcional (T-02), secret_key (T-03), job pytest en CI, docs/07 .env | 1 | chore(repo): estructura inicial |

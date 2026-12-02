@@ -1,0 +1,22 @@
+# Secretos: nunca entran a la imagen
+.env
+.env.*
+
+# Entornos y cachés locales
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# La imagen de producción no necesita los tests
+tests/
+
+# Varios
+.git/
+Dockerfile
+.dockerignore

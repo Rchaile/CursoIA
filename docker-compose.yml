@@ -1,0 +1,125 @@
+# AIMA — Docker Compose
+# Por defecto levanta solo la base y la IA:      docker compose up -d
+# Con la aplicación completa:                     docker compose --profile app up -d --build
+# En un servidor con GPU NVIDIA agregar:          -f docker-compose.yml -f docker-compose.gpu.yml
+
+name: aima
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${DB_NAME:-aima}
+      POSTGRES_USER: ${DB_USER:-aima_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-aima_app} -d ${DB_NAME:-aima}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    # Sin "ports": la base no queda expuesta fuera de la red de Docker.
+
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}     # evita recargar el modelo en cada consulta
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}   # consultas simultáneas por modelo
+      OLLAMA_MAX_LOADED_MODELS: 2                      # LLM + embeddings a la vez
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    # Sin "ports": Ollama no tiene autenticación; solo lo ven los contenedores.
+    # Para probar desde el host en desarrollo, descomentar (solo localhost):
+    # ports:
+    #   - "127.0.0.1:11434:11434"
+
+  # Descarga los modelos una vez (idempotente: si ya están, termina enseguida).
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for m in ${IA_MODELO_EMB:-bge-m3} ${IA_MODELO_LLM:-qwen2.5:3b-instruct}; do
+          echo ">> Descargando $$m"
+          ollama pull $$m
+        done
+        echo ">> Modelos disponibles:"
+        ollama list
+    restart: "no"
+
+  # ---------- Aplicación (profile "app") ----------
+  login-mock:
+    profiles: ["app"]
+    build: ./login-mock
+    # Solo recibe la contraseña de demo; no necesita el resto de los secretos de .env.
+    environment:
+      LOGIN_MOCK_PASSWORD: ${LOGIN_MOCK_PASSWORD:?Definir LOGIN_MOCK_PASSWORD en .env}
+    restart: unless-stopped
+
+  backend:
+    profiles: ["app"]
+    build: ./backend
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    volumes:
+      - archivos:/data/archivos
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers
+    restart: unless-stopped
+    # En desarrollo local, para usar Swagger en http://localhost:8000/api/docs:
+    # ports:
+    #   - "127.0.0.1:8000:8000"
+
+  worker:
+    profiles: ["app"]
+    build: ./backend
+    env_file: .env
+    command: python -m app.workers.run
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    volumes:
+      - archivos:/data/archivos
+    restart: unless-stopped
+
+  proxy:
+    profiles: ["app"]
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv/frontend:ro
+      - caddy_data:/data
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ollama:
+  archivos:
+  caddy_data:

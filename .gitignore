@@ -1,0 +1,60 @@
+# --- Secretos (CLAUDE.md principio 9) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# --- Node / frontend ---
+node_modules/
+frontend/dist/
+npm-debug.log*
+
+# --- Datos locales: solo se versionan los sintéticos ---
+/data/*
+!/data/sinteticos/
+*.dump
+*.sql.gz
+*.backup
+*.bak
+backups/
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Editor / SO ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Documentos sueltos: nunca versionar documentos reales ni dumps ---
+# (los sintéticos de data/sinteticos/ sí se versionan; la excepción va después)
+*.pdf
+*.docx
+*.xlsx
+*.sql
+!data/sinteticos/**
+
+# --- Configuración local de asistentes ---
+.claude/settings.local.json
+.claude/*.local.*
