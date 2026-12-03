@@ -4,6 +4,9 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
 
 - `ACCESO_DENEGADO`: docs/07 (matriz de permisos) y docs/10 CP-09 — recurso ajeno → 404 + auditoría.
 - `LOGIN_SERVICIO_NO_DISPONIBLE`: docs/07 (EX-04) — login institucional caído → 503 + auditoría.
+- `DOCUMENTO_CREADO`, `VERSION_CARGADA`, `VERSION_DADA_DE_BAJA`: T-12 (HU-07, `POST /documentos`,
+  `POST /documentos/{id}/versiones` y `POST /versiones/{id}/baja`). Nombres aprobados por la
+  desarrolladora (2026-12-03); falta sumarlos a docs/07.
 
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
@@ -20,3 +23,6 @@ from enum import StrEnum
 class Accion(StrEnum):
     ACCESO_DENEGADO = "ACCESO_DENEGADO"
     LOGIN_SERVICIO_NO_DISPONIBLE = "LOGIN_SERVICIO_NO_DISPONIBLE"
+    DOCUMENTO_CREADO = "DOCUMENTO_CREADO"
+    VERSION_CARGADA = "VERSION_CARGADA"
+    VERSION_DADA_DE_BAJA = "VERSION_DADA_DE_BAJA"

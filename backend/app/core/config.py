@@ -9,11 +9,14 @@ Reglas:
 """
 
 from functools import lru_cache
+from pathlib import Path, PurePosixPath
 
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LONGITUD_MINIMA_SECRET_KEY = 32
+# Raíz del backend (…/backend): ARCHIVOS_DIR nunca puede quedar dentro del código fuente.
+_RAIZ_BACKEND = Path(__file__).resolve().parents[2]
 PLACEHOLDERS_INSEGUROS = ("CAMBIAR", "dev-inseguro")
 
 
@@ -43,6 +46,10 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Originales de documentación (docs/06: ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}).
+    # Volumen `archivos` en docker-compose; nunca dentro del repo.
+    archivos_dir: Path = Path("/data/archivos")
+
     @field_validator("secret_key")
     @classmethod
     def _validar_secret_key(cls, v: SecretStr) -> SecretStr:
@@ -70,6 +77,22 @@ class Settings(BaseSettings):
             )
         if not valor.startswith("postgresql"):
             raise ValueError("DATABASE_URL debe ser una URL de PostgreSQL (postgresql+psycopg://...).")
+        return v
+
+    @field_validator("archivos_dir")
+    @classmethod
+    def _validar_archivos_dir(cls, v: Path) -> Path:
+        # Se acepta una ruta absoluta del sistema actual o una POSIX (/data/archivos en el contenedor).
+        if not (v.is_absolute() or PurePosixPath(v.as_posix()).is_absolute()):
+            raise ValueError("ARCHIVOS_DIR debe ser una ruta absoluta (p. ej. /data/archivos).")
+        resuelta = v.resolve()
+        raices = [_RAIZ_BACKEND]
+        if (_RAIZ_BACKEND.parent / ".git").exists():
+            raices.append(_RAIZ_BACKEND.parent)
+        if any(resuelta == r or r in resuelta.parents for r in raices):
+            raise ValueError(
+                "ARCHIVOS_DIR no puede estar dentro del repositorio (usar el volumen /data/archivos)."
+            )
         return v
 
     @field_validator("log_level")

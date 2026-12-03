@@ -45,7 +45,13 @@ EMAIL_FICTICIO = "persona.ficticia@ejemplo.test"
 
 # ============================================================================ sin base
 def test_catalogo_contiene_solo_acciones_documentadas():
-    assert {a.value for a in Accion} == {"ACCESO_DENEGADO", "LOGIN_SERVICIO_NO_DISPONIBLE"}
+    assert {a.value for a in Accion} == {
+        "ACCESO_DENEGADO",
+        "LOGIN_SERVICIO_NO_DISPONIBLE",
+        "DOCUMENTO_CREADO",
+        "VERSION_CARGADA",
+        "VERSION_DADA_DE_BAJA",
+    }
 
 
 def test_accion_fuera_de_catalogo_falla_sin_tocar_la_base():
@@ -202,6 +208,15 @@ def test_limite_documentado_fecha_real_se_acepta():
 def test_rutas_con_uuid_y_fechas_legitimas_se_aceptan(ruta):
     valor = ruta.format(u=uuid.uuid4(), u2=uuid.uuid4(), U=str(uuid.uuid4()).upper())
     assert validar_detalle({"ruta": valor}) == {"ruta": valor}
+
+
+def test_claves_de_documentacion_numero_version_y_formato():
+    # T-12: claves propias para no reutilizar `cantidad`/`codigo` con otro sentido.
+    detalle = {"numero_version": 3, "formato": "pdf"}
+    assert validar_detalle(detalle) == detalle
+    for invalido in ({"numero_version": 30111222}, {"formato": DNI_FICTICIO}, {"formato": "texto libre"}):
+        with pytest.raises(AuditoriaInvalida):
+            validar_detalle(invalido)
 
 
 def test_detalle_valido_con_uuid_fecha_y_codigos():

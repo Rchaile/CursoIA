@@ -82,6 +82,8 @@ CLAVES_DETALLE = frozenset(
         "servicio",
         "campo",
         "cantidad",
+        "numero_version",  # T-12: número de versión de un documento
+        "formato",  # T-12: formato de archivo (pdf, jpg, png, csv, txt)
     }
 )
 MAX_LARGO_STRING = 200
