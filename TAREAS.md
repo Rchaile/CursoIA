@@ -10,12 +10,12 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | T-03 | 0 | Backend base: config, logging JSON, /salud | backend-api | T-02 | /api/v1/salud ok | HECHA |
 | T-04 | 0 | Frontend base Vite + React + TS, layout y router | frontend-ux | T-01 | build ok | HECHA |
 | T-05 | 0 | Datos sintéticos: 3 documentos × 2 versiones, CSV, PNG, PDF vacío, consultas.jsonl | datos-db | T-01 | docs/10 tabla | HECHA |
-| T-06 | 1 | Modelos SQLAlchemy + migración inicial Alembic (enums, constraints, HNSW) | datos-db | T-03 | CP-08 (constraint) | PENDIENTE |
+| T-06 | 1 | Modelos SQLAlchemy + migración inicial Alembic (enums, constraints, HNSW) | datos-db | T-03 | CP-08 (constraint) | HECHA |
 | T-07 | 1 | Seed: catálogos, módulos, secciones, perfiles, usuarios | datos-db | T-06 | — | PENDIENTE |
 | T-08 | 1 | Login delegado + sesión + require_perfil + /sesion/yo; EX-04 | seguridad-privacidad | T-06 | HU-01, CP-10 | PENDIENTE |
 | T-09 | 1 | Módulo auditoría (registrar en misma transacción) | backend-api | T-06 | RF-23 | PENDIENTE |
 | T-10 | 1 | Pantalla 0 (login) + manejo de sesión en front | frontend-ux | T-08, T-04 | HU-01 | PENDIENTE |
-| T-11 | 1 | Gateway IA: embeddings, generar, timeout, circuit breaker, logs de tokens | ia-rag | T-03 | CP-04 | PENDIENTE |
+| T-11 | 1 | Gateway IA: embeddings, generar, timeout, circuit breaker, logs de tokens | ia-rag | T-03 | CP-04 | HECHA |
 | T-12 | 1 | Documentación: alta documento/versión, hash, solapamiento, encolado | backend-api | T-06, T-09 | CP-08, HU-07 | PENDIENTE |
 | T-13 | 1 | Cola SKIP LOCKED + worker de ingesta (extracción, EX-09, fragmentación, embeddings) | ia-rag | T-11, T-12 | CP-08, EX-09 | PENDIENTE |
 | T-14 | 1 | Pantalla 7 (documentos y estados) | frontend-ux | T-12, T-10 | HU-07 | PENDIENTE |
@@ -45,3 +45,5 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | 2026-12-03 | T-03 | backend-api | QA APROBADO (45 tests, prueba real /salud 200/degradado/503); revisor CON OBSERVACIONES. Pendientes: campo 422, rutas de test aisladas, cache get_engine, connect_timeout 2 s, traceback de arranque en log, LOG_LEVEL en docs, /api/docs en prod, ping IA → gateway (T-11) | 0 | feat(core) |
 | 2026-12-03 | T-04 | frontend-ux | QA y revisor CON OBSERVACIONES (axe 0 violaciones salvo h1 en Inicio admin). Pendientes: Node 20 en engines/.nvmrc, foco inicial (skip-link, Cancelar en diálogo), useId en diálogo, h1 Inicio, 502/504 mensaje, job frontend en CI, forma SesionYo a aprobar (T-08), ESLint 9 | 0 | feat(frontend) |
 | 2026-12-03 | T-05 | datos-db | Revisor RECHAZADO (avisos esperados de C01 y C15 contra contrato) → corregido; QA CON OBSERVACIONES. Agregada C17 demo, manifiesto estructurado. Pendientes docs: CUIL -0 en docs/10, demo v1/v2 en docs/08 y docs/05, orden regex en docs/07, catálogos TIPO_DOCUMENTO/AREA en docs/04 | 1 | feat(datos) |
+| 2026-12-03 | T-06 | datos-db | Revisor RECHAZADO (docs/04 no reflejaba hash UNIQUE global, triggers de auditoría, IDENTITY, trazabilidad sin FK) → docs/04 actualizado por documentador; QA CON OBSERVACIONES (+30 tests). Menores corregidos: naming_convention PK/FK (primer intento duplicó nombres de CHECK y alembic check no lo vio; lo atrapó un test), tests de error por INSERT, test de reversibilidad. Pendientes: Postgres en CI y TZ Argentina (devops), índices por tarea, iterative_scan (T-17), servicio no deduce motivo por SQLSTATE (T-12) | 1 | feat(datos): modelos y migración |
+| 2026-12-03 | T-11 | ia-rag | QA BLOQUEANTE (httpx.DecodingError escapaba sin tipar) → corregido + NaN/bool en embeddings, escape de delimitador, cliente por loop; revisor CON OBSERVACIONES. Pendientes: /salud con gateway.ping/estado_circuito y cerrar_gateway en lifespan (backend-api), CAMPOS_PERMITIDOS del log, timeout propio de embeddings, docs/05 firmas | 1 | feat(gateway_ia) |
