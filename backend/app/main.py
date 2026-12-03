@@ -1,31 +1,42 @@
-from fastapi import FastAPI
-from sqlalchemy import create_engine, text
+"""Punto de entrada FastAPI. Los routers de cada módulo se incluyen bajo `PREFIJO_API`."""
 
-from app.core.config import get_settings
-from app.gateway_ia.client import estado_ia
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.core.config import ConfigError, get_settings
+from app.core.errors import registrar_manejadores
+from app.core.logging import RequestIdMiddleware, configurar_logging
+from app.core.salud import router as salud_router
+
+PREFIJO_API = "/api/v1"
+
+configurar_logging()
+log = logging.getLogger("aima")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Falla rápido con un mensaje claro si la configuración es insegura o incompleta.
+    try:
+        settings = get_settings()
+    except ConfigError as exc:
+        log.critical(str(exc))
+        raise
+    logging.getLogger().setLevel(settings.log_level)
+    log.info("backend AIMA iniciado")
+    yield
+
 
 app = FastAPI(
     title="AIMA — Asistente Inteligente Mesa de Ayuda",
     version="0.1.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
-
-_engine = create_engine(get_settings().database_url, pool_pre_ping=True)
-
-
-def _estado_db() -> dict:
-    try:
-        with _engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-        return {"ok": True}
-    except Exception:  # noqa: BLE001 — no exponer detalles internos
-        return {"ok": False, "detalle": "Base de datos no disponible"}
-
-
-@app.get("/api/v1/salud", tags=["salud"])
-async def salud() -> dict:
-    db = _estado_db()
-    ia = await estado_ia()
-    # La app sigue "ok" aunque la IA falle: el registro de consultas no depende de ella (RNF-07).
-    return {"ok": db["ok"], "db": db, "ia": ia}
+app.add_middleware(RequestIdMiddleware)
+registrar_manejadores(app)
+app.include_router(salud_router, prefix=PREFIJO_API)
