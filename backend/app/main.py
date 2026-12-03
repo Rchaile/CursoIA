@@ -1,4 +1,9 @@
-"""Punto de entrada FastAPI. Los routers de cada módulo se incluyen bajo `PREFIJO_API`."""
+"""Punto de entrada FastAPI. Los routers de cada módulo se incluyen bajo `PREFIJO_API`.
+
+El router de auditoría (`app.modules.auditoria.router`) NO se monta todavía: depende de
+`require_perfil("AUDITOR")`, que llega con T-08. Hasta entonces el endpoint no existe (ver el
+docstring de ese router).
+"""
 
 import logging
 from collections.abc import AsyncIterator
@@ -10,6 +15,7 @@ from app.core.config import ConfigError, get_settings
 from app.core.errors import registrar_manejadores
 from app.core.logging import RequestIdMiddleware, configurar_logging
 from app.core.salud import router as salud_router
+from app.gateway_ia import cerrar_gateway
 
 PREFIJO_API = "/api/v1"
 
@@ -27,7 +33,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         raise
     logging.getLogger().setLevel(settings.log_level)
     log.info("backend AIMA iniciado")
-    yield
+    try:
+        yield
+    finally:
+        # Cierre limpio del cliente HTTP del gateway de IA (conexiones keep-alive a Ollama). Una falla
+        # acá no debe impedir el apagado ni filtrar detalles: solo se loguea el tipo de excepción.
+        try:
+            await cerrar_gateway()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("no se pudo cerrar el gateway de IA (%s)", type(exc).__name__)
 
 
 app = FastAPI(

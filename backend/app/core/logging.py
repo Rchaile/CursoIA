@@ -34,7 +34,24 @@ _REQUEST_ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 # Únicos campos extra que el formateador emite; cualquier otro `extra` se ignora a propósito.
-CAMPOS_PERMITIDOS = ("ruta", "metodo", "status", "duracion_ms", "evento", "componente")
+# Desde `modelo`, campos del log del gateway de IA (valores no sensibles: nombre de modelo,
+# conteos de tokens, resultado y estado del circuito). La operación del gateway viaja en `evento`
+# (`ia.generar`, `ia.embeddings`...).
+# `resultado` admite SOLO códigos cortos (`ok`, `timeout`, `circuito_abierto`...), NUNCA texto:
+# ni respuestas del modelo, ni mensajes de excepción, ni nada derivado de la consulta.
+CAMPOS_PERMITIDOS = (
+    "ruta",
+    "metodo",
+    "status",
+    "duracion_ms",
+    "evento",
+    "componente",
+    "modelo",
+    "tokens_in",
+    "tokens_out",
+    "resultado",
+    "circuito",
+)
 
 log_acceso = logging.getLogger("aima.http")
 
