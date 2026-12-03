@@ -58,6 +58,8 @@ Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consu
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
+-- vector: la crea infra/db-init/01-extension-vector.sh en volúmenes nuevos y la migración
+-- inicial de Alembic la repite (IF NOT EXISTS) como red de seguridad (ADR-008).
 -- Nota: el orden de creación en Alembic debe respetar FKs
 -- (conocimiento antes que fuentes_citadas; los enums antes que las tablas).
 

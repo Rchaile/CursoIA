@@ -87,7 +87,7 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | RNF-03 | Modelo local: nada sale a terceros | Ollama en el mismo host, sin API keys externas |
 | RNF-04 | Datos de afiliados siempre anonimizados en respuestas (Ley 25.326) | CP-11 |
 | RNF-05 | Solo fuentes internas vigentes; sin fuente no responde | CP-02, CP-03 |
-| RNF-06 | Sugerencia ≤ 10 s (90 %); búsquedas ≤ 3 s | Medir `tiempo_procesamiento_ms`; en VPS sin GPU se documenta el desvío |
+| RNF-06 | Sugerencia ≤ 10 s (90 %); búsquedas ≤ 3 s | Medir `tiempo_procesamiento_ms`; en VPS sin GPU se documenta el desvío. **Nota (2026-12-03, ADR-003):** en CPU no se cumple (PC de desarrollo: ~33 s estimados); `IA_TIMEOUT_S` se fija al valor medido en el VPS y el desvío se reporta como hallazgo de IA local. Con GPU se mantiene 8,5 s |
 | RNF-07 | Si falla la IA, el registro sigue funcionando | CP-04 |
 | RNF-08 | Escalable a más módulos sin rediseño | `RecuperadorInterface`, módulo como FK |
 | RNF-09 | Español, sin capacitación, registrar en ≤ 3 pasos | Prueba con usuario |

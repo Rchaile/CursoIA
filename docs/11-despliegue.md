@@ -15,6 +15,8 @@ Firewall: solo 22 (con clave SSH) y 443/80. PostgreSQL y Ollama **sin puertos pu
 |---|---|
 | `docker-compose.yml` | `db` (PostgreSQL 16 + pgvector), `ollama`, `ollama-init` (descarga modelos), y con `--profile app`: `login-mock`, `backend`, `worker`, `proxy` (Caddy) |
 | `docker-compose.gpu.yml` | Override que reserva la GPU NVIDIA para `ollama` (servidor institucional) |
+| `docker-compose.dev.yml` | Override **solo para desarrollo**: publica `db` (5432) y `ollama` (11434) únicamente en `127.0.0.1`. No usar en el VPS ni en la institución |
+| `infra/db-init/` | Scripts de inicialización de PostgreSQL (`01-extension-vector.sh` crea la extensión `vector` en un volumen nuevo; ver ADR-008) |
 | `infra/Caddyfile` | HTTPS automático, `/api/*` → backend, SPA estática, cabeceras de seguridad |
 | `infra/verificar-ollama.sh` | Lista modelos, prueba embeddings (dim 1024) y mide latencia en frío y en caliente |
 | `.env.example` | Variables; copiar a `.env` |
@@ -25,7 +27,12 @@ Decisiones: **Ollama en contenedor** (no instalación nativa) para tener el mism
 1. Docker: `curl -fsSL https://get.docker.com | sh` y `sudo usermod -aG docker $USER` (reabrir la sesión SSH).
 2. `git clone` del repo, `cp .env.example .env`, completar secretos y `chmod 600 .env`. Con dominio real: `DOMINIO=aima.midominio.com` (registro DNS A apuntando al VPS).
 3. `docker compose up -d` → `docker compose logs -f ollama-init` hasta ver "Modelos disponibles".
-4. `bash infra/verificar-ollama.sh` → anotar la latencia en caliente y ajustar `IA_TIMEOUT_S` (ADR-003). Guardar la salida como evidencia (sección 7).
+4. Medir la IA y fijar el timeout (ADR-003):
+   - `N=10 bash infra/verificar-ollama.sh` (por defecto corre dentro de la red de Compose; `N` = cantidad de corridas en caliente, usar N≥10). Alternativa desde el host: `OLLAMA_HOST_URL=http://127.0.0.1:11434 N=10 bash infra/verificar-ollama.sh`, que requiere el puerto publicado en localhost (`docker-compose.dev.yml`, solo en desarrollo).
+   - Tomar el valor de la línea "Sugerencia para este host (CPU): IA_TIMEOUT_S=…" y fijarlo en el `.env` **del VPS** (con GPU queda 8,5). Recrear `backend` y `worker` para que lo lean.
+   - Verificar que los timeouts de Caddy y uvicorn sean mayores que `IA_TIMEOUT_S`. En CPU considerar `OLLAMA_NUM_PARALLEL=1`.
+   - Pendiente: repetir la medición con el prompt real de la app (k=3, `num_predict`≈120) cuando el asistente esté implementado.
+   - Guardar la salida como evidencia (sección 7). Referencia en PC de desarrollo (16 CPU, sin GPU): sugerencia estimada ~33 s, `IA_TIMEOUT_S` sugerido ≈ 44.
 5. Compilar el frontend (`cd frontend && npm ci && npm run build`, genera `frontend/dist`).
 6. `docker compose --profile app up -d --build` → `docker compose exec backend alembic upgrade head` → `... python -m app.scripts.seed`.
 7. Cargar documentos sintéticos con `referente1` y verificar `https://DOMINIO/api/v1/salud` y el recorrido de demo.

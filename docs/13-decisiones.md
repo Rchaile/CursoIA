@@ -16,6 +16,11 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Contexto:** RNF-06 pide ≤ 10 s y la Primera Entrega fija 8,5 s de timeout asumiendo GPU de 24 GB. Un VPS sin GPU es varias veces más lento.
 - **Decisión:** `qwen2.5:3b-instruct` cuantizado; `IA_TIMEOUT_S` configurable (medir y fijar en el VPS); k=3–4 fragmentos; prompt compacto.
 - **Consecuencias:** menor calidad de redacción; se documenta la latencia medida como hallazgo de la reflexión de IA local. Con GPU se vuelve a 8B–14B y 8,5 s.
+- **Actualización 2026-12-03 (aprobada por la desarrolladora): opciones (a) + (b).**
+  - *Medición en la PC de desarrollo* (16 CPU, sin GPU, Ollama 0.40.19, `qwen2.5:3b-instruct` + `bge-m3`, salida de `infra/verificar-ollama.sh`): embedding 0,07 s; generación ~8 tok/s; procesamiento de prompt ~600 tok/s; sugerencia real estimada ~33 s; el script sugiere `IA_TIMEOUT_S≈44` para ese host. No es todavía la medición del VPS.
+  - *(a) Timeout:* en CPU, `IA_TIMEOUT_S` se fija en el `.env` del host de destino (VPS) al valor que sugiere `infra/verificar-ollama.sh` medido allí; con GPU se mantiene 8,5 s. El incumplimiento de RNF-06 (≤ 10 s) en CPU se documenta como hallazgo para la reflexión sobre IA local (sección 7).
+  - *(b) Carga del prompt:* recuperación con **k=3** fragmentos (antes 3–4), salida limitada a **~120 tokens** (`num_predict`) y prompt compacto.
+  - *Implicancias:* los timeouts de Caddy y uvicorn deben superar `IA_TIMEOUT_S`; en CPU considerar `OLLAMA_NUM_PARALLEL=1`; el mensaje de sistema debe fijar el idioma español (en la prueba el 3B mezcló portugués); antes de fijar el valor definitivo, medir en el VPS con el prompt real de k=3 y N≥10 corridas (pendiente).
 
 ## ADR-004 · Confianza calculada fuera del modelo
 - **Decisión:** la confianza combina similitud de recuperación, cobertura de citas y citas inválidas. No se le pide al LLM que se autoevalúe.
@@ -33,6 +38,12 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Contexto:** Ollama puede instalarse nativo (servicio systemd) o como contenedor.
 - **Decisión:** contenedor `ollama/ollama` dentro del mismo Compose, con volumen persistente para los modelos, servicio `ollama-init` que los descarga y override `docker-compose.gpu.yml` para la GPU institucional.
 - **Consecuencias:** mismo entorno en desarrollo, VPS y servidor institucional (coherente con la Primera Entrega: "contenedores Docker/Podman aislados"); el backend lo alcanza como `http://ollama:11434` sin exponer el puerto; pasar a vLLM es cambiar la imagen y `OLLAMA_URL`. En una PC con poca RAM se admite Ollama nativo solo para desarrollo (`OLLAMA_URL=http://host.docker.internal:11434`).
+
+## ADR-008 · Creación de la extensión `vector` en dos lugares
+- **Fecha:** 2026-12-03 (aprobada por la desarrolladora).
+- **Contexto:** `docker-entrypoint-initdb.d` solo corre al inicializar un volumen vacío. Un volumen preexistente o restaurado, la base de tests, el CI o un PostgreSQL institucional no pasan por ese script.
+- **Decisión:** (a) `infra/db-init/01-extension-vector.sh` crea la extensión al inicializar un volumen nuevo (es `.sh` porque `.gitignore` excluye `*.sql`); (b) la migración inicial de Alembic (T-06) ejecuta `CREATE EXTENSION IF NOT EXISTS vector` como red de seguridad. Si la extensión no existe y el usuario no tiene permiso para crearla, la migración falla con un mensaje claro (no se sigue sin pgvector).
+- **Consecuencias:** las dos vías son idempotentes. Hoy `aima_app` es superusuario (es el `POSTGRES_USER` de la imagen); pasar a un usuario de mínimo privilegio (extensión creada por un DBA, `aima_app` sin `SUPERUSER`) queda **pendiente post-MVP**.
 
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).
