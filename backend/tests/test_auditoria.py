@@ -51,6 +51,7 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "DOCUMENTO_CREADO",
         "VERSION_CARGADA",
         "VERSION_DADA_DE_BAJA",
+        "VERSION_PROCESADA",
     }
 
 

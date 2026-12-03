@@ -159,15 +159,10 @@ def _codigo_tipo_documento(session: Session, tipo_documento_id: int) -> str | No
 
 
 def _encolar_ingesta(session: Session, version_id: uuid.UUID, usuario_id: uuid.UUID | None) -> None:
-    """Encola `INGESTA_DOCUMENTO` en la transacción del llamador (sin commit; lo procesa T-13).
+    """Encola `INGESTA_DOCUMENTO` en la transacción del llamador (sin commit; lo procesa el worker, T-13)."""
+    from app.workers.cola import encolar
 
-    PROVISORIO: inserta con el modelo de `app.workers` porque la cola todavía no expone
-    `encolar(tipo, ref_id, session)` (docs/05, contratos internos). Reemplazar en T-13.
-    """
-    from app.workers.models import Trabajo
-
-    session.add(Trabajo(tipo=TIPO_TRABAJO_INGESTA, ref_id=version_id, creado_por=usuario_id))
-    session.flush()
+    encolar(session, TIPO_TRABAJO_INGESTA, version_id, creado_por=usuario_id)
 
 
 # ---------------------------------------------------------------------------- documentos

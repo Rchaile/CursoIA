@@ -7,6 +7,9 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
 - `DOCUMENTO_CREADO`, `VERSION_CARGADA`, `VERSION_DADA_DE_BAJA`: T-12 (HU-07, `POST /documentos`,
   `POST /documentos/{id}/versiones` y `POST /versiones/{id}/baja`). Nombres aprobados por la
   desarrolladora (2026-12-03); falta sumarlos a docs/07.
+- `VERSION_PROCESADA`: T-13 (worker de ingesta). Acción del sistema (`usuario_id` None) al dejar una
+  versión `INDEXADA` o `PARA_REVISION`; detalle: `estado`, `motivo_codigo`, `cantidad`. Aprobada por la
+  desarrolladora (2026-12-03); falta sumarla a docs/07.
 
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
@@ -26,3 +29,4 @@ class Accion(StrEnum):
     DOCUMENTO_CREADO = "DOCUMENTO_CREADO"
     VERSION_CARGADA = "VERSION_CARGADA"
     VERSION_DADA_DE_BAJA = "VERSION_DADA_DE_BAJA"
+    VERSION_PROCESADA = "VERSION_PROCESADA"

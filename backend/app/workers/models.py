@@ -7,7 +7,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, Integer, Text, Uuid, func, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, Index, Integer, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -32,6 +32,12 @@ class Trabajo(ColumnasTrazabilidad, Base):
     __tablename__ = "trabajos"
     __table_args__ = (
         CheckConstraint("tipo IN ('INGESTA_DOCUMENTO','INDEXAR_CONOCIMIENTO','DEPURACION')", name="tipo"),
+        # Parcial, para el `SKIP LOCKED` del worker (docs/04 "Índices", T-13; migración 0002).
+        Index(
+            "ix_trabajos_disponible_desde_pendientes",
+            "disponible_desde",
+            postgresql_where=text("estado = 'PENDIENTE'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
