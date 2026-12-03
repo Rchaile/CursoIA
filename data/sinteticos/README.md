@@ -12,9 +12,9 @@ python -m pip install --user reportlab==5.1.3 pillow==13.0.0 pypdf==7.2.0
 
 La reproducibilidad byte a byte (y por lo tanto los SHA-256 del manifiesto) depende de estas versiones: otra versión de reportlab o Pillow puede producir PDF/PNG distintos aunque el contenido sea el mismo.
 
-El script hace un autocontrol y termina en `OK` o con la lista de errores: tamaño, texto extraíble, criterio EX-09, ausencia de números de 7+ dígitos en los documentos, estados dentro del enum `estado_version` (docs/04), números de versión no repetidos por documento, que cada versión citada en `consultas.jsonl` esté vigente a la `fecha_problema`, que `version_actual` coincida con la última versión indexada (RF-11), que `VERSION_NO_VIGENTE_A_LA_FECHA` aparezca solo en EX-06 y que EX-10 lleve `FUERA_DE_ALCANCE`.
+El script hace un autocontrol y termina en `OK` o con la lista de errores: tamaño, texto extraíble, criterio EX-09, ausencia de números de 7+ dígitos en los documentos, estados dentro del enum `estado_version` (docs/04), números de versión no repetidos por documento, que cada versión citada en `consultas.jsonl` esté vigente a la `fecha_problema`, que `version_actual` coincida con la última versión indexada (RF-11), que `VERSION_NO_VIGENTE_A_LA_FECHA` aparezca solo en EX-06 y que EX-10 lleve `FUERA_DE_ALCANCE` y que módulos, secciones y códigos de catálogo (`tipo_documento`, `canal`, `area`) existan en el seed (`backend/app/scripts/seed.py`, fuente única de los códigos; el generador lo importa).
 
-`manifiesto.json` tiene, por archivo: documento, módulo, sección, tipo de documento, número de versión, vigencias, formato, SHA-256 y el resultado esperado de la ingesta en campos estructurados:
+`manifiesto.json` tiene, por archivo: documento, módulo, sección, tipo de documento (código del catálogo `TIPO_DOCUMENTO`), número de versión, vigencias, formato, SHA-256 y el resultado esperado de la ingesta en campos estructurados:
 
 - `estado_esperado`: valor de `estado_version` (docs/04) al terminar la ingesta (`INDEXADA`, `PARA_REVISION`), o `null` si la carga se rechaza.
 - `rechazo`: `"SOLAPAMIENTO"` (409 por constraint `EXCLUDE`), `"HASH_DUPLICADO"` o `null`.
@@ -25,6 +25,8 @@ El script hace un autocontrol y termina en `OK` o con la lista de errores: tama�
 ## Documentos
 
 Todos pertenecen al módulo `SIA`. Las vigencias son inclusivas en ambos extremos (`daterange '[]'`).
+
+Tipo de documento (`TIPO_DOCUMENTO`, catálogo aprobado, docs/04): Manual de Circuitos SIA → `MANUAL_USUARIO`; Normativa Internación Domiciliaria → `NORMATIVA`; Guía de Errores Frecuentes SIA → `GUIA_USO`; Circular Interna de Afiliaciones (PNG) → `MEMORANDUM`; planillas CSV, `pdf_vacio.pdf` e `imagen_ruidosa.png` → `OTROS`.
 
 | Archivo | Documento / versión | Sección | Vigencia | Diferencia clave | Resultado esperado | CP |
 |---|---|---|---|---|---|---|
@@ -50,6 +52,8 @@ Fechas de cambio de vigencia útiles para probar los bordes: 2025-12-31 / 2026-0
 ## Consultas (`consultas.jsonl`)
 
 Una consulta por línea, JSON UTF-8. Campos: `id`, `casos_prueba`, `modulo`, `canal`, `area`, `solicitante`, `fecha_problema`, `texto`, `datos_personales` (lista de `{tipo, valor, marcador}` que el anonimizador debe reemplazar) y `esperado` (`sin_informacion`, `documento`, `version`, `version_actual` cuando la citada no es la última, `palabras_clave`, `avisos`, `estado`, `excepcion`, `documento_excluido`, `nota`) y, en las consultas pensadas para la demo, `"demo": true`. Todas las `fecha_problema` son pasadas (no disparan CP-01).
+
+`canal` y `area` son códigos de catálogo del seed: `canal` ∈ `TELEFONO`, `CORREO`, `TICKET`, `PRESENCIAL`; `area` (área del solicitante) ∈ `FILIALES` (delegaciones), `CASA_CENTRAL` (centros de atención), `PRESTADORES`. `solicitante` sigue siendo texto libre ficticio.
 
 | ID | Fecha del problema | Esperado | CP |
 |---|---|---|---|
@@ -98,3 +102,10 @@ Una consulta por línea, JSON UTF-8. Campos: `id`, `casos_prueba`, `modulo`, `ca
 - Versión solapada `numero` 3 y duplicado `numero` 4 (antes ambas 3).
 - `manifiesto.json`: `resultado_esperado` en texto libre se reemplazó por `estado_esperado`, `rechazo`, `requiere_ocr`, `estado_esperado_sin_ocr` y `celdas_escapadas`; la nota del duplicado aclara el orden de validación y que la v2 sigue con `vigencia_hasta` NULL.
 - Versiones fijadas de las dependencias de generación y autocontrol ampliado.
+
+**Alineación con el seed (T-07)**
+
+- `tipo_documento` pasa a los códigos aprobados de `TIPO_DOCUMENTO`: `MANUAL` → `MANUAL_USUARIO`, `GUIA` → `GUIA_USO`, `CIRCULAR` → `MEMORANDUM` (circular PNG) u `OTROS` (`pdf_vacio.pdf`, `imagen_ruidosa.png`), `PLANILLA` → `OTROS`; `NORMATIVA` no cambia.
+- `consultas.jsonl`: `canal` pasa de nombre a código (`Teléfono` → `TELEFONO`, etc.) y `area` a los códigos de `AREA` (`Delegación` → `FILIALES`, `Centro de Atención` → `CASA_CENTRAL`, `Prestador` → `PRESTADORES`).
+- El autocontrol valida esos códigos, los módulos y las secciones contra `backend/app/scripts/seed_datos.py` (fuente única que también usa `seed.py`). El autocontrol corre antes de tocar `data/sinteticos/`: el set se genera en un directorio temporal y solo se mueve si pasa.
+- Solo cambiaron `manifiesto.json` y `consultas.jsonl`; los documentos (PDF, TXT, PNG, CSV) y sus SHA-256 son idénticos.

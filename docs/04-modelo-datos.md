@@ -245,6 +245,7 @@ Lo que implementa `backend/alembic/versions/20261203_0001_esquema_inicial.py` y 
 | f | Extensiones | La migración ejecuta `CREATE EXTENSION IF NOT EXISTS` para `vector`, `pgcrypto` y `btree_gist` (ADR-008). El `downgrade` **no** las elimina. | Son compartidas e idempotentes (`vector` también la crea `infra/db-init`). |
 | g | Índices | Ver sección "Índices": solo HNSW y GIN en `0001`; el resto, pendiente por tarea. | Se crean junto con la consulta que los necesita. |
 | h | Zona horaria de `fecha_problema` | El `CHECK (fecha_problema <= CURRENT_DATE)` depende del `TimeZone` de la sesión. | **Pendiente (devops / T-16):** fijar `America/Argentina/Buenos_Aires` como zona de la base (`ALTER DATABASE ... SET timezone`) y en la validación de la app comparar objetos `date` calculados con `zoneinfo` en esa zona, para que app y base coincidan alrededor de la medianoche. Hoy no está fijado. |
+| i | Detalle de auditoría (T-09) | No existe columna `detalle` en `auditoria`. `app/modules/auditoria/service.py` guarda el `detalle` del evento en `valor_nuevo` y, opcionalmente, el estado previo en `valor_anterior`. Ambos pasan por `validar_detalle`: dict plano con claves de lista blanca y solo valores tipo código (IDs, códigos de estado o catálogo), sin datos personales. | Evita sumar una columna y reutiliza el JSONB existente. Si el detalle no cumple la regla, el servicio lanza `AuditoriaInvalida` (error de programación, no se audita texto libre). |
 
 ## Reglas de integridad clave
 - **Vigencia sin solapamiento** por documento: constraint `EXCLUDE` (CP-08). Al cargar versión nueva sin `vigencia_hasta` explícita, el servicio cierra la anterior en `nueva.vigencia_desde - 1 día` dentro de la misma transacción.
@@ -254,9 +255,87 @@ Lo que implementa `backend/alembic/versions/20261203_0001_esquema_inicial.py` y 
 - `texto_original` nunca se serializa en schemas de salida para perfiles distintos de OPERADOR dueño y SUPERVISOR.
 
 ## Seed inicial (sintético)
+Lo carga `backend/app/scripts/seed.py` (T-07), idempotente y en una sola transacción. El seed establece **valores iniciales** y no revierte cambios administrativos posteriores (`activo`, `en_piloto`, perfil de un usuario): en filas existentes solo actualiza los nombres visibles.
+
 - Módulos: `SIA` (en_piloto), `FAR` (Farmacia), `PRE` (Prestadores) — los dos últimos para probar EX-10.
 - Secciones SIA: Autorizaciones, Internación domiciliaria, Afiliaciones, Facturación, Errores del sistema.
-- Tipos de consulta (propuesta, pendiente de validar): Uso del sistema, Circuito administrativo, Error, Normativa.
-- Categorías: Autorizaciones, Internación, Afiliación, Facturación, Acceso/permisos, Otros.
-- Canales: Teléfono, Correo, Ticket, Presencial. Áreas Nivel 2: Área de Sistemas, Referente Funcional SIA.
+- Tipos de consulta (`TIPO_CONSULTA`, seed sintético (T-07); **propuesta, pendiente de validar**):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `USO_SISTEMA` | Uso del sistema |
+  | `CIRCUITO_ADMINISTRATIVO` | Circuito administrativo |
+  | `ERROR` | Error |
+  | `NORMATIVA` | Normativa |
+
+- Categorías (`CATEGORIA`, seed sintético (T-07)):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `AUTORIZACIONES` | Autorizaciones |
+  | `INTERNACION` | Internación |
+  | `AFILIACION` | Afiliación |
+  | `FACTURACION` | Facturación |
+  | `ACCESO_PERMISOS` | Acceso/permisos |
+  | `OTROS` | Otros |
+
+- Canales (`CANAL`, seed sintético (T-07)):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `TELEFONO` | Teléfono |
+  | `CORREO` | Correo |
+  | `TICKET` | Ticket |
+  | `PRESENCIAL` | Presencial |
+
+- Áreas de Nivel 2 (`AREA_NIVEL2`, destino de una derivación; seed sintético (T-07)):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `SISTEMAS` | Área de Sistemas |
+  | `REFERENTE_FUNCIONAL_SIA` | Referente Funcional SIA |
+
+- Marcas de resolución (`MARCA_RESOLUCION`, códigos fijos, no son estados; seed sintético (T-07)):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `SIN_DOCUMENTACION` | Sin documentación |
+  | `RESOLUCION_MANUAL` | Resolución manual |
+  | `RESOLUCION_NIVEL_2` | Resolución de Nivel 2 |
+  | `FUERA_DE_ALCANCE` | Fuera de alcance |
+  | `CONTROL_SUPERVISOR` | Control de supervisor |
+
+- Perfiles (`perfiles`, seed sintético (T-07)):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `OPERADOR` | Operador |
+  | `SUPERVISOR` | Supervisor |
+  | `REFERENTE` | Referente |
+  | `ADMIN` | Administrador |
+  | `AUDITOR` | Auditor |
+
+  `perfiles.permisos` es una columna reservada, **no usada en el MVP**: el RBAC se resuelve por código de perfil con `require_perfil` (docs/07).
+
+- Tipos de documento (`TIPO_DOCUMENTO`, aprobado 2026-12-03):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `MANUAL_USUARIO` | Manual de usuario |
+  | `RESOLUCION` | Resolución |
+  | `NORMATIVA` | Normativa |
+  | `GUIA_USO` | Guía de uso |
+  | `MEMORANDUM` | Memorándum |
+  | `OTROS` | Otros documentos |
+
+- Áreas del solicitante (`AREA`, aprobado 2026-12-03; distinto de `AREA_NIVEL2`, que es el destino de una derivación):
+
+  | Código | Nombre visible |
+  |---|---|
+  | `FILIALES` | Filiales |
+  | `CASA_CENTRAL` | Casa central |
+  | `PRESTADORES` | Prestadores |
+  | `AFILIADOS` | Afiliados |
+  | `GERENCIAS` | Gerencias |
+
 - Usuarios: `operador1`, `operador2`, `supervisor1`, `referente1`, `admin1`, `auditor1`.

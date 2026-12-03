@@ -11,9 +11,9 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | T-04 | 0 | Frontend base Vite + React + TS, layout y router | frontend-ux | T-01 | build ok | HECHA |
 | T-05 | 0 | Datos sintéticos: 3 documentos × 2 versiones, CSV, PNG, PDF vacío, consultas.jsonl | datos-db | T-01 | docs/10 tabla | HECHA |
 | T-06 | 1 | Modelos SQLAlchemy + migración inicial Alembic (enums, constraints, HNSW) | datos-db | T-03 | CP-08 (constraint) | HECHA |
-| T-07 | 1 | Seed: catálogos, módulos, secciones, perfiles, usuarios | datos-db | T-06 | — | PENDIENTE |
+| T-07 | 1 | Seed: catálogos, módulos, secciones, perfiles, usuarios | datos-db | T-06 | — | HECHA |
 | T-08 | 1 | Login delegado + sesión + require_perfil + /sesion/yo; EX-04 | seguridad-privacidad | T-06 | HU-01, CP-10 | PENDIENTE |
-| T-09 | 1 | Módulo auditoría (registrar en misma transacción) | backend-api | T-06 | RF-23 | PENDIENTE |
+| T-09 | 1 | Módulo auditoría (registrar en misma transacción) | backend-api | T-06 | RF-23 | EN_REVISION |
 | T-10 | 1 | Pantalla 0 (login) + manejo de sesión en front | frontend-ux | T-08, T-04 | HU-01 | PENDIENTE |
 | T-11 | 1 | Gateway IA: embeddings, generar, timeout, circuit breaker, logs de tokens | ia-rag | T-03 | CP-04 | HECHA |
 | T-12 | 1 | Documentación: alta documento/versión, hash, solapamiento, encolado | backend-api | T-06, T-09 | CP-08, HU-07 | PENDIENTE |
@@ -47,3 +47,4 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | 2026-12-03 | T-05 | datos-db | Revisor RECHAZADO (avisos esperados de C01 y C15 contra contrato) → corregido; QA CON OBSERVACIONES. Agregada C17 demo, manifiesto estructurado. Pendientes docs: CUIL -0 en docs/10, demo v1/v2 en docs/08 y docs/05, orden regex en docs/07, catálogos TIPO_DOCUMENTO/AREA en docs/04 | 1 | feat(datos) |
 | 2026-12-03 | T-06 | datos-db | Revisor RECHAZADO (docs/04 no reflejaba hash UNIQUE global, triggers de auditoría, IDENTITY, trazabilidad sin FK) → docs/04 actualizado por documentador; QA CON OBSERVACIONES (+30 tests). Menores corregidos: naming_convention PK/FK (primer intento duplicó nombres de CHECK y alembic check no lo vio; lo atrapó un test), tests de error por INSERT, test de reversibilidad. Pendientes: Postgres en CI y TZ Argentina (devops), índices por tarea, iterative_scan (T-17), servicio no deduce motivo por SQLSTATE (T-12) | 1 | feat(datos): modelos y migración |
 | 2026-12-03 | T-11 | ia-rag | QA BLOQUEANTE (httpx.DecodingError escapaba sin tipar) → corregido + NaN/bool en embeddings, escape de delimitador, cliente por loop; revisor CON OBSERVACIONES. Pendientes: /salud con gateway.ping/estado_circuito y cerrar_gateway en lifespan (backend-api), CAMPOS_PERMITIDOS del log, timeout propio de embeddings, docs/05 firmas | 1 | feat(gateway_ia) |
+| 2026-12-03 | T-07 | datos-db | Catálogos TIPO_DOCUMENTO y AREA definidos por la desarrolladora; datos sintéticos alineados. QA y revisor CON OBSERVACIONES → corregido: seed no revierte perfil/en_piloto/activo, URL mal formada sin traza, códigos en seed_datos.py, generador valida antes de escribir. Pendientes: auditar SEED_CARGADO cuando cierre T-09; UNIQUE(modulo_id,nombre) en secciones; tabla parametros sin cargar | 1 | feat(datos): seed |
