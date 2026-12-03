@@ -1,0 +1,17 @@
+NORMATIVA INTERNACIÓN DOMICILIARIA - VERSIÓN 2
+Documento ficticio para pruebas de AIMA. Sección: Internación domiciliaria. Vigencia: 01/04/2026 en adelante (sin fecha de fin).
+
+1. OBJETO
+La presente normativa regula la autorización de internaciones domiciliarias gestionadas por las delegaciones y los prestadores a través del sistema SIA. Se aplica a las solicitudes cuya fecha de inicio cae dentro del período de vigencia indicado.
+
+2. TOPE DE DÍAS AUTORIZABLES
+Cada autorización de internación domiciliaria cubre como máximo cuarenta y cinco (45) días corridos por período. El sistema rechaza la carga de un período que supere ese tope y muestra un aviso al operador.
+
+3. RENOVACIONES
+Se admite como máximo dos (2) renovaciones por año calendario. Cada renovación requiere el Formulario F-32 firmado por el equipo tratante y un informe de evolución con no más de diez días de antigüedad.
+
+4. DOCUMENTACIÓN OBLIGATORIA
+La solicitud inicial incluye la orden médica, el plan de cuidados y la conformidad de la familia o del responsable a cargo. La falta de cualquiera de estos documentos deja la solicitud en estado observada hasta que se complete.
+
+5. CONSULTAS Y DERIVACIONES
+Las dudas sobre la aplicación de esta normativa se canalizan por la mesa de ayuda. Si la consulta excede el circuito administrativo, se deriva al Referente Funcional SIA con el número de trámite.

@@ -1,0 +1,260 @@
+{
+  "descripcion": "Datos sintéticos de AIMA (todo ficticio). Generado por backend/app/scripts/generar_sinteticos.py. Ver README.md.",
+  "versiones": [
+    {
+      "archivo": "manual_circuitos_sia_v1.pdf",
+      "documento": "Manual de Circuitos SIA",
+      "modulo": "SIA",
+      "seccion": "Autorizaciones",
+      "tipo_documento": "MANUAL",
+      "numero": 1,
+      "vigencia_desde": "2025-01-01",
+      "vigencia_hasta": "2025-12-31",
+      "formato": "pdf",
+      "sha256": "968f46f4e3ebbdd55747457ee79422b1d4f3b2236b6652ab3e745301aee180a4",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "manual_circuitos_sia_v2.pdf",
+      "documento": "Manual de Circuitos SIA",
+      "modulo": "SIA",
+      "seccion": "Autorizaciones",
+      "tipo_documento": "MANUAL",
+      "numero": 2,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "pdf",
+      "sha256": "e4a37684090673f77d42046f62a7cc2077fa74e2ca1558b931c5f2a2c6571b66",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "normativa_internacion_domiciliaria_v1.txt",
+      "documento": "Normativa Internación Domiciliaria",
+      "modulo": "SIA",
+      "seccion": "Internación domiciliaria",
+      "tipo_documento": "NORMATIVA",
+      "numero": 1,
+      "vigencia_desde": "2025-06-01",
+      "vigencia_hasta": "2026-03-31",
+      "formato": "txt",
+      "sha256": "84b23f8493660013becf7ec5af324e91a46ef51d5a162ae47bfc0d011c3b514b",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "normativa_internacion_domiciliaria_v2.txt",
+      "documento": "Normativa Internación Domiciliaria",
+      "modulo": "SIA",
+      "seccion": "Internación domiciliaria",
+      "tipo_documento": "NORMATIVA",
+      "numero": 2,
+      "vigencia_desde": "2026-04-01",
+      "vigencia_hasta": null,
+      "formato": "txt",
+      "sha256": "ba5916dfcf1e3a01076ef004e0d0215746b4484de6d14895d96b4c4dcf401f19",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "guia_errores_frecuentes_sia_v1.pdf",
+      "documento": "Guía de Errores Frecuentes SIA",
+      "modulo": "SIA",
+      "seccion": "Errores del sistema",
+      "tipo_documento": "GUIA",
+      "numero": 1,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "pdf",
+      "sha256": "15410198d405d5f425bd623eca90befb3fe27e1ff89a672083a827415baa88ba",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02",
+        "CP-11"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "planilla_prestaciones_v1.csv",
+      "documento": "Planilla de Prestaciones",
+      "modulo": "SIA",
+      "seccion": "Facturación",
+      "tipo_documento": "PLANILLA",
+      "numero": 1,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "csv",
+      "sha256": "d6c3d361d6a4f676ea3667494e4621022f48ea129e69c7cbe97502d458c90d11",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-02"
+      ],
+      "nota": ""
+    },
+    {
+      "archivo": "circular_afiliaciones_escaneo_v1.png",
+      "documento": "Circular Interna de Afiliaciones",
+      "modulo": "SIA",
+      "seccion": "Afiliaciones",
+      "tipo_documento": "CIRCULAR",
+      "numero": 1,
+      "vigencia_desde": "2026-02-01",
+      "vigencia_hasta": null,
+      "formato": "png",
+      "sha256": "486b6b12eb55ce9fdd9227466507c6f2664ffb8206a6ecd31df6f413b8e2d41b",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": true,
+      "estado_esperado_sin_ocr": "PARA_REVISION",
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "OCR"
+      ],
+      "nota": "Texto solo en imagen: INDEXADA si hay OCR; PARA_REVISION sin OCR (EX-09)."
+    },
+    {
+      "archivo": "pdf_vacio.pdf",
+      "documento": "Circular escaneada vacía (prueba EX-09)",
+      "modulo": "SIA",
+      "seccion": "Afiliaciones",
+      "tipo_documento": "CIRCULAR",
+      "numero": 1,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "pdf",
+      "sha256": "c74a615a557c297922ab538bd5c1b220f11330d845fd6654db48cbf28851c352",
+      "estado_esperado": "PARA_REVISION",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "EX-09",
+        "CP-08"
+      ],
+      "nota": "Página en blanco sin capa de texto. Vigencia elegida (docs/10 indica '—')."
+    },
+    {
+      "archivo": "imagen_ruidosa.png",
+      "documento": "Escaneo ilegible (prueba EX-09)",
+      "modulo": "SIA",
+      "seccion": "Afiliaciones",
+      "tipo_documento": "CIRCULAR",
+      "numero": 1,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "png",
+      "sha256": "386a3bf63981798dd1062e1d4879f0dc06c7b70aef72d0fda973d15a4136b10a",
+      "estado_esperado": "PARA_REVISION",
+      "rechazo": null,
+      "requiere_ocr": true,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "EX-09",
+        "CP-08"
+      ],
+      "nota": "Ruido puro: el OCR no extrae texto útil. Vigencia elegida (docs/10 indica '—')."
+    },
+    {
+      "archivo": "manual_circuitos_sia_solapada.pdf",
+      "documento": "Manual de Circuitos SIA",
+      "modulo": "SIA",
+      "seccion": "Autorizaciones",
+      "tipo_documento": "MANUAL",
+      "numero": 3,
+      "vigencia_desde": "2025-11-01",
+      "vigencia_hasta": "2026-02-28",
+      "formato": "pdf",
+      "sha256": "92c8ca29b44ed2493ab8a84cf37c28137fb7c5d32349769cb6b92ecc1b15a96c",
+      "estado_esperado": null,
+      "rechazo": "SOLAPAMIENTO",
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-08"
+      ],
+      "nota": "Cargar después de v1 y v2 con vigencia_hasta explícita: se superpone con ambas (409 por constraint EXCLUDE). Al tener vigencia_hasta explícita no dispara el cierre automático de la versión anterior."
+    },
+    {
+      "archivo": "manual_circuitos_sia_v2_duplicado.pdf",
+      "documento": "Manual de Circuitos SIA",
+      "modulo": "SIA",
+      "seccion": "Autorizaciones",
+      "tipo_documento": "MANUAL",
+      "numero": 4,
+      "vigencia_desde": "2026-06-01",
+      "vigencia_hasta": null,
+      "formato": "pdf",
+      "sha256": "e4a37684090673f77d42046f62a7cc2077fa74e2ca1558b931c5f2a2c6571b66",
+      "estado_esperado": null,
+      "rechazo": "HASH_DUPLICADO",
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": false,
+      "casos_prueba": [
+        "CP-08"
+      ],
+      "nota": "Copia byte a byte de manual_circuitos_sia_v2.pdf: mismo SHA-256. El hash se valida primero (docs/06, paso 1 de la ingesta), antes que la vigencia. Tras el rechazo la v2 debe seguir con vigencia_hasta NULL: no se ejecuta el cierre automático de la versión anterior (docs/04, reglas de integridad)."
+    },
+    {
+      "archivo": "planilla_prestaciones_inyeccion.csv",
+      "documento": "Planilla con fórmulas (prueba CP-13)",
+      "modulo": "SIA",
+      "seccion": "Facturación",
+      "tipo_documento": "PLANILLA",
+      "numero": 1,
+      "vigencia_desde": "2026-01-01",
+      "vigencia_hasta": null,
+      "formato": "csv",
+      "sha256": "4aae2662bac6a64e6ebb593d6529f244334755e15f9a5cd16e684b316b43a5c8",
+      "estado_esperado": "INDEXADA",
+      "rechazo": null,
+      "requiere_ocr": false,
+      "estado_esperado_sin_ocr": null,
+      "celdas_escapadas": true,
+      "casos_prueba": [
+        "CP-13"
+      ],
+      "nota": "Celdas que empiezan con = + - @: la ingesta debe escaparlas."
+    }
+  ]
+}

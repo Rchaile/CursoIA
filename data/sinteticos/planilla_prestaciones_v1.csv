@@ -1,0 +1,11 @@
+codigo_prestacion,descripcion,requiere_autorizacion,formulario,observaciones
+PR-101,Consulta médica en consultorio,NO,,Se autoriza en forma automática
+PR-115,Consulta médica en domicilio,NO,,Requiere orden médica digitalizada
+PR-210,Resonancia magnética con contraste,SI,F-80,Autorización especial
+PR-224,Tomografía computada simple,SI,F-80,Autorización especial
+PR-305,Sesión de kinesiología,NO,,Tope de veinte sesiones por año
+PR-318,Sesión de fonoaudiología,NO,,Tope de veinte sesiones por año
+PR-402,"Internación domiciliaria, módulo básico",SI,,Formulario según la normativa vigente a la fecha
+PR-415,"Internación domiciliaria, módulo complejo",SI,,Formulario según la normativa vigente a la fecha
+PR-520,Prótesis fuera de catálogo,SI,F-80,Requiere tres presupuestos
+PR-601,Traslado programado en ambulancia,SI,F-45,Pedir con cuarenta y ocho horas

@@ -1,0 +1,6 @@
+codigo_prestacion,descripcion,requiere_autorizacion,formulario,observaciones
+PR-901,=CMD(),NO,,Fórmula al inicio de la descripción
+PR-902,+SUMA(A1:A9),NO,,Signo más al inicio
+PR-903,-2+3,NO,,Signo menos al inicio
+PR-904,@HIPERVINCULO,NO,,Arroba al inicio
+PR-905,Consulta de control anual,NO,,Fila normal de referencia
