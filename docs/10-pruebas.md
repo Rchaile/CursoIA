@@ -12,7 +12,7 @@ Todo inventado. Nombres de documentos, códigos de error y formularios son ficti
 | Escaneo de circular (PNG) | Afiliaciones | 2026-02-01 → (abierta) | — | Para probar OCR |
 | PDF vacío / imagen ruidosa | — | — | — | Para EX-09 |
 
-Consultas de ejemplo (`consultas.jsonl`): incluyen DNI `30.111.222`, CUIL `20-30111222-5`, afiliado `123456/01`, nombres "María Gómez", teléfono `381-4556677`, todos ficticios.
+Consultas de ejemplo (`consultas.jsonl`): incluyen DNI `30.111.222`, CUIL `20-30111222-0`, afiliado `123456/01`, nombres "María Gómez", teléfono `381-4556677`, todos ficticios.
 
 Usuarios del login mock (contraseña única de demo en `.env`, no en el repo):
 | Usuario | Perfil |

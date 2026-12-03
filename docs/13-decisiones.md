@@ -45,6 +45,18 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Decisión:** (a) `infra/db-init/01-extension-vector.sh` crea la extensión al inicializar un volumen nuevo (es `.sh` porque `.gitignore` excluye `*.sql`); (b) la migración inicial de Alembic (T-06) ejecuta `CREATE EXTENSION IF NOT EXISTS vector` como red de seguridad. Si la extensión no existe y el usuario no tiene permiso para crearla, la migración falla con un mensaje claro (no se sigue sin pgvector).
 - **Consecuencias:** las dos vías son idempotentes. Hoy `aima_app` es superusuario (es el `POSTGRES_USER` de la imagen); pasar a un usuario de mínimo privilegio (extensión creada por un DBA, `aima_app` sin `SUPERUSER`) queda **pendiente post-MVP**. Ese pendiente incluye separar un **rol migrador**, dueño de las tablas y usado solo por Alembic, del rol de ejecución `aima_app` (sin `SUPERUSER` ni propiedad de tablas). Mientras sean el mismo rol, el `REVOKE UPDATE, DELETE, TRUNCATE ON auditoria` es cosmético y el dueño podría deshabilitar los triggers de solo inserción (`ALTER TABLE ... DISABLE TRIGGER`); hoy la protección de `auditoria` frente a errores de la aplicación la dan los triggers, no frente a un dueño malintencionado (docs/04, "Desvíos de implementación", punto c).
 
+## ADR-009 · Versiones de documentos: cierre por fecha y baja como `ARCHIVADA`
+- **Fecha:** 2026-12-03 (aprobada por la desarrolladora, T-12).
+- **Contexto:** docs/04 tenía los estados `VIGENCIA_CERRADA` y `ARCHIVADA` sin regla de uso, y la tabla `documento_versiones` tiene un `EXCLUDE` que impide vigencias solapadas por documento sin mirar el estado. La vigencia ya se resuelve por fechas en SQL (principio 2).
+- **Decisión:** (a) al cargar una versión sin `vigencia_hasta`, la versión abierta anterior se cierra en `vigencia_desde - 1 día` en la misma transacción, cambiando **solo la fecha** (sigue `INDEXADA`, no pasa a `VIGENCIA_CERRADA`); la respuesta informa `version_cerrada_id`. (b) La baja (`POST /versiones/{id}/baja`) pasa la versión a `ARCHIVADA` y desactiva sus fragmentos, sin tocar las fechas. (c) Una versión `ARCHIVADA` **sigue ocupando su vigencia**: para cubrir otra vez ese período hay que cargar la nueva versión con otras fechas. (d) `responsable_id` del documento = usuario que lo crea.
+- **Consecuencias:** el historial conserva qué rigió y cuándo, y el `EXCLUDE` no cambia. Limitación conocida: no se puede reemplazar el contenido de un período ya cubierto por una versión archivada (ni volver a subir el mismo archivo, por el hash único global). `VIGENCIA_CERRADA` queda en el enum sin uso.
+
+## ADR-010 · Validación de archivos sin `python-magic`
+- **Fecha:** 2026-12-03 (aprobada por la desarrolladora, T-12).
+- **Contexto:** docs/07 pedía validar el MIME con `python-magic`, que no está entre las dependencias y requiere `libmagic` en la imagen.
+- **Decisión:** lista blanca de extensiones (pdf, jpg/jpeg, png, csv, txt) más verificación de la firma del contenido (PDF, PNG, JPEG) y, para CSV/TXT, texto en UTF-8 o cp1252 sin bytes nulos. Tamaño máximo 20 MB. Detalle en docs/07.
+- **Consecuencias:** sin dependencias nativas nuevas. Cubre los 5 formatos admitidos; no detecta contenido malicioso dentro de un tipo válido (ClamAV post-MVP).
+
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).
 - Contrato real de la API del login.

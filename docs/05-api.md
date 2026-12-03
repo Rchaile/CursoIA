@@ -14,7 +14,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `DELETE /sesion` | Todos | Logout | ✅ |
 | `GET /catalogos/{tipo}` | Todos | Catálogos activos (canal, área, marca, área Nivel 2…) | ✅ |
 | `POST /consultas` | Operador | Registrar consulta | ✅ |
-| `GET /consultas?estado=&canal=&desde=&hasta=&page=` | Operador (propias), Supervisor | Bandeja | ✅ |
+| `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador (propias), Supervisor | Bandeja | ✅ |
 | `GET /consultas/{id}` | Operador dueño, Supervisor | Detalle con sugerencias, derivaciones y respuesta | ✅ |
 | `POST /consultas/{id}/sugerencias` | Operador dueño | Generar sugerencia (RAG). Rate limit 10/min | ✅ |
 | `PATCH /consultas/{id}/sugerencias/{sid}` | Operador dueño | `{accion: ACEPTAR\|DESCARTAR, motivo?}` | ✅ |
@@ -24,10 +24,10 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `POST /consultas/{id}/respuesta` | Operador dueño | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?}` → `RESPONDIDA` | ✅ |
 | `POST /consultas/{id}/cierre` | Operador dueño | → `CERRADA` | ✅ |
 | `PATCH /consultas/{id}/clasificacion` | Supervisor | `{tipo_id, categoria_id}` | ◐ |
-| `POST /documentos` | Referente | `{seccion_id, tipo_documento_id, titulo}` | ✅ |
-| `POST /documentos/{id}/versiones` | Referente | multipart: archivo + `vigencia_desde`, `vigencia_hasta?` | ✅ |
-| `GET /documentos` / `GET /documentos/{id}/versiones` | Referente | Lista con estado de procesamiento | ✅ |
-| `POST /versiones/{id}/baja` | Referente | Cierra vigencia / desactiva | ✅ |
+| `POST /documentos` | Referente | JSON `{seccion_id, tipo_documento_id, titulo}` → 201. Ver "Documentación" | ✅ |
+| `POST /documentos/{id}/versiones` | Referente | multipart: `archivo` + `vigencia_desde`, `vigencia_hasta?` → 201 con `version_cerrada_id` | ✅ |
+| `GET /documentos?pagina=&tamano=` / `GET /documentos/{id}/versiones` | Referente | Lista paginada con última versión y estado de procesamiento / versiones del documento | ✅ |
+| `POST /versiones/{id}/baja` | Referente | Pasa la versión a `ARCHIVADA` y desactiva sus fragmentos | ✅ |
 | `GET /versiones/{id}/original` | Operador, Supervisor, Referente | Descarga (MVP: autorizado por sesión; post-MVP: Signed URL 5 min) | ◐ |
 | `GET /bandejas/aprobacion` | Supervisor, Referente | Pendientes (excluye propias marcadas) | ✅ |
 | `POST /conocimiento/{id}/aprobar` | Supervisor, Referente | Autor ≠ aprobador; encola indexación | ✅ |
@@ -35,8 +35,8 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /bandejas/control` · `POST /controles/{id}` | Supervisor | Control posterior EX-07 | ◐ |
 | `GET /indicadores?desde=&hasta=` | Supervisor | Tablero | ◐ |
 | `GET /indicadores/faltantes` | Supervisor | Sin respuesta / baja confianza | ◐ |
-| `GET /auditoria?usuario=&accion=&desde=&hasta=` | Auditor | Logs | ◐ |
-| `GET /salud` | Público | DB, Ollama, circuito (sin datos sensibles) | ✅ |
+| `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`. Ver "Auditoría" | ◐ |
+| `GET /salud` | Público | DB, Ollama, circuito (sin datos sensibles). Ver "Salud" | ✅ |
 
 ## Contrato central: `POST /api/v1/consultas/{id}/sugerencias`
 Entrada: sin cuerpo (usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`). Opcional `{ "reintento": true }`.
@@ -46,15 +46,15 @@ Salida 200:
 {
   "sugerencia_id": "e47ba10a-42cc-4971-a123-1e01b2a3d999",
   "estado_consulta": "EN_ANALISIS",
-  "texto_sugerido": "Para subsanar el bloqueo B-412 en internación domiciliaria para jubilados, constatar la carga del Formulario F-80 en Autorizaciones Especiales [F1]...",
+  "texto_sugerido": "En agosto de 2025, para subsanar el error B-412 había que adjuntar el Formulario F-60 [F1]...",
   "sin_informacion": false,
   "confianza": 0.81,
   "requiere_confirmacion": false,
-  "anonimizacion": { "ok": true, "entidades": ["DNI", "NOMBRE"] },
-  "avisos": ["VERSION_NO_VIGENTE_A_LA_FECHA"],
+  "anonimizacion": { "ok": true, "entidades": ["DNI"] },
+  "avisos": [],
   "fuentes": [
     { "ref": "F1", "tipo": "FRAGMENTO", "documento": "Manual Circuitos SIA", "seccion": "Autorizaciones",
-      "version": 3, "vigencia": "2026-01-01/2026-06-30", "version_actual": 4, "version_id": "uuid" },
+      "version": 1, "vigencia": "2025-01-01/2025-12-31", "version_actual": 2, "version_id": "uuid" },
     { "ref": "C1", "tipo": "CONOCIMIENTO", "consulta_origen_numero": 4521 }
   ],
   "similares": [ { "numero": 4521, "resumen": "Rechazo B-412 ..." } ],
@@ -72,15 +72,66 @@ Respuestas alternativas (siempre 200, la consulta no se pierde):
 | EX-10 fuera de alcance | `EN_ANALISIS` | `avisos: ["FUERA_DE_ALCANCE"]` |
 Errores: 403 (no es dueño), 404, 409 (estado no admite sugerencia), 429 (rate limit).
 
+## Paginación
+Los listados paginados reciben `pagina` (≥ 1, default 1) y `tamano` (1–100, default 50) y devuelven `{ "items": [...], "total": n, "pagina": p, "tamano": t }`. Un `tamano` fuera de rango → 422 (no se recorta en silencio ni da 500). Implementado en `GET /auditoria` (T-09) y `GET /documentos` (T-12).
+
+## Salud: `GET /api/v1/salud`
+Respuesta `{estado: "ok"|"degradado", db, ia, circuito}`, sin versiones, URLs, modelos ni mensajes de error. Cada chequeo tiene un tope de 2 s.
+| Situación | HTTP | `estado` |
+|---|---|---|
+| DB e IA ok, circuito `cerrado` | 200 | `ok` |
+| Ollama no responde o faltan los modelos configurados | 200 | `degradado` (la mesa sigue sin IA, EX-03) |
+| Circuito del gateway `abierto` (aunque Ollama responda) | 200 | `degradado` |
+| DB caída | 503 | `degradado`, `db: "error"` |
+`circuito` vale `cerrado`, `abierto`, `semiabierto` o `desconocido` (si no se pudo leer); `semiabierto` y `desconocido` no degradan por sí solos.
+
+## Auditoría: `GET /api/v1/auditoria` (T-09)
+Filtros opcionales `usuario` (UUID), `accion` (código de docs/07), `desde`, `hasta`, más `pagina`/`tamano`. Devuelve `{items,total,pagina,tamano}`; cada ítem: `id, usuario_id, fecha_hora, ip, accion, entidad, entidad_id, valor_anterior, valor_nuevo`.
+- `desde`/`hasta` aceptan fecha (`AAAA-MM-DD`) o fecha y hora. Con fecha sola, en hora de Argentina: `desde` arranca a las 00:00 de ese día y `hasta` incluye el día completo. Fecha y hora sin zona se interpreta en hora de Argentina.
+- `desde` posterior a `hasta` → 422 `DATOS_INVALIDOS` (campo `hasta`).
+- Perfil AUDITOR. Hasta T-08, el router queda montado con un placeholder que deniega siempre (403).
+
+## Documentación (T-12, HU-07)
+Perfil REFERENTE en todos los endpoints (hasta T-08, placeholder que deniega siempre).
+
+| Endpoint | Entrada | Salida |
+|---|---|---|
+| `POST /documentos` | JSON `{seccion_id, tipo_documento_id, titulo}` | 201 `{id, seccion_id, tipo_documento_id, titulo, activo}` · auditoría `DOCUMENTO_CREADO` |
+| `POST /documentos/{id}/versiones` | multipart: `archivo`, `vigencia_desde`, `vigencia_hasta?` | 201 `{id, documento_id, numero, vigencia_desde, vigencia_hasta, formato, hash_sha256, estado, version_cerrada_id}` · auditoría `VERSION_CARGADA` |
+| `GET /documentos?pagina=&tamano=` | — | `{items,total,pagina,tamano}`; cada ítem con `cantidad_versiones` y `ultima_version` |
+| `GET /documentos/{id}/versiones` | — | Lista de versiones (`estado`, vigencias, `motivo_revision` que escribe el worker) |
+| `POST /versiones/{id}/baja` | — | La versión pasa a `ARCHIVADA` y sus fragmentos a `activo = false` · auditoría `VERSION_DADA_DE_BAJA` |
+
+**Cierre automático:** si la versión nueva no trae `vigencia_hasta` y el documento tiene una versión abierta (`vigencia_hasta IS NULL`) que empieza antes, esa versión se cierra en `vigencia_desde - 1 día` en la misma transacción; su id vuelve en `version_cerrada_id` (si no se cerró ninguna, `null`). El cierre cambia la fecha, **no** el estado (docs/04).
+
+**Archivos:** PDF, JPG/JPEG, PNG, CSV o TXT, hasta 20 MB. Se valida la extensión y la firma del contenido (docs/07). El original se guarda en `ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}`; la versión nace `CARGADA` y se encola la ingesta (T-13).
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `ARCHIVO_DUPLICADO` | 409 | Ya existe una versión con el mismo SHA-256 (en cualquier documento) |
+| `VIGENCIA_SOLAPADA` | 409 | La vigencia pedida se superpone con otra versión del documento |
+| `CONFLICTO_CONCURRENTE` | 409 | Otra operación cambió los datos al mismo tiempo (violación `23505`/`23P01` o `UPDATE` sin filas) |
+| `VERSION_YA_DADA_DE_BAJA` | 409 | Baja de una versión que ya está `ARCHIVADA` |
+| `VERSION_EN_PROCESO` | 409 | Baja de una versión en `PROCESANDO` |
+| `ARCHIVO_DEMASIADO_GRANDE` | 413 | Más de 20 MB |
+| `FORMATO_NO_PERMITIDO` | 422 | Extensión fuera de la lista blanca |
+| `CONTENIDO_NO_COINCIDE` | 422 | La firma o la codificación no corresponde a la extensión |
+| `ERROR_ALMACENAMIENTO` | 500 | No se pudo escribir el archivo (no queda la versión en la base) |
+
+Otros códigos presentes en el código de T-12 (en revisión): `ARCHIVO_VACIO` 422, `VIGENCIA_INVERTIDA` 422 (`vigencia_hasta < vigencia_desde`), `SECCION_INVALIDA` 422, `TIPO_DOCUMENTO_INVALIDO` 422, `DOCUMENTO_INACTIVO` 409. Documento o versión inexistente → 404.
+
+**Limitación conocida (decisión de la desarrolladora, ADR-009):** una versión dada de baja (`ARCHIVADA`) sigue ocupando su período de vigencia, porque el `EXCLUDE` de docs/04 no distingue estados. Para volver a cubrir ese período hay que cargar la nueva versión con otras fechas. Además, como el hash es único global, tampoco se puede volver a subir el mismo archivo.
+
 ## Contratos internos
 | Contrato | Firma (Python) |
 |---|---|
 | Login | `LoginInstitucionalClient.autenticar(usuario, password) -> IdentidadExterna(id_login, nombre, rol?)` · `esta_activo(id_login) -> bool` |
 | Anonimizador | `anonimizar(texto: str, modo: Literal["entrada","salida"]) -> ResultadoAnon(texto, entidades: list[str], completo: bool)` |
 | Recuperador | `buscar(q: ConsultaRecuperacion(texto, embedding, modulo_id, fecha_problema, k_frag, k_con)) -> list[Hallazgo(tipo, id, texto, score, metadatos)]` |
-| Gateway generar | `generar(mensajes, temperatura=0.1, max_tokens=400) -> Generacion(texto, modelo, tokens_in, tokens_out, ms)` |
+| Gateway generar | `generar(mensajes: Sequence[Mensaje], temperatura=0.1, max_tokens=400, *, seed: int \| None = None) -> Generacion(texto, modelo, tokens_in, tokens_out, ms)` |
 | Gateway embeddings | `embeddings(textos: list[str]) -> list[list[float]]` (dim 1024) |
-| Gateway clasificar | `clasificar(texto, catalogo) -> (tipo_codigo, categoria_codigo)`; valores fuera de catálogo → `None` |
+| Gateway estado | `ping(verificar_modelos=True) -> bool` (sin circuit breaker, tope 2 s) · `estado_circuito() -> "cerrado"\|"abierto"\|"semiabierto"` · `cerrar_gateway()` en el lifespan |
+| Gateway clasificar | `clasificar(texto, catalogo: CatalogoClasificacion(tipos: tuple[str, ...], categorias: tuple[str, ...])) -> Clasificacion(tipo_codigo, categoria_codigo)`; valores fuera de catálogo → `None`. Usa `temperature=0` y `seed=0` |
 | Cola | `encolar(tipo, ref_id, session)` · `tomar_siguiente() -> Trabajo` (`FOR UPDATE SKIP LOCKED`) |
 
 ## API del login institucional (mock)

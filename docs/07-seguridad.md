@@ -15,6 +15,8 @@ Doble pasada: **entrada** (consulta y fragmentos antes de embeddings/prompt) y *
 | Domicilio | Presidio LOCATION + patrón "calle/av./barrio + número" | `<DOMICILIO>` |
 | Datos de salud / diagnóstico | Lista de términos clínicos (sintética, configurable) tras "diagnóstico", "patología", "dx" | `<DATO_SALUD>` |
 
+**Orden de aplicación de las regex** (obligatorio, lo exigen los datos sintéticos de T-05): `EMAIL` → `CUIL` → `AFILIADO` → `MATRICULA` → `TELEFONO` → `DNI` → resto (nombre, domicilio, salud). Los patrones más específicos van primero: si `DNI` corriera antes, se comería los 8 dígitos centrales del CUIL o partes de un teléfono y dejaría restos sin marcar. El anonimizador se implementa en T-15 (pendiente).
+
 **Completo = false** (dispara EX-08) si en modo salida: queda algún patrón numérico de 7+ dígitos fuera de códigos de error conocidos (`[A-Z]-\d{3}`), o NER detecta PERSON con score > 0.6, o el texto original contenía una entidad que reaparece literal en la salida.
 Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportaciones.
 
@@ -48,7 +50,25 @@ Implementación: dependencia `Depends(require_perfil("OPERADOR"))` + verificaci�
 | Autorización por función | OWASP API5 | `require_perfil` por endpoint; segregación autor ≠ aprobador (CHECK + servicio) | `seguridad/deps.py`, `conocimiento/` |
 | Consumo ilimitado / DoS de GPU | OWASP API4 / LLM10 | Rate limit 10/min por usuario en sugerencias; tope de caracteres; timeout + circuit breaker | `core/ratelimit.py`, `gateway_ia/` |
 | Inyección SQL / XSS | OWASP A03 | ORM y parámetros enlazados; validación Pydantic; React sin HTML crudo; escape de fórmulas CSV | todo |
-| Archivos maliciosos | OWASP A08 | Lista blanca de extensión + MIME (`python-magic`), tamaño máx. 20 MB, procesamiento en worker sin privilegios; ClamAV post-MVP | `documentacion/` |
+| Archivos maliciosos | OWASP A08 | Lista blanca de extensión (pdf, jpg/jpeg, png, csv, txt) + firma del contenido (sin `python-magic`, ver abajo), tamaño máx. 20 MB (también cortado al leer el cuerpo), escritura atómica fuera del repo, procesamiento en worker sin privilegios; ClamAV post-MVP | `documentacion/service.py` |
+
+### Validación de archivos (desvío de T-12)
+`python-magic` no está entre las dependencias (además necesitaría `libmagic` instalada en la imagen). En su lugar, `documentacion/service.py` valida:
+1. Extensión en lista blanca: `pdf`, `jpg`/`jpeg` (se guarda como `jpg`), `png`, `csv`, `txt` → si no, 422 `FORMATO_NO_PERMITIDO`.
+2. Firma del contenido: PDF empieza con `%PDF-`, PNG con los bytes `89 50 4E 47 0D 0A 1A 0A`, JPEG con `FF D8 FF`. CSV y TXT: sin bytes nulos, sin firma binaria conocida y decodificables en UTF-8 o, si no, en cp1252 (planillas de Excel en Windows) → si no, 422 `CONTENIDO_NO_COINCIDE`.
+3. Tamaño ≤ 20 MB → si no, 413 `ARCHIVO_DEMASIADO_GRANDE`.
+Limitación: la firma confirma el tipo, no que el archivo sea inofensivo (un PDF con contenido activo pasa). Lo mitigan el procesamiento en el worker y ClamAV post-MVP.
+
+## Acciones de auditoría
+Códigos aprobados (`app/modules/auditoria/acciones.py`). El `detalle` solo admite IDs y códigos, nunca texto libre ni datos personales (docs/04, desvío i).
+| Acción | Cuándo | Tarea |
+|---|---|---|
+| `ACCESO_DENEGADO` | Recurso ajeno → 404 (matriz de permisos, CP-09) | T-09 (uso en T-08/T-16) |
+| `LOGIN_SERVICIO_NO_DISPONIBLE` | Login institucional caído → 503 (EX-04) | T-09 (uso en T-08) |
+| `DOCUMENTO_CREADO` | `POST /documentos` | T-12 |
+| `VERSION_CARGADA` | `POST /documentos/{id}/versiones` (incluye en el detalle la versión cerrada automáticamente, si hubo) | T-12 |
+| `VERSION_DADA_DE_BAJA` | `POST /versiones/{id}/baja` (estado anterior y nuevo, cantidad de fragmentos desactivados) | T-12 |
+Las acciones que se sumen en otras tareas se agregan acá antes de usarse.
 
 ## Cabeceras HTTP (reverse proxy)
 `Strict-Transport-Security: max-age=31536000` · `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`.
@@ -61,4 +81,6 @@ Variables sensibles (en `.env.example` llevan el placeholder `CAMBIAR` y nunca u
 - `SECRET_KEY`: valor largo y aleatorio (`openssl rand -hex 32`).
 - `LOGIN_MOCK_PASSWORD`: es la única variable que recibe el contenedor `login-mock`.
 
-El resto (`DB_NAME`, `DB_USER`, `DOMINIO`, `ARCHIVOS_DIR`, `RATE_LIMIT_SUGERENCIAS`, `LOGIN_API_URL`, `OLLAMA_*`, `IA_*`) es configuración, no secreto.
+El resto (`DB_NAME`, `DB_USER`, `DOMINIO`, `ARCHIVOS_DIR`, `RATE_LIMIT_SUGERENCIAS`, `LOGIN_API_URL`, `OLLAMA_*`, `IA_*`, `LOG_LEVEL`) es configuración, no secreto.
+- `ARCHIVOS_DIR`: ruta absoluta; la configuración rechaza una ruta dentro del repositorio (default `/data/archivos`, volumen `archivos`).
+- `LOG_LEVEL`: opcional, `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL` (default `INFO`; otro valor impide arrancar). Hoy **no figura** en `.env.example`.

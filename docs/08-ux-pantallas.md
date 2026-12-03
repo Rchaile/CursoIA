@@ -20,7 +20,7 @@ Navegación: barra superior (AIMA · módulo SIA · usuario/perfil · Salir) + m
 
 ## Recorrido central (demo de 3 minutos)
 1. Login `operador1` → Bandeja.
-2. Nueva consulta con fecha del problema 20/03/2026 y texto que incluye un DNI ficticio → sugerencia cita la **versión 3** (vigente en marzo) y avisa que existe la v4; el DNI aparece como `<DNI>`.
+2. Nueva consulta con fecha del problema 10/08/2025 y texto que incluye un DNI ficticio (consulta sintética C17) → la sugerencia cita la **versión 1** del Manual de Circuitos SIA (vigente en agosto de 2025, pide el Formulario F-60) y avisa que la versión actual es la v2 (RF-11); el DNI aparece como `<DNI>`.
 3. Operador corrige y responde → Copiar → Cerrar.
 4. Login `supervisor1` → Bandeja de aprobación → Aprobar.
 5. Login `operador2` → consulta parecida → la sugerencia ahora cita el caso aprobado `[C1]`.
