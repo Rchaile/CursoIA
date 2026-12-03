@@ -8,7 +8,7 @@
 #   OLLAMA_HOST_URL=http://127.0.0.1:11434 bash infra/verificar-ollama.sh
 #       # desde el host con curl (requiere docker-compose.dev.yml, puerto solo en 127.0.0.1)
 #
-# Variables: N (corridas, default 5), NUM_PREDICT (tokens de salida, default 96),
+# Variables: N (corridas, default 5), NUM_PREDICT (tokens de salida, default 120 - ADR-003 b),
 #            AIMA_RED (red de Docker, default aima_default).
 # Lee de .env solo IA_MODELO_LLM, IA_MODELO_EMB e IA_TIMEOUT_S (nunca secretos).
 # Usa solo texto sintético; no imprime respuestas del modelo completas.
@@ -24,7 +24,7 @@ LLM="${IA_MODELO_LLM:-$(leer_env IA_MODELO_LLM)}"; LLM="${LLM:-qwen2.5:3b-instru
 EMB="${IA_MODELO_EMB:-$(leer_env IA_MODELO_EMB)}"; EMB="${EMB:-bge-m3}"
 TIMEOUT="${IA_TIMEOUT_S:-$(leer_env IA_TIMEOUT_S)}"; TIMEOUT="${TIMEOUT:-8.5}"
 N="${N:-5}"
-NUM_PREDICT="${NUM_PREDICT:-96}"
+NUM_PREDICT="${NUM_PREDICT:-120}"
 RED="${AIMA_RED:-aima_default}"
 CURL_IMG="curlimages/curl:8.11.1"
 
@@ -32,12 +32,14 @@ CURL_IMG="curlimages/curl:8.11.1"
 if [ -n "${OLLAMA_HOST_URL:-}" ]; then
   MODO="host ($OLLAMA_HOST_URL)"
   http() {
+    # shellcheck disable=SC2086  # split intencional: ${3:+...} agrega -H/-d solo si hay cuerpo
     curl -sS -m 300 -X "$1" "$OLLAMA_HOST_URL$2" ${3:+-H 'Content-Type: application/json' -d "$3"} \
       -w '\n__T=%{time_total} __C=%{http_code}\n'
   }
 else
   MODO="contenedor $CURL_IMG en la red $RED"
   http() {
+    # shellcheck disable=SC2086  # split intencional: ${3:+...} agrega -H/-d solo si hay cuerpo
     docker run --rm --network "$RED" "$CURL_IMG" -sS -m 300 -X "$1" "http://ollama:11434$2" \
       ${3:+-H 'Content-Type: application/json' -d "$3"} \
       -w '\n__T=%{time_total} __C=%{http_code}\n'
@@ -50,6 +52,7 @@ codigo()    { sed -n 's/.*__C=\([0-9]*\).*/\1/p' | tail -n1; }
 
 # estadisticas "<v1> <v2> ..." -> "mediana p95 min max" (p95 por rango más cercano)
 estadisticas() {
+  # shellcheck disable=SC2086  # split intencional: $1 es una lista separada por espacios
   printf '%s\n' $1 | sort -n | awk '
     { v[NR]=$1 }
     END {
@@ -71,17 +74,22 @@ echo "Embeddings:    $EMB"
 echo "IA_TIMEOUT_S:  $TIMEOUT s"
 echo "Corridas (N):  $N   | tokens de salida máx.: $NUM_PREDICT"
 echo "Host:          $(uname -s) | CPUs: $(nproc 2>/dev/null || echo '?')"
-VER="$(http GET /api/version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+# Si Ollama no responde, cortar con mensaje claro (sin que set -e aborte con el error crudo de curl).
+R_VER="$(http GET /api/version 2>/dev/null || true)"
+if [ "$(printf '%s' "$R_VER" | codigo)" != "200" ]; then
+  falla "Ollama no responde ($MODO). Verificá que el servicio esté levantado (docker compose up -d ollama) y la URL o red configurada."
+fi
+VER="$(printf '%s' "$R_VER" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
 echo "Ollama:        ${VER:-desconocida}"
 
 echo
 echo "== 1. Modelos instalados"
-TAGS="$(http GET /api/tags)"
+TAGS="$(http GET /api/tags 2>/dev/null || true)"
 [ "$(printf '%s' "$TAGS" | codigo)" = "200" ] || falla "Ollama no responde (/api/tags)."
 FALTAN=0
 for m in "$EMB" "$LLM"; do
   case "$m" in *:*) buscar="$m" ;; *) buscar="$m:latest" ;; esac
-  if printf '%s' "$TAGS" | grep -q "\"name\":\"$buscar\""; then
+  if grep -q "\"name\":\"$buscar\"" <<<"$TAGS"; then
     echo "  [OK]    $buscar"
   else
     echo "  [FALTA] $buscar  -> docker compose up ollama-init"; FALTAN=1
@@ -138,9 +146,10 @@ read -r GEN_MED GEN_P95 GEN_MIN GEN_MAX <<<"$(estadisticas "$T_GEN")"
 read -r PE_MED _ _ _ <<<"$(estadisticas "$PE_RATE")"
 read -r EV_MED _ _ _ <<<"$(estadisticas "$EV_RATE")"
 
-# Estimación de una sugerencia real (ADR-003): prompt con k=4 fragmentos ~1500 tokens
-# y respuesta con citas ~250 tokens, en caliente.
-P_REAL="${PROMPT_TOKENS_REAL:-1500}"; S_REAL="${SALIDA_TOKENS_REAL:-250}"
+# Estimación de una sugerencia real (ADR-003 b, docs/06): prompt con k=3 fragmentos
+# (~350 tok c/u) + sistema y consulta (~250 tok) => ~1300 tokens; salida ~120 tokens
+# (num_predict), en caliente.
+P_REAL="${PROMPT_TOKENS_REAL:-1300}"; S_REAL="${SALIDA_TOKENS_REAL:-120}"
 EST="$(awk -v p="$P_REAL" -v s="$S_REAL" -v pr="$PE_MED" -v er="$EV_MED" \
   'BEGIN{ if (pr>0 && er>0) printf "%.1f", p/pr + s/er; else print "-" }')"
 # Sugerencia: 1.3 x máx(p95 medido, estimación real), redondeado hacia arriba al entero.
@@ -153,7 +162,7 @@ printf '  %-40s %8s %8s %8s %8s\n' "Embedding ($EMB)" "$EMB_MED" "$EMB_P95" "$EM
 printf '  %-40s %8s %8s %8s %8s\n' "Generación corta ($LLM)" "$GEN_MED" "$GEN_P95" "$GEN_MIN" "$GEN_MAX"
 echo "  Primera llamada: embedding ${EMB_FRIO}s | generación ${GEN_FRIO}s"
 echo "  Velocidad (mediana): lectura de prompt ${PE_MED:-?} tok/s | generación ${EV_MED:-?} tok/s"
-echo "  Estimación sugerencia real (~${P_REAL} tok prompt + ~${S_REAL} tok salida): ${EST}s"
+echo "  Estimación sugerencia real (k=3: ~${P_REAL} tok prompt + ~${S_REAL} tok salida): ${EST}s"
 echo
 echo "== 5. Comparación con IA_TIMEOUT_S=$TIMEOUT"
 awk -v g="$GEN_P95" -v e="$EST" -v t="$TIMEOUT" 'BEGIN{

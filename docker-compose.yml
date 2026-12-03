@@ -18,10 +18,13 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Crea la extensión "vector" al inicializar un volumen vacío (solo la primera vez).
-      # La migración Alembic NO debe volver a crearla (a lo sumo, verificar que exista).
+      # Red de seguridad: la migración inicial de Alembic (T-06) también ejecuta
+      # CREATE EXTENSION IF NOT EXISTS vector (idempotente), para volúmenes ya existentes.
       - ./infra/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-aima_app} -d ${DB_NAME:-aima}"]
+      # Por TCP (-h 127.0.0.1): durante initdb Postgres solo escucha por socket,
+      # así no se reporta "listo" antes de terminar la inicialización.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-aima_app} -d ${DB_NAME:-aima}"]
       interval: 10s
       timeout: 5s
       retries: 5
