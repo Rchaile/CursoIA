@@ -54,16 +54,11 @@ Implementación: dependencia `Depends(require_perfil("OPERADOR"))` + verificaci�
 `Strict-Transport-Security: max-age=31536000` · `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`.
 
 ## Secretos (`.env.example`)
-```
-DATABASE_URL=postgresql+psycopg://aima_app:CAMBIAR@db:5432/aima
-SECRET_KEY=CAMBIAR
-LOGIN_API_URL=http://login-mock:8001
-OLLAMA_URL=http://ollama:11434
-IA_MODELO_LLM=qwen2.5:3b-instruct
-IA_MODELO_EMB=bge-m3
-IA_TIMEOUT_S=8.5
-IA_CB_FALLOS=3
-IA_CB_OPEN_S=60
-ARCHIVOS_DIR=/data/archivos
-RATE_LIMIT_SUGERENCIAS=10/minute
-```
+La lista completa de variables, con placeholders y comentarios, está en **`.env.example` en la raíz del repo**, que es la única fuente de verdad (no se copia acá para que no se desincronice). Se copia a `.env` (fuera del repo, `chmod 600` en el servidor) y se completa.
+
+Variables sensibles (en `.env.example` llevan el placeholder `CAMBIAR` y nunca un valor real):
+- `DB_PASSWORD` y la contraseña embebida en `DATABASE_URL` (deben coincidir).
+- `SECRET_KEY`: valor largo y aleatorio (`openssl rand -hex 32`).
+- `LOGIN_MOCK_PASSWORD`: es la única variable que recibe el contenedor `login-mock`.
+
+El resto (`DB_NAME`, `DB_USER`, `DOMINIO`, `ARCHIVOS_DIR`, `RATE_LIMIT_SUGERENCIAS`, `LOGIN_API_URL`, `OLLAMA_*`, `IA_*`) es configuración, no secreto.
