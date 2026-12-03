@@ -7,9 +7,9 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 |---|---|---|---|---|---|---|
 | T-01 | 0 | Repo con docs, .gitignore, .env.example, pre-commit (gitleaks, ruff) | devops | — | — | HECHA |
 | T-02 | 0 | Compose db + ollama + ollama-init; verificar modelos y latencia | devops | T-01 | script verificar-ollama | HECHA |
-| T-03 | 0 | Backend base: config, logging JSON, /salud | backend-api | T-02 | /api/v1/salud ok | PENDIENTE |
-| T-04 | 0 | Frontend base Vite + React + TS, layout y router | frontend-ux | T-01 | build ok | PENDIENTE |
-| T-05 | 0 | Datos sintéticos: 3 documentos × 2 versiones, CSV, PNG, PDF vacío, consultas.jsonl | datos-db | T-01 | docs/10 tabla | PENDIENTE |
+| T-03 | 0 | Backend base: config, logging JSON, /salud | backend-api | T-02 | /api/v1/salud ok | HECHA |
+| T-04 | 0 | Frontend base Vite + React + TS, layout y router | frontend-ux | T-01 | build ok | HECHA |
+| T-05 | 0 | Datos sintéticos: 3 documentos × 2 versiones, CSV, PNG, PDF vacío, consultas.jsonl | datos-db | T-01 | docs/10 tabla | HECHA |
 | T-06 | 1 | Modelos SQLAlchemy + migración inicial Alembic (enums, constraints, HNSW) | datos-db | T-03 | CP-08 (constraint) | PENDIENTE |
 | T-07 | 1 | Seed: catálogos, módulos, secciones, perfiles, usuarios | datos-db | T-06 | — | PENDIENTE |
 | T-08 | 1 | Login delegado + sesión + require_perfil + /sesion/yo; EX-04 | seguridad-privacidad | T-06 | HU-01, CP-10 | PENDIENTE |
@@ -41,3 +41,7 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 |---|---|---|---|---|---|
 | 2026-12-02 | T-01 | devops (+ ia-rag formato) | QA RECHAZADO (ruff-format en 3 archivos) → corregido; revisor CON OBSERVACIONES. Pendientes: tag ollama y env_file opcional (T-02), secret_key (T-03), job pytest en CI, docs/07 .env | 1 | chore(repo): estructura inicial |
 | 2026-12-03 | T-02 | devops | QA y revisor CON OBSERVACIONES (sin bloqueantes). Latencia CPU: emb 0,07 s, gen ~8 tok/s, sugerencia ~33 s vs IA_TIMEOUT_S=8,5 (decisión pendiente antes de T-11). Pendientes: shellcheck SC2337/SC2086 y error claro si Ollama no responde en verificar-ollama.sh; pg_isready -h; caddy:2 sin tag fijo; digest de modelos; backend/worker reciben todo el .env; CREATE EXTENSION IF NOT EXISTS en migración T-06 (decisión pendiente) | 0 | infra(compose): db pgvector y ollama |
+| 2026-12-03 | Decisiones | documentador-entrega + devops | ADR-003 (a+b: timeout medido en CPU, k=3, ~120 tok) y ADR-008 (vector en initdb + migración IF NOT EXISTS) aprobados; healthcheck db por TCP; menores QA de verificar-ollama.sh corregidos | 0 | docs(decisiones) / infra(compose) |
+| 2026-12-03 | T-03 | backend-api | QA APROBADO (45 tests, prueba real /salud 200/degradado/503); revisor CON OBSERVACIONES. Pendientes: campo 422, rutas de test aisladas, cache get_engine, connect_timeout 2 s, traceback de arranque en log, LOG_LEVEL en docs, /api/docs en prod, ping IA → gateway (T-11) | 0 | feat(core) |
+| 2026-12-03 | T-04 | frontend-ux | QA y revisor CON OBSERVACIONES (axe 0 violaciones salvo h1 en Inicio admin). Pendientes: Node 20 en engines/.nvmrc, foco inicial (skip-link, Cancelar en diálogo), useId en diálogo, h1 Inicio, 502/504 mensaje, job frontend en CI, forma SesionYo a aprobar (T-08), ESLint 9 | 0 | feat(frontend) |
+| 2026-12-03 | T-05 | datos-db | Revisor RECHAZADO (avisos esperados de C01 y C15 contra contrato) → corregido; QA CON OBSERVACIONES. Agregada C17 demo, manifiesto estructurado. Pendientes docs: CUIL -0 en docs/10, demo v1/v2 en docs/08 y docs/05, orden regex en docs/07, catálogos TIPO_DOCUMENTO/AREA en docs/04 | 1 | feat(datos) |
