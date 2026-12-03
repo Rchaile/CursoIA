@@ -1,0 +1,12 @@
+# Override SOLO para desarrollo: publica db y ollama en localhost (nunca en 0.0.0.0).
+# Uso: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db ollama ollama-init
+# No usar en el VPS ni en el servidor institucional (docs/11-despliegue.md).
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  ollama:
+    ports:
+      - "127.0.0.1:11434:11434"

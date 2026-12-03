@@ -2,28 +2,35 @@
 # Por defecto levanta solo la base y la IA:      docker compose up -d
 # Con la aplicación completa:                     docker compose --profile app up -d --build
 # En un servidor con GPU NVIDIA agregar:          -f docker-compose.yml -f docker-compose.gpu.yml
+# En desarrollo, para ver db/ollama desde el host: -f docker-compose.yml -f docker-compose.dev.yml (solo 127.0.0.1)
+# Validar sin .env:  docker compose --env-file .env.example --profile app config -q
+# Tags fijos: actualizar a mano tras probar (docker manifest inspect <imagen>:<tag>).
 
 name: aima
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:0.8.7-pg16
     environment:
       POSTGRES_DB: ${DB_NAME:-aima}
       POSTGRES_USER: ${DB_USER:-aima_app}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD en .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Crea la extensión "vector" al inicializar un volumen vacío (solo la primera vez).
+      # La migración Alembic NO debe volver a crearla (a lo sumo, verificar que exista).
+      - ./infra/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-aima_app} -d ${DB_NAME:-aima}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
     restart: unless-stopped
     # Sin "ports": la base no queda expuesta fuera de la red de Docker.
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}     # evita recargar el modelo en cada consulta
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}   # consultas simultáneas por modelo
@@ -38,13 +45,11 @@ services:
       start_period: 20s
     restart: unless-stopped
     # Sin "ports": Ollama no tiene autenticación; solo lo ven los contenedores.
-    # Para probar desde el host en desarrollo, descomentar (solo localhost):
-    # ports:
-    #   - "127.0.0.1:11434:11434"
+    # Para probar desde el host en desarrollo: docker-compose.dev.yml (solo 127.0.0.1).
 
-  # Descarga los modelos una vez (idempotente: si ya están, termina enseguida).
+  # Descarga los modelos una vez (idempotente: si ya están, no los vuelve a bajar) y termina.
   ollama-init:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19
     depends_on:
       ollama:
         condition: service_healthy
@@ -55,8 +60,12 @@ services:
       - |
         set -e
         for m in ${IA_MODELO_EMB:-bge-m3} ${IA_MODELO_LLM:-qwen2.5:3b-instruct}; do
-          echo ">> Descargando $$m"
-          ollama pull $$m
+          if ollama show "$$m" >/dev/null 2>&1; then
+            echo ">> $$m ya está descargado"
+          else
+            echo ">> Descargando $$m"
+            ollama pull "$$m"
+          fi
         done
         echo ">> Modelos disponibles:"
         ollama list
@@ -74,7 +83,9 @@ services:
   backend:
     profiles: ["app"]
     build: ./backend
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     depends_on:
       db:
         condition: service_healthy
@@ -91,7 +102,9 @@ services:
   worker:
     profiles: ["app"]
     build: ./backend
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     command: python -m app.workers.run
     depends_on:
       db:
