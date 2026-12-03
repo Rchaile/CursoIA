@@ -1,0 +1,22 @@
+"""Catálogo cerrado de acciones auditables (RF-23, docs/07-seguridad.md).
+
+Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una:
+
+- `ACCESO_DENEGADO`: docs/07 (matriz de permisos) y docs/10 CP-09 — recurso ajeno → 404 + auditoría.
+- `LOGIN_SERVICIO_NO_DISPONIBLE`: docs/07 (EX-04) — login institucional caído → 503 + auditoría.
+
+Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
+agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
+- login exitoso / fallido (RF-23 "accesos", docs/09 "su uso en login") — T-08;
+- intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-21;
+- cambios de catálogos y perfiles (HU-13) — post-MVP.
+
+Agregar una acción = sumarla a este Enum **y** a la documentación en el mismo commit.
+"""
+
+from enum import StrEnum
+
+
+class Accion(StrEnum):
+    ACCESO_DENEGADO = "ACCESO_DENEGADO"
+    LOGIN_SERVICIO_NO_DISPONIBLE = "LOGIN_SERVICIO_NO_DISPONIBLE"
