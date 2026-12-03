@@ -11,11 +11,11 @@ Antes de fijar el modelo: correr el **set de evaluación** (`data/sinteticos/eva
 ## Pipeline de ingesta (worker, asíncrono)
 1. Referente sube archivo → se guarda en `ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}`, se calcula SHA-256 (duplicado → rechazo), versión `CARGADA`, se encola `INGESTA_DOCUMENTO` **en la misma transacción**.
 2. Worker toma el trabajo (`SKIP LOCKED`), versión → `PROCESANDO`.
-3. Extracción: PDF con `pypdf`; si una página trae < 30 caracteres → render + Tesseract `spa`. JPG/PNG → Tesseract. CSV → cada fila como "col: valor; …" (escapando `= + - @`). TXT → directo.
+3. Extracción: PDF con `pypdf`, con timeout y tope de páginas. CSV → cada fila como "col: valor; …" (escapando `= + - @`). TXT → directo. **OCR diferido (ADR-011):** en el MVP no hay Tesseract; JPG/PNG, PDF escaneados o sin texto y PDF con cifrado AES pasan a `PARA_REVISION` (EX-09). El diseño original (render + Tesseract `spa` si una página trae < 30 caracteres) queda para T-31.
 4. Validación EX-09: texto total < 200 caracteres o proporción de caracteres no alfabéticos > 40 % → `PARA_REVISION` con motivo; no se indexa.
 5. Fragmentación: por títulos detectados (líneas en mayúscula / numeradas) y luego ventanas de ~350 tokens con solapamiento de 50. Guardar `pagina` y `titulo_seccion`.
-6. Anonimización modo entrada sobre cada fragmento.
-7. Embeddings en lotes de 16 → `fragmentos` → versión `INDEXADA`. Si falla, reintento (máx. 3) → `PARA_REVISION`.
+6. Anonimización modo entrada sobre cada fragmento **y sobre su `titulo_seccion`** (el título también se guarda y se envía a la IA, así que no puede quedar en claro).
+7. Embeddings en lotes configurables (8 por defecto), cada lote limitado por `IA_TIMEOUT_S` → `fragmentos` → versión `INDEXADA`. Si falla, reintento (3 intentos en total, backoff 60 s y 120 s) → `PARA_REVISION`. Valores en ADR-011.
 
 ## Flujo de una sugerencia (síncrono)
 ```mermaid

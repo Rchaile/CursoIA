@@ -9,7 +9,7 @@ Todo inventado. Nombres de documentos, códigos de error y formularios son ficti
 | Normativa Internación Domiciliaria | Internación domiciliaria | 2025-06-01 → 2026-03-31 | 2026-04-01 → (abierta) | Tope de días autorizables: 30 → 45 |
 | Guía de Errores Frecuentes SIA | Errores del sistema | 2026-01-01 → (abierta) | — | Códigos A-101, B-412, C-220 |
 | Planilla de Prestaciones (CSV) | Facturación | 2026-01-01 → (abierta) | — | Códigos de prestación y requisitos |
-| Escaneo de circular (PNG) | Afiliaciones | 2026-02-01 → (abierta) | — | Para probar OCR |
+| Escaneo de circular (PNG) | Afiliaciones | 2026-02-01 → (abierta) | — | Sin OCR en el MVP (ADR-011): espera `PARA_REVISION` (EX-09) |
 | PDF vacío / imagen ruidosa | — | — | — | Para EX-09 |
 
 Consultas de ejemplo (`consultas.jsonl`): incluyen DNI `30.111.222`, CUIL `20-30111222-0`, afiliado `123456/01`, nombres "María Gómez", teléfono `381-4556677`, todos ficticios.

@@ -132,7 +132,7 @@ Otros códigos presentes en el código de T-12 (en revisión): `ARCHIVO_VACIO` 4
 | Gateway embeddings | `embeddings(textos: list[str]) -> list[list[float]]` (dim 1024) |
 | Gateway estado | `ping(verificar_modelos=True) -> bool` (sin circuit breaker, tope 2 s) · `estado_circuito() -> "cerrado"\|"abierto"\|"semiabierto"` · `cerrar_gateway()` en el lifespan |
 | Gateway clasificar | `clasificar(texto, catalogo: CatalogoClasificacion(tipos: tuple[str, ...], categorias: tuple[str, ...])) -> Clasificacion(tipo_codigo, categoria_codigo)`; valores fuera de catálogo → `None`. Usa `temperature=0` y `seed=0` |
-| Cola | `encolar(tipo, ref_id, session)` · `tomar_siguiente() -> Trabajo` (`FOR UPDATE SKIP LOCKED`) |
+| Cola (`app/workers/cola.py`) | `encolar(session, tipo, ref_id, *, creado_por=None) -> int`: no hace commit (lo confirma el llamador, en la misma transacción que la acción); si ya hay un trabajo `PENDIENTE` para la misma referencia, devuelve ese id · `tomar_siguiente(session, tipos=None) -> Trabajo \| None` (`FOR UPDATE SKIP LOCKED`, lo deja `EN_PROCESO`) · `marcar_ok(...)` · `marcar_error(..., reintentable)`: reintenta si es reintentable y quedan intentos · `devolver(...)`: vuelve a `PENDIENTE` **sin consumir intento** (circuito de IA abierto) · `recuperar_colgados(...)`: reencola los `EN_PROCESO` vencidos. `marcar_*` y `devolver` solo actúan sobre el trabajo que tomó este worker (`EN_PROCESO` y con los mismos `intentos`); si otro worker lo recuperó, no hacen nada. Valores en ADR-011 |
 
 ## API del login institucional (mock)
 `POST /auth/login {usuario, password}` → `200 {id_login, nombre, rol}` | `401` | `503`. `GET /auth/usuarios/{id_login}/estado` → `{activo}`.

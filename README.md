@@ -31,7 +31,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 | Base de datos | PostgreSQL 16 + pgvector (vectores) + tsvector (texto completo) |
 | IA local | Ollama: LLM 3B–8B cuantizado + embeddings `bge-m3` |
 | Anonimización | Reglas regex propias (DNI, CUIL, afiliado, matrícula, teléfono) + Presidio/spaCy (opcional) |
-| Extracción | pypdf (PDF con texto), Tesseract (imágenes/escaneados), CSV/TXT nativo |
+| Extracción | pypdf (PDF con texto), CSV/TXT nativo. OCR (Tesseract) diferido (ADR-011, T-31): imágenes y PDF escaneados van a revisión manual (EX-09) |
 | Despliegue | Docker Compose en VPS Linux + reverse proxy HTTPS |
 
 ## Documentación

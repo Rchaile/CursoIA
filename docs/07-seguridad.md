@@ -18,6 +18,7 @@ Doble pasada: **entrada** (consulta y fragmentos antes de embeddings/prompt) y *
 **Orden de aplicación de las regex** (obligatorio, lo exigen los datos sintéticos de T-05): `EMAIL` → `CUIL` → `AFILIADO` → `MATRICULA` → `TELEFONO` → `DNI` → resto (nombre, domicilio, salud). Los patrones más específicos van primero: si `DNI` corriera antes, se comería los 8 dígitos centrales del CUIL o partes de un teléfono y dejaría restos sin marcar. El anonimizador se implementa en T-15 (pendiente).
 
 **Completo = false** (dispara EX-08) si en modo salida: queda algún patrón numérico de 7+ dígitos fuera de códigos de error conocidos (`[A-Z]-\d{3}`), o NER detecta PERSON con score > 0.6, o el texto original contenía una entidad que reaparece literal en la salida.
+**Nota para T-15:** `completo` también tiene que informarse en modo **entrada**. La ingesta (T-13) depende de eso: un fragmento o título de sección que no quedó anonimizado del todo no se indexa (la versión va a `PARA_REVISION`).
 Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportaciones.
 
 ## Autenticación y sesión
@@ -68,6 +69,7 @@ Códigos aprobados (`app/modules/auditoria/acciones.py`). El `detalle` solo admi
 | `DOCUMENTO_CREADO` | `POST /documentos` | T-12 |
 | `VERSION_CARGADA` | `POST /documentos/{id}/versiones` (incluye en el detalle la versión cerrada automáticamente, si hubo) | T-12 |
 | `VERSION_DADA_DE_BAJA` | `POST /versiones/{id}/baja` (estado anterior y nuevo, cantidad de fragmentos desactivados) | T-12 |
+| `VERSION_PROCESADA` | El worker termina la ingesta de una versión. Acción del sistema, sin usuario (`usuario_id` nulo). Detalle: estado final (`INDEXADA` o `PARA_REVISION`), `motivo_codigo` y, opcionalmente, la cantidad de fragmentos | T-13 |
 Las acciones que se sumen en otras tareas se agregan acá antes de usarse.
 
 ## Cabeceras HTTP (reverse proxy)

@@ -21,6 +21,7 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
   - *(a) Timeout:* en CPU, `IA_TIMEOUT_S` se fija en el `.env` del host de destino (VPS) al valor que sugiere `infra/verificar-ollama.sh` medido allí; con GPU se mantiene 8,5 s. El incumplimiento de RNF-06 (≤ 10 s) en CPU se documenta como hallazgo para la reflexión sobre IA local (sección 7).
   - *(b) Carga del prompt:* recuperación con **k=3** fragmentos (antes 3–4), salida limitada a **~120 tokens** (`num_predict`) y prompt compacto.
   - *Implicancias:* los timeouts de Caddy y uvicorn deben superar `IA_TIMEOUT_S`; en CPU considerar `OLLAMA_NUM_PARALLEL=1`; el mensaje de sistema debe fijar el idioma español (en la prueba el 3B mezcló portugués); antes de fijar el valor definitivo, medir en el VPS con el prompt real de k=3 y N≥10 corridas (pendiente).
+- **Aclaración T-13:** `IA_TIMEOUT_S` también limita cada lote de embeddings de la ingesta (ADR-011).
 
 ## ADR-004 · Confianza calculada fuera del modelo
 - **Decisión:** la confianza combina similitud de recuperación, cobertura de citas y citas inválidas. No se le pide al LLM que se autoevalúe.
@@ -56,6 +57,20 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Contexto:** docs/07 pedía validar el MIME con `python-magic`, que no está entre las dependencias y requiere `libmagic` en la imagen.
 - **Decisión:** lista blanca de extensiones (pdf, jpg/jpeg, png, csv, txt) más verificación de la firma del contenido (PDF, PNG, JPEG) y, para CSV/TXT, texto en UTF-8 o cp1252 sin bytes nulos. Tamaño máximo 20 MB. Detalle en docs/07.
 - **Consecuencias:** sin dependencias nativas nuevas. Cubre los 5 formatos admitidos; no detecta contenido malicioso dentro de un tipo válido (ClamAV post-MVP).
+
+## ADR-011 · Ingesta sin OCR en el MVP
+- **Fecha:** 2026-12-03 (aprobada por la desarrolladora, T-13).
+- **Contexto:** docs/06 preveía OCR para imágenes y PDF escaneados. Sumarlo implica Pillow y pypdfium2 (dependencias con binarios) y un procesamiento caro en un VPS sin GPU (ADR-003).
+- **Decisión:** el MVP no hace OCR. Las imágenes (PNG/JPG) y los PDF escaneados o sin texto extraíble pasan a `PARA_REVISION` (EX-09). Se retoma si sobra tiempo (T-31). Valores fijados por la implementación de T-13:
+  - **Reintentos:** 3 intentos en total, con backoff de 60 s y 120 s.
+  - **Trabajos colgados:** un trabajo `EN_PROCESO` se da por colgado a los 15 min y se reencola; mientras procesa, el worker registra un latido entre lotes.
+  - **Embeddings:** lote configurable, 8 textos por defecto; cada lote está limitado por `IA_TIMEOUT_S` (ADR-003).
+  - **Fragmentación:** ventanas de 350 palabras con solape de 50 (se toma 1 token ≈ 1 palabra).
+  - **EX-09 (texto insuficiente):** menos de 200 caracteres o más del 40 % de caracteres no alfabéticos.
+  - **Extracción:** corre con timeout y con tope de páginas.
+  - **PDF con cifrado AES:** van a `PARA_REVISION`, porque no se suma `cryptography`.
+  - **Anonimizador:** el worker lo detecta al arrancar; hasta que T-15 esté lista no toma trabajos de ingesta, y cuando lo esté hay que reiniciar el worker.
+- **Consecuencias:** sin dependencias nativas nuevas. Los documentos escaneados o en imagen no son consultables hasta que se carguen con texto o se implemente el OCR. La ingesta queda bloqueada hasta T-15.
 
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).

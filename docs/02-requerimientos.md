@@ -34,7 +34,7 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | HU-04 | Ver de dónde sale la respuesta | Documento, módulo, sección, versión, vigencia o nº de consulta histórica | Must | ✅ |
 | HU-05 | Marcar sugerencia correcta / corregir / descartar | Registro con usuario y fecha; corregida → pendiente de aprobación | Must | ✅ |
 | HU-06 | Aprobar o rechazar respuestas | Bandeja para supervisor y referente; registra aprobador; solo lo aprobado se usa | Must | ✅ |
-| HU-07 | Cargar documentos | PDF, JPG, PNG, CSV, TXT; OCR; módulo, sección, tipo y vigencia | Must | ✅ |
+| HU-07 | Cargar documentos | PDF, JPG, PNG, CSV, TXT; OCR; módulo, sección, tipo y vigencia | Must | ◐ (sin OCR: JPG/PNG y PDF escaneados → EX-09; ADR-011) |
 | HU-08 | Usar documentación vigente a la fecha del problema | Versión vigente a esa fecha; advierte si difiere de la actual; historial sin pérdida | Must | ✅ |
 | HU-09 | Clasificación automática corregible por supervisor | Operador solo ve; guarda sugerida, final y quién cambió | Should | ◐ |
 | HU-10 | Usar historial de consultas al sugerir | Similares aprobadas usadas como fuente y mostradas | Must | ✅ |
@@ -66,7 +66,7 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | RF-13 | Aprendizaje | Bandeja de aprobación (supervisor y referente) | ✅ |
 | RF-14 | Aprendizaje | Solo pares aprobados con autor, aprobador y fecha entran al conocimiento | ✅ |
 | RF-15 | Documentación | Carga con metadatos: módulo, sección, tipo, versión, vigencia, responsable | ✅ |
-| RF-16 | Documentación | Extraer texto (OCR), fragmentar e indexar conservando módulo y sección | ✅ |
+| RF-16 | Documentación | Extraer texto (OCR), fragmentar e indexar conservando módulo y sección | ◐ (OCR diferido, ADR-011 / T-31) |
 | RF-17 | Documentación | Versionar por vigencia, dar de baja sin perder historial | ✅ |
 | RF-18 | Privacidad | Anonimizar datos de afiliados en sugerencias y respuestas | ✅ |
 | RF-19 | Reportes | Tablero por período, canal, categoría, operador, estado; tiempo medio; tasa de aceptación | ◐ |
