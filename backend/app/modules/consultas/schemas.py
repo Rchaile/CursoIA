@@ -9,7 +9,7 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
@@ -86,6 +86,7 @@ class PaginaConsultas(BaseModel):
 class DerivacionDetalle(BaseModel):
     id: uuid.UUID
     area_destino_id: int
+    area_destino_codigo: str | None = None
     motivo: str
     fecha_envio: datetime
     fecha_retorno: datetime | None
@@ -102,6 +103,9 @@ class RespuestaDetalle(BaseModel):
     motivo: str | None
     operador_id: uuid.UUID
     fecha_envio: datetime
+    # T-21: estado del caso de conocimiento propuesto con esta respuesta (`PENDIENTE_APROBACION`, ...);
+    # `None` si no se propuso (origen ACEPTADA, o anonimización incompleta).
+    conocimiento_estado: str | None = None
 
 
 class AnonimizacionEntrada(BaseModel):
@@ -135,3 +139,79 @@ class ConsultaDetalle(BaseModel):
     derivaciones: list[DerivacionDetalle]
     respuesta: RespuestaDetalle | None
     sugerencias: list[SugerenciaDetalle] = []  # T-18: las arma `asistente.service`, más reciente primero
+
+
+# ---------------------------------------------------------------------------- T-21: acciones del operador
+# Textos libres del operador (motivo, respuesta, Nivel 2): pueden traer datos del afiliado. Se guardan en
+# las tablas de `consultas` y se muestran a operador y supervisor (mesa compartida), pero nunca van a logs
+# ni a auditoría; un 422 no devuelve el valor (`hide_input_in_errors`).
+LARGO_MAX_MOTIVO = 2_000
+LARGO_MAX_RESPUESTA = 10_000
+
+Motivo = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=LARGO_MAX_MOTIVO),
+    AfterValidator(_sin_nul),
+]
+TextoLargo = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=LARGO_MAX_RESPUESTA),
+    AfterValidator(_sin_nul),
+]
+# `version` del detalle que vio el operador (bloqueo optimista). Opcional: si falta, igual se protege la
+# transición con `UPDATE ... WHERE estado AND version` leídos en el mismo pedido.
+VersionEsperada = Annotated[int | None, Field(ge=1, le=2_147_483_647)]
+CodigoMarca = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9_]{1,50}$")]
+
+
+class _Entrada(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class AccionSugerencia(_Entrada):
+    """`PATCH /consultas/{id}/sugerencias/{sid}`."""
+
+    accion: Literal["ACEPTAR", "DESCARTAR"]
+    motivo: Motivo | None = None
+    version_esperada: VersionEsperada = None
+
+
+class RevisionAnonimizacion(_Entrada):
+    """`PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` (EX-08)."""
+
+    texto_revisado: TextoLargo
+    version_esperada: VersionEsperada = None
+
+
+class DerivacionCrear(_Entrada):
+    """`POST /consultas/{id}/derivaciones`."""
+
+    area_destino_id: IdCatalogo
+    motivo: Motivo
+    version_esperada: VersionEsperada = None
+
+
+class RetornoNivel2(_Entrada):
+    """`PATCH /consultas/{id}/derivaciones/{did}`."""
+
+    respuesta_nivel_2: TextoLargo
+    observacion: Motivo | None = None
+    version_esperada: VersionEsperada = None
+
+
+class RespuestaCrear(_Entrada):
+    """`POST /consultas/{id}/respuesta`."""
+
+    texto: TextoLargo
+    origen: OrigenRespuesta
+    sugerencia_id: uuid.UUID | None = None
+    marca_codigo: CodigoMarca | None = None
+    motivo: Motivo | None = None
+    confirmo_baja_confianza: bool = False
+    version_esperada: VersionEsperada = None
+
+
+class CierreConsulta(_Entrada):
+    """`POST /consultas/{id}/cierre` (cuerpo opcional)."""
+
+    version_esperada: VersionEsperada = None

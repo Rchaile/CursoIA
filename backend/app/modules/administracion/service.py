@@ -1,4 +1,5 @@
-"""Servicio de `administracion`: lectura de catálogos activos para los formularios."""
+"""Servicio de `administracion`: lectura de catálogos activos para los formularios y, para los demás
+módulos (que no consultan `catalogos` directo), `codigos_por_id`, `codigo_si_activo` e `id_si_activo`."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,3 +35,30 @@ def listar_catalogo(session: Session, tipo: str) -> list[ItemCatalogo]:
         .order_by(Catalogo.nombre, Catalogo.id)
     ).all()
     return [ItemCatalogo(id=f.id, codigo=f.codigo, nombre=f.nombre) for f in filas]
+
+
+# ---------------------------------------------------------------------------- uso desde otros módulos
+def codigos_por_id(session: Session, ids: set[int]) -> dict[int, str]:
+    """`id -> codigo` de los ítems de `catalogos` pedidos (activos o no: sirve para mostrar históricos)."""
+    if not ids:
+        return {}
+    filas = session.execute(select(Catalogo.id, Catalogo.codigo).where(Catalogo.id.in_(ids))).all()
+    return {f.id: f.codigo for f in filas}
+
+
+def codigo_si_activo(session: Session, tipo_db: str, catalogo_id: int) -> str | None:
+    """Código del ítem si existe, es del `tipo_db` (p. ej. `AREA_NIVEL2`) y está activo; si no, `None`."""
+    return session.scalar(
+        select(Catalogo.codigo).where(
+            Catalogo.id == catalogo_id, Catalogo.tipo == tipo_db, Catalogo.activo.is_(True)
+        )
+    )
+
+
+def id_si_activo(session: Session, tipo_db: str, codigo: str) -> int | None:
+    """Id del ítem activo `(tipo_db, codigo)` (p. ej. una marca de resolución); si no, `None`."""
+    return session.scalar(
+        select(Catalogo.id).where(
+            Catalogo.tipo == tipo_db, Catalogo.codigo == codigo, Catalogo.activo.is_(True)
+        )
+    )

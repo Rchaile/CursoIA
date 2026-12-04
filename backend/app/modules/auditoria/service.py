@@ -84,6 +84,7 @@ CLAVES_DETALLE = frozenset(
         "cantidad",
         "numero_version",  # T-12: número de versión de un documento
         "formato",  # T-12: formato de archivo (pdf, jpg, png, csv, txt)
+        "conocimiento",  # T-21: PROPUESTO / NO_APLICA / ANONIMIZACION_INCOMPLETA al registrar respuesta
     }
 )
 MAX_LARGO_STRING = 200

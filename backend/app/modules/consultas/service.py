@@ -33,12 +33,13 @@ incluido) y puede actuar sobre cualquiera (`obtener_para_actuar`). El SUPERVISOR
 MÁQUINA DE ESTADOS: `TRANSICIONES` (docs/04). `transicionar` valida contra la tabla (409
 `TRANSICION_INVALIDA`). No usa `SELECT ... FOR UPDATE`: la guarda está en el propio
 `UPDATE ... WHERE estado = :actual AND version = :version` (0 filas → 409 `CONFLICTO_CONCURRENTE`), que
-también resuelve a dos operadores actuando a la vez sobre la misma consulta (mesa compartida). Audita en la transacción del llamador, **sin commit**. En T-16 ningún endpoint
-la usa: las transiciones son de T-18 (sugerencia) y T-21 (respuesta, cierre, derivación).
+también resuelve a dos operadores actuando a la vez sobre la misma consulta (mesa compartida). Audita en la transacción del llamador, **sin commit**. La usan T-18 (sugerencia) y T-21 (resolución, derivación, cierre).
 
-DEPENDENCIAS DE OTROS MÓDULOS (PROVISORIO): `catalogos` es de `administracion` y `modulos` de
-`documentacion`, que todavía no exponen un `service` para validarlos. Se leen con funciones aisladas
-(`_codigos_catalogo`, `_codigo_modulo`) para reemplazarlas por esos servicios cuando existan.
+DEPENDENCIAS DE OTROS MÓDULOS: `catalogos` se lee por `administracion.service` (T-21). `modulos` es de
+`documentacion` y sigue PROVISORIO (`_codigo_modulo`) hasta que ese módulo exponga la función. Las
+sugerencias se tocan por `asistente.service` y los casos de conocimiento por `conocimiento.service`.
+
+RESOLUCIÓN, DERIVACIÓN Y CIERRE (T-21): ver la sección "acciones del operador" al final.
 
 LOGS: nunca `texto_original`, `texto_anonimizado` ni `solicitante`; solo UUID, número y códigos.
 `solicitante` es dato personal (puede ser el nombre del afiliado): nunca va a prompts, embeddings ni logs
@@ -49,27 +50,38 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Conflicto, NoEncontrado
+from app.modules.administracion import service as administracion
 from app.modules.anonimizacion.service import anonimizar
 from app.modules.auditoria.acciones import Accion
 from app.modules.auditoria.service import AuditoriaInvalida, registrar, validar_detalle
-from app.modules.consultas.models import Consulta, Derivacion, EstadoConsulta, RespuestaFinal
+from app.modules.conocimiento import service as conocimiento
+from app.modules.consultas.models import Consulta, Derivacion, EstadoConsulta, OrigenRespuesta, RespuestaFinal
 from app.modules.consultas.schemas import (
+    AccionSugerencia,
     AnonimizacionEntrada,
+    CierreConsulta,
     ConsultaCrear,
     ConsultaDetalle,
     ConsultaResumen,
+    DerivacionCrear,
     DerivacionDetalle,
     PaginaConsultas,
+    RespuestaCrear,
     RespuestaDetalle,
+    RetornoNivel2,
+    RevisionAnonimizacion,
 )
 from app.modules.seguridad.schemas import UsuarioAutenticado
+
+if TYPE_CHECKING:
+    from app.modules.asistente.service import SugerenciaParaAccion
 
 log = logging.getLogger("aima.consultas")
 
@@ -121,25 +133,11 @@ def transicion_valida(origen: EstadoConsulta, destino: EstadoConsulta) -> bool:
 
 # ---------------------------------------------------------------------------- dependencias de otros módulos
 def _codigos_catalogo(session: Session, ids: set[int]) -> dict[int, str]:
-    """PROVISORIO: `catalogos` es de `administracion` (sin `service` todavía)."""
-    if not ids:
-        return {}
-    from app.modules.administracion.models import Catalogo
-
-    filas = session.execute(select(Catalogo.id, Catalogo.codigo).where(Catalogo.id.in_(ids))).all()
-    return {fila.id: fila.codigo for fila in filas}
+    return administracion.codigos_por_id(session, ids)
 
 
 def _catalogo_activo(session: Session, catalogo_id: int, tipo: str) -> bool:
-    """PROVISORIO: `catalogos` es de `administracion` (sin `service` todavía)."""
-    from app.modules.administracion.models import Catalogo
-
-    encontrado = session.scalar(
-        select(Catalogo.id).where(
-            Catalogo.id == catalogo_id, Catalogo.tipo == tipo, Catalogo.activo.is_(True)
-        )
-    )
-    return encontrado is not None
+    return administracion.codigo_si_activo(session, tipo, catalogo_id) is not None
 
 
 def _codigo_modulo(session: Session, modulo_id: int, *, solo_activos: bool) -> str | None:
@@ -328,7 +326,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
         .order_by(Derivacion.fecha_envio, Derivacion.id)
     ).all()
     respuesta = session.scalar(select(RespuestaFinal).where(RespuestaFinal.consulta_id == consulta.id))
-    ids = {consulta.canal_id, consulta.area_id}
+    ids = {consulta.canal_id, consulta.area_id} | {d.area_destino_id for d in derivaciones}
     if respuesta is not None and respuesta.marca_id is not None:
         ids.add(respuesta.marca_id)
     codigos = _codigos_catalogo(session, ids)
@@ -361,6 +359,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             DerivacionDetalle(
                 id=d.id,
                 area_destino_id=d.area_destino_id,
+                area_destino_codigo=codigos.get(d.area_destino_id),
                 motivo=d.motivo,
                 fecha_envio=d.fecha_envio,
                 fecha_retorno=d.fecha_retorno,
@@ -380,6 +379,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             motivo=respuesta.motivo,
             operador_id=respuesta.operador_id,
             fecha_envio=respuesta.fecha_envio,
+            conocimiento_estado=conocimiento.estado_por_respuesta(session, respuesta.id),
         ),
         sugerencias=sugerencias_de_consulta(session, consulta.id, consulta.fecha_problema),
     )
@@ -485,11 +485,7 @@ def transicionar(
     if version_esperada is not None and version_esperada != version:
         raise _conflicto_estado()
     if not transicion_valida(actual, destino):
-        raise Conflicto(
-            "TRANSICION_INVALIDA",
-            "La consulta no admite ese cambio en su estado actual.",
-            campo="estado",
-        )
+        raise _transicion_invalida()
     valores: dict[str, Any] = {
         "estado": destino,
         "version": Consulta.version + 1,
@@ -524,8 +520,713 @@ def transicionar(
     return destino
 
 
+def _transicion_invalida(mensaje: str = "La consulta no admite ese cambio en su estado actual.") -> Conflicto:
+    return Conflicto("TRANSICION_INVALIDA", mensaje, campo="estado")
+
+
 def _conflicto_estado() -> Conflicto:
     return Conflicto(
         "CONFLICTO_CONCURRENTE",
         "La consulta cambió mientras la estabas usando. Actualizá la pantalla e intentá de nuevo.",
     )
+
+
+# ============================================================================ acciones del operador (T-21)
+# CP-06, HU-05, HU-15, HU-17..19, EX-07, EX-08 (docs/04, docs/05, docs/06 "Aprendizaje", docs/07).
+#
+# Todas: `obtener_para_actuar` (solo OPERADOR, mesa compartida), `version_esperada` opcional del cuerpo
+# (distinta → 409 `CONFLICTO_CONCURRENTE`), transición por `transicionar` (TRANSICIONES de docs/04; fuera
+# de la tabla → 409 `TRANSICION_INVALIDA`), auditoría en la misma transacción y un solo commit al final.
+# Los textos libres del operador (motivo, respuesta, Nivel 2, texto revisado) se guardan en las tablas de
+# este módulo (o en `sugerencias` vía `asistente`), nunca en logs ni en auditoría: solo códigos.
+MARCA_SIN_DOCUMENTACION = "SIN_DOCUMENTACION"
+MARCA_RESOLUCION_MANUAL = "RESOLUCION_MANUAL"
+MARCA_RESOLUCION_NIVEL_2 = "RESOLUCION_NIVEL_2"
+MARCA_FUERA_DE_ALCANCE = "FUERA_DE_ALCANCE"
+MARCA_CONTROL_SUPERVISOR = "CONTROL_SUPERVISOR"
+TIPO_CATALOGO_MARCA = "MARCA_RESOLUCION"
+TIPO_CATALOGO_AREA_NIVEL2 = "AREA_NIVEL2"
+# Marcas que el operador elige en una resolución manual (HU-17, HU-18; EX-10). Las otras dos las pone el
+# sistema: RESOLUCION_NIVEL_2 con origen NIVEL_2 (HU-19) y CONTROL_SUPERVISOR con baja confianza (CP-05).
+MARCAS_MANUAL = frozenset({MARCA_SIN_DOCUMENTACION, MARCA_RESOLUCION_MANUAL, MARCA_FUERA_DE_ALCANCE})
+# docs/06 "Aprendizaje": estos orígenes proponen un caso de conocimiento; ACEPTADA no (la fuente ya existe).
+ORIGENES_CON_CONOCIMIENTO = frozenset(
+    {OrigenRespuesta.CORREGIDA, OrigenRespuesta.MANUAL, OrigenRespuesta.NIVEL_2}
+)
+MARCADOR_EX08 = ("⟦", "⟧")
+
+
+def _asistente() -> Any:
+    """`asistente.service` importa este módulo: import diferido para evitar el ciclo."""
+    from app.modules.asistente import service
+
+    return service
+
+
+def _es() -> Any:
+    """`EstadoSugerencia`, expuesto por `asistente.service` (el módulo dueño)."""
+    return _asistente().EstadoSugerencia
+
+
+def _confirmar(session: Session) -> None:
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise _conflicto_estado() from None
+
+
+def _cargar(
+    session: Session,
+    consulta_id: uuid.UUID,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+    version_esperada: int | None,
+) -> Consulta:
+    consulta = obtener_para_actuar(session, consulta_id, usuario, contexto)
+    if version_esperada is not None and version_esperada != consulta.version:
+        raise _conflicto_estado()
+    return consulta
+
+
+def _sugerencia(session: Session, consulta_id: uuid.UUID, sugerencia_id: uuid.UUID) -> "SugerenciaParaAccion":
+    sug = _asistente().obtener_para_accion(session, consulta_id, sugerencia_id)
+    if sug is None:
+        raise NoEncontrado("La sugerencia no existe.")
+    return sug
+
+
+def _sugerencia_utilizable(sug: "SugerenciaParaAccion") -> None:
+    """Para usar el texto (aceptar o responder con él): revisado (EX-08), con texto y sin EX-01."""
+    if not sug.anonimizacion_ok:
+        raise Conflicto(
+            "SUGERENCIA_EN_REVISION",
+            "La sugerencia tiene datos marcados para revisar: revisala antes de usarla.",
+            campo="sugerencia_id",
+        )
+    if sug.texto is None or sug.sin_informacion:
+        raise Conflicto(
+            "SUGERENCIA_SIN_TEXTO",
+            "La sugerencia no tiene un texto que se pueda usar.",
+            campo="sugerencia_id",
+        )
+    if sug.estado not in (_es().GENERADA, _es().ACEPTADA):
+        raise _sugerencia_no_disponible()
+
+
+def _sugerencia_no_disponible() -> Conflicto:
+    return Conflicto(
+        "SUGERENCIA_NO_DISPONIBLE",
+        "La sugerencia ya no admite esa acción. Actualizá la pantalla.",
+        campo="sugerencia_id",
+    )
+
+
+def _ejecutar(session: Session, accion: Any) -> Any:
+    """Corre `accion()` y confirma; ante cualquier error, rollback (nada a medias)."""
+    try:
+        resultado = accion()
+        _confirmar(session)
+    except Exception:
+        session.rollback()
+        raise
+    # Los UPDATE masivos (`synchronize_session=False`) no tocan los objetos ya cargados y la sesión usa
+    # `expire_on_commit=False`: sin esto, el detalle devolvería sugerencias/derivaciones viejas.
+    session.expire_all()
+    return resultado
+
+
+# ---------------------------------------------------------------------------- sugerencias (HU-05, EX-08)
+def accionar_sugerencia(
+    session: Session,
+    consulta_id: uuid.UUID,
+    sugerencia_id: uuid.UUID,
+    datos: AccionSugerencia,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`PATCH /consultas/{id}/sugerencias/{sid}`.
+
+    - ACEPTAR: consulta `EN_ANALISIS`; sugerencia `GENERADA`, revisada y con texto → `ACEPTADA`. No cambia
+      el estado de la consulta (la respuesta final se registra aparte). `motivo` no aplica (422).
+    - DESCARTAR: consulta `EN_ANALISIS`, `PENDIENTE_SUGERENCIA` (sugerencia sin texto, ADR-016) o
+      `REVISION_ANONIMIZACION`; sugerencia `GENERADA`/`ACEPTADA` → `DESCARTADA` (`motivo` opcional, se
+      guarda en `motivo_descarte`). Descartar la sugerencia pendiente de revisión es una forma de
+      "operador revisa" (decisión de la desarrolladora, 2026-12-04): la consulta pasa
+      `REVISION_ANONIMIZACION` → `EN_ANALISIS` y el texto marcado se borra (`texto = NULL`). En
+      `REVISION_ANONIMIZACION` solo se puede descartar esa sugerencia (otra → 409 `SUGERENCIA_NO_DISPONIBLE`).
+    """
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    estado, version = consulta.estado, consulta.version
+    sug = _sugerencia(session, consulta_id, sugerencia_id)
+
+    def aceptar() -> None:
+        if datos.motivo is not None:
+            raise AppError("DATOS_INVALIDOS", "El motivo solo se indica al descartar.", 422, campo="motivo")
+        _sugerencia_utilizable(sug)
+        if estado != E.EN_ANALISIS:
+            raise _transicion_invalida("La consulta no admite aceptar una sugerencia en su estado actual.")
+        if sug.estado != _es().GENERADA:
+            raise _sugerencia_no_disponible()
+        if not _asistente().cambiar_estado(
+            session,
+            sug.id,
+            desde=frozenset({_es().GENERADA}),
+            hacia=_es().ACEPTADA,
+            usuario_id=usuario.id,
+        ):
+            raise _conflicto_estado()
+        _auditar_sugerencia(session, Accion.SUGERENCIA_ACEPTADA, sug, usuario.id, estado)
+
+    def descartar() -> None:
+        if estado not in (E.EN_ANALISIS, E.PENDIENTE_SUGERENCIA, E.REVISION_ANONIMIZACION):
+            raise _transicion_invalida("La consulta no admite descartar una sugerencia en su estado actual.")
+        if sug.estado not in (_es().GENERADA, _es().ACEPTADA):
+            raise _sugerencia_no_disponible()
+        estado_final = estado
+        en_revision = estado == E.REVISION_ANONIMIZACION
+        if en_revision and sug.anonimizacion_ok:
+            # Regla explícita: en revisión solo se descarta la sugerencia con datos marcados (la que traba
+            # la consulta). Desde ABIERTA no puede haber otra, así que es un caso defensivo.
+            raise Conflicto(
+                "SUGERENCIA_NO_DISPONIBLE",
+                "Primero revisá o descartá la sugerencia con datos marcados.",
+                campo="sugerencia_id",
+            )
+        if en_revision:
+            estado_final = transicionar(
+                session,
+                consulta_id,
+                E.EN_ANALISIS,
+                usuario_id=usuario.id,
+                version_esperada=version,
+                motivo_codigo="SUGERENCIA_DESCARTADA",
+            )
+        if not _asistente().cambiar_estado(
+            session,
+            sug.id,
+            desde=frozenset({_es().GENERADA, _es().ACEPTADA}),
+            hacia=_es().DESCARTADA,
+            usuario_id=usuario.id,
+            motivo_descarte=datos.motivo,
+            # EX-08 sin revisar: el texto marcado no se libera ni se conserva.
+            borrar_texto=not sug.anonimizacion_ok,
+        ):
+            raise _conflicto_estado()
+        _auditar_sugerencia(session, Accion.SUGERENCIA_DESCARTADA, sug, usuario.id, estado_final)
+
+    _ejecutar(session, aceptar if datos.accion == "ACEPTAR" else descartar)
+    log.info("sugerencia accionada", extra={"evento": f"consultas.sugerencia_{datos.accion.lower()}"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def _auditar_sugerencia(
+    session: Session,
+    accion: Accion,
+    sug: "SugerenciaParaAccion",
+    usuario_id: uuid.UUID,
+    estado_consulta: EstadoConsulta,
+) -> None:
+    registrar(
+        session,
+        accion=accion,
+        usuario_id=usuario_id,
+        entidad="sugerencia",
+        entidad_id=sug.id,
+        valor_anterior={"estado": sug.estado.value},
+        detalle={
+            "estado": estado_consulta.value,
+            "estado_anterior": sug.estado.value,
+            "estado_nuevo": (
+                _es().ACEPTADA if accion == Accion.SUGERENCIA_ACEPTADA else _es().DESCARTADA
+            ).value,
+            "motivo_codigo": "BAJA_CONFIANZA" if sug.baja_confianza else None,
+        },
+    )
+
+
+def revisar_anonimizacion(
+    session: Session,
+    consulta_id: uuid.UUID,
+    sugerencia_id: uuid.UUID,
+    datos: RevisionAnonimizacion,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` (EX-08, revisión manual).
+
+    El texto revisado no puede conservar marcas `⟦…⟧` (422 `MARCAS_SIN_RESOLVER`) y se **re-anonimiza**
+    (modo salida, contra el original de la consulta). Si sigue sin ser seguro → 422
+    `ANONIMIZACION_INSEGURA` y no se guarda ni se libera nada. Si es seguro: se guarda el texto
+    re-anonimizado **en lugar** del marcado (que no se conserva), `anonimizacion_ok = true` y la consulta
+    pasa `REVISION_ANONIMIZACION` → `EN_ANALISIS`. Ningún texto va a logs ni a auditoría.
+    """
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    if consulta.estado != E.REVISION_ANONIMIZACION:
+        raise _transicion_invalida("La consulta no tiene una sugerencia en revisión de anonimización.")
+    version, texto_original = consulta.version, consulta.texto_original
+    sug = _sugerencia(session, consulta_id, sugerencia_id)
+    if sug.anonimizacion_ok or sug.estado != _es().GENERADA:
+        raise _sugerencia_no_disponible()
+    if sug.texto is None:
+        raise Conflicto(
+            "SUGERENCIA_SIN_TEXTO",
+            "La sugerencia no tiene un texto que se pueda revisar.",
+            campo="sugerencia_id",
+        )
+    r = _reanonimizar_revision(datos.texto_revisado, texto_original)
+
+    def guardar() -> None:
+        transicionar(
+            session,
+            consulta_id,
+            E.EN_ANALISIS,
+            usuario_id=usuario.id,
+            version_esperada=version,
+            motivo_codigo="ANONIMIZACION_REVISADA",
+        )
+        if not _asistente().guardar_revision_anonimizacion(session, sug.id, r.texto, usuario_id=usuario.id):
+            raise _conflicto_estado()
+        registrar(
+            session,
+            accion=Accion.ANONIMIZACION_REVISADA,
+            usuario_id=usuario.id,
+            entidad="sugerencia",
+            entidad_id=sug.id,
+            detalle={
+                "estado": E.EN_ANALISIS.value,
+                "cantidad": sum(r.cantidades.values()),
+                "motivo_codigo": list(r.entidades),
+            },
+        )
+
+    _ejecutar(session, guardar)
+    log.info("anonimización revisada", extra={"evento": "consultas.revision_anonimizacion"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def revisar_anonimizacion_entrada(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: RevisionAnonimizacion,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`PATCH /consultas/{id}/anonimizacion`: revisión manual de la **entrada** con anonimización incompleta
+    (decisión de la desarrolladora, 2026-12-04).
+
+    Solo si la consulta está en `REVISION_ANONIMIZACION` **por la entrada** (`anonimizacion.completa =
+    false`); si no, 409 `TRANSICION_INVALIDA` (la revisión de una sugerencia EX-08 va por su propio
+    endpoint). Mismas reglas que la revisión de EX-08: sin `⟦…⟧` (422 `MARCAS_SIN_RESOLVER`), se
+    re-anonimiza en modo salida contra `texto_original`; inseguro → 422 `ANONIMIZACION_INSEGURA` sin cambios.
+    Seguro → `texto_anonimizado` = texto re-anonimizado (el anterior no se conserva), `completo = true` y
+    `REVISION_ANONIMIZACION` → `EN_ANALISIS`. La consulta sigue sin IA: se resuelve a mano o se deriva.
+    """
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    anon: dict[str, Any] = dict(consulta.entidades_detectadas or {})
+    if consulta.estado != E.REVISION_ANONIMIZACION or bool(anon.get("completo", False)):
+        raise _transicion_invalida(
+            "La consulta no tiene la anonimización de la entrada pendiente de revisión."
+        )
+    version, texto_original = consulta.version, consulta.texto_original
+    r = _reanonimizar_revision(datos.texto_revisado, texto_original)
+    cantidades: dict[str, int] = {str(k): int(v) for k, v in dict(anon.get("cantidades", {})).items()}
+    for tipo, n in r.cantidades.items():
+        cantidades[tipo] = cantidades.get(tipo, 0) + n
+    entidades = list(dict.fromkeys([*[str(e) for e in anon.get("entidades", [])], *r.entidades]))
+
+    def guardar() -> None:
+        transicionar(
+            session,
+            consulta_id,
+            E.EN_ANALISIS,
+            usuario_id=usuario.id,
+            version_esperada=version,
+            motivo_codigo="ANONIMIZACION_REVISADA",
+        )
+        session.execute(
+            update(Consulta)
+            .where(Consulta.id == consulta_id)
+            .values(
+                texto_anonimizado=r.texto,
+                entidades_detectadas={
+                    "entidades": entidades,
+                    "cantidades": cantidades,
+                    "completo": True,
+                    "motivos": [],
+                    "revisada_manualmente": True,
+                },
+            )
+            .execution_options(synchronize_session=False)
+        )
+        registrar(
+            session,
+            accion=Accion.ANONIMIZACION_REVISADA,
+            usuario_id=usuario.id,
+            entidad="consulta",
+            entidad_id=consulta_id,
+            detalle={
+                "estado": E.EN_ANALISIS.value,
+                "cantidad": sum(r.cantidades.values()),
+                "motivo_codigo": list(r.entidades),
+            },
+        )
+
+    _ejecutar(session, guardar)
+    log.info("anonimización de entrada revisada", extra={"evento": "consultas.revision_entrada"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def _reanonimizar_revision(texto_revisado: str, texto_original: str) -> Any:
+    """Reglas comunes de revisión manual (EX-08 y entrada): sin marcas y re-anonimización segura."""
+    if any(m in texto_revisado for m in MARCADOR_EX08):
+        raise AppError(
+            "MARCAS_SIN_RESOLVER",
+            "Quedan tramos marcados ⟦…⟧: reemplazalos o borralos antes de guardar.",
+            422,
+            campo="texto_revisado",
+        )
+    r = anonimizar(texto_revisado, "salida", texto_original=texto_original)
+    if not r.completo or not r.texto.strip():
+        log.info(
+            "revisión de anonimización rechazada",
+            extra={"evento": "consultas.revision_insegura", "motivos": list(r.motivos)},
+        )
+        raise AppError(
+            "ANONIMIZACION_INSEGURA",
+            "El texto revisado todavía puede contener datos de afiliados. Revisalo de nuevo.",
+            422,
+            campo="texto_revisado",
+        )
+    return r
+
+
+# ---------------------------------------------------------------------------- derivación (HU-19, CP-06)
+def derivar(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: DerivacionCrear,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`POST /consultas/{id}/derivaciones`: desde `EN_ANALISIS` o `PENDIENTE_SUGERENCIA` → `DERIVADA`.
+    `area_destino_id` debe ser un ítem activo de `AREA_NIVEL2` (422 `AREA_DESTINO_INVALIDA`)."""
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    estado, version = consulta.estado, consulta.version
+    if not transicion_valida(estado, E.DERIVADA):
+        raise _transicion_invalida()
+    area = administracion.codigo_si_activo(session, TIPO_CATALOGO_AREA_NIVEL2, datos.area_destino_id)
+    if area is None:
+        raise AppError(
+            "AREA_DESTINO_INVALIDA",
+            "El área de Nivel 2 indicada no existe o no está activa.",
+            422,
+            campo="area_destino_id",
+        )
+
+    def guardar() -> None:
+        transicionar(session, consulta_id, E.DERIVADA, usuario_id=usuario.id, version_esperada=version)
+        derivacion = Derivacion(
+            consulta_id=consulta_id,
+            area_destino_id=datos.area_destino_id,
+            motivo=datos.motivo,
+            creado_por=usuario.id,
+        )
+        session.add(derivacion)
+        session.flush()
+        registrar(
+            session,
+            accion=Accion.CONSULTA_DERIVADA,
+            usuario_id=usuario.id,
+            entidad="derivacion",
+            entidad_id=derivacion.id,
+            detalle={"estado": E.DERIVADA.value, "codigo": area, "estado_anterior": estado.value},
+        )
+
+    _ejecutar(session, guardar)
+    log.info("consulta derivada", extra={"evento": "consultas.derivada"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def registrar_retorno(
+    session: Session,
+    consulta_id: uuid.UUID,
+    derivacion_id: uuid.UUID,
+    datos: RetornoNivel2,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`PATCH /consultas/{id}/derivaciones/{did}`: retorno de Nivel 2, `DERIVADA` → `EN_ANALISIS`.
+    La derivación debe ser de la consulta (si no, 404) y no tener retorno (409 `DERIVACION_YA_RESPONDIDA`)."""
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    estado, version = consulta.estado, consulta.version
+    derivacion = session.get(Derivacion, derivacion_id, populate_existing=True)
+    if derivacion is None or derivacion.consulta_id != consulta_id:
+        raise NoEncontrado("La derivación no existe.")
+    if derivacion.fecha_retorno is not None:
+        raise Conflicto(
+            "DERIVACION_YA_RESPONDIDA", "Esta derivación ya tiene el retorno de Nivel 2 registrado."
+        )
+    if not transicion_valida(estado, E.EN_ANALISIS) or estado != E.DERIVADA:
+        raise _transicion_invalida()
+    area_id = derivacion.area_destino_id
+
+    def guardar() -> None:
+        transicionar(
+            session,
+            consulta_id,
+            E.EN_ANALISIS,
+            usuario_id=usuario.id,
+            version_esperada=version,
+            motivo_codigo="RETORNO_NIVEL_2",
+        )
+        resultado = session.execute(
+            update(Derivacion)
+            .where(Derivacion.id == derivacion_id, Derivacion.fecha_retorno.is_(None))
+            .values(
+                fecha_retorno=func.now(),
+                respuesta_nivel_2=datos.respuesta_nivel_2,
+                observacion=datos.observacion,
+                modificado_por=usuario.id,
+                modificado_en=func.now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if resultado.rowcount != 1:  # type: ignore[attr-defined]
+            raise _conflicto_estado()
+        registrar(
+            session,
+            accion=Accion.RETORNO_NIVEL2_REGISTRADO,
+            usuario_id=usuario.id,
+            entidad="derivacion",
+            entidad_id=derivacion_id,
+            detalle={
+                "estado": E.EN_ANALISIS.value,
+                "codigo": _codigos_catalogo(session, {area_id}).get(area_id),
+            },
+        )
+
+    _ejecutar(session, guardar)
+    log.info("retorno de nivel 2 registrado", extra={"evento": "consultas.retorno_nivel2"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def _tiene_retorno_nivel2(session: Session, consulta_id: uuid.UUID) -> bool:
+    return (
+        session.scalar(
+            select(Derivacion.id)
+            .where(Derivacion.consulta_id == consulta_id, Derivacion.fecha_retorno.is_not(None))
+            .limit(1)
+        )
+        is not None
+    )
+
+
+# ---------------------------------------------------------------------------- respuesta final (HU-15, HU-17..19)
+def _invalido(codigo: str, mensaje: str, campo: str) -> AppError:
+    return AppError(codigo, mensaje, 422, campo=campo)
+
+
+def _validar_respuesta(
+    session: Session, consulta_id: uuid.UUID, estado: EstadoConsulta, datos: RespuestaCrear
+) -> "tuple[SugerenciaParaAccion | None, str | None]":
+    """Reglas de origen, sugerencia, marca, motivo y EX-07. Devuelve (sugerencia, marca final)."""
+    origen = datos.origen
+    if estado == E.PENDIENTE_SUGERENCIA and origen != OrigenRespuesta.MANUAL:
+        raise _transicion_invalida("Sin sugerencia, la consulta solo admite una resolución manual.")
+    if not transicion_valida(estado, E.RESPONDIDA):
+        raise _transicion_invalida()
+
+    sug: "SugerenciaParaAccion | None" = None
+    marca_sistema: str | None = None
+    if origen in (OrigenRespuesta.ACEPTADA, OrigenRespuesta.CORREGIDA):
+        if datos.sugerencia_id is None:
+            raise _invalido("ORIGEN_INCONSISTENTE", "Indicá la sugerencia que usaste.", "sugerencia_id")
+        sug = _sugerencia(session, consulta_id, datos.sugerencia_id)
+        _sugerencia_utilizable(sug)
+        igual = datos.texto.strip() == (sug.texto or "").strip()
+        if origen == OrigenRespuesta.ACEPTADA and not igual:
+            raise _invalido(
+                "ORIGEN_INCONSISTENTE",
+                "El texto no coincide con la sugerencia: si lo cambiaste, el origen es Corregida.",
+                "origen",
+            )
+        if origen == OrigenRespuesta.CORREGIDA and igual:
+            raise _invalido(
+                "ORIGEN_INCONSISTENTE", "El texto es igual a la sugerencia: el origen es Aceptada.", "origen"
+            )
+        if sug.baja_confianza:  # EX-07 / CP-05
+            if not datos.confirmo_baja_confianza:
+                raise _invalido(
+                    "CONFIRMACION_REQUERIDA",
+                    "La sugerencia tiene confianza baja: confirmá que la revisaste antes de usarla.",
+                    "confirmo_baja_confianza",
+                )
+            marca_sistema = MARCA_CONTROL_SUPERVISOR
+    elif datos.sugerencia_id is not None:
+        raise _invalido(
+            "ORIGEN_INCONSISTENTE",
+            "Una respuesta manual o de Nivel 2 no se asocia a una sugerencia.",
+            "sugerencia_id",
+        )
+    if origen == OrigenRespuesta.NIVEL_2:
+        if not _tiene_retorno_nivel2(session, consulta_id):
+            raise _invalido(
+                "ORIGEN_INCONSISTENTE", "La consulta no tiene un retorno de Nivel 2 registrado.", "origen"
+            )
+        marca_sistema = MARCA_RESOLUCION_NIVEL_2
+
+    if origen == OrigenRespuesta.MANUAL:
+        if datos.marca_codigo is None or datos.marca_codigo not in MARCAS_MANUAL:
+            raise _invalido(
+                "MARCA_INVALIDA",
+                "Elegí la marca de resolución: Sin documentación, Resolución manual o Fuera de alcance.",
+                "marca_codigo",
+            )
+        if datos.motivo is None:
+            raise _invalido(
+                "MOTIVO_OBLIGATORIO", "El motivo es obligatorio en una resolución manual.", "motivo"
+            )
+        return sug, datos.marca_codigo
+    if datos.marca_codigo is not None and datos.marca_codigo != marca_sistema:
+        raise _invalido(
+            "MARCA_INVALIDA", "Esa marca no corresponde al origen de la respuesta.", "marca_codigo"
+        )
+    return sug, marca_sistema
+
+
+def registrar_respuesta(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: RespuestaCrear,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`POST /consultas/{id}/respuesta` → `RESPONDIDA` (desde `EN_ANALISIS`; desde `PENDIENTE_SUGERENCIA`
+    solo `MANUAL`). Reglas en docs/05. Efectos, en una transacción:
+    - fila en `respuestas_finales` (el texto es el que el operador envía al solicitante y puede tener datos
+      del afiliado: se guarda tal cual, como `texto_original`, y no sale a logs ni auditoría);
+    - sugerencia usada → `ACEPTADA` o `CORREGIDA`; con `MANUAL`, las sugerencias pendientes → `DESCARTADA`;
+    - `CORREGIDA`, `MANUAL` y `NIVEL_2` proponen un caso de conocimiento `PENDIENTE_APROBACION`
+      (`conocimiento.proponer`, re-anonimizado; si no queda seguro, no se propone y se audita);
+    - auditoría `RESPUESTA_REGISTRADA` (+ `CONSULTA_ESTADO_CAMBIADO`, + `CONOCIMIENTO_PROPUESTO`).
+    """
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    estado, version = consulta.estado, consulta.version
+    pregunta, texto_original, modulo_id = (
+        consulta.texto_anonimizado or "",
+        consulta.texto_original,
+        consulta.modulo_id,
+    )
+    sug, marca = _validar_respuesta(session, consulta_id, estado, datos)
+    marca_id: int | None = None
+    if marca is not None:
+        marca_id = administracion.id_si_activo(session, TIPO_CATALOGO_MARCA, marca)
+        if marca_id is None and datos.marca_codigo is not None:
+            raise _invalido("MARCA_INVALIDA", "La marca indicada no existe o no está activa.", "marca_codigo")
+        if marca_id is None:  # marca del sistema ausente del catálogo: no bloquea la mesa
+            log.warning(
+                "marca del sistema inexistente", extra={"evento": "consultas.marca_ausente", "codigo": marca}
+            )
+
+    def guardar() -> str:
+        transicionar(
+            session,
+            consulta_id,
+            E.RESPONDIDA,
+            usuario_id=usuario.id,
+            version_esperada=version,
+            motivo_codigo=datos.origen.value,
+        )
+        respuesta = RespuestaFinal(
+            consulta_id=consulta_id,
+            sugerencia_id=sug.id if sug else None,
+            texto=datos.texto,
+            origen=datos.origen,
+            marca_id=marca_id,
+            motivo=datos.motivo,
+            operador_id=usuario.id,
+            creado_por=usuario.id,
+        )
+        session.add(respuesta)
+        session.flush()
+        if sug is not None:
+            nuevo = _es().ACEPTADA if datos.origen == OrigenRespuesta.ACEPTADA else _es().CORREGIDA
+            if sug.estado != nuevo and not _asistente().cambiar_estado(
+                session,
+                sug.id,
+                desde=frozenset({_es().GENERADA, _es().ACEPTADA}),
+                hacia=nuevo,
+                usuario_id=usuario.id,
+            ):
+                raise _conflicto_estado()
+        if datos.origen == OrigenRespuesta.MANUAL:
+            _asistente().descartar_pendientes(session, consulta_id, usuario_id=usuario.id)
+        estado_conocimiento = "NO_APLICA"
+        if datos.origen in ORIGENES_CON_CONOCIMIENTO:
+            propuesta = conocimiento.proponer(
+                session,
+                respuesta_id=respuesta.id,
+                modulo_id=modulo_id,
+                pregunta=pregunta,
+                respuesta=datos.texto,
+                autor_id=usuario.id,
+                texto_original=texto_original,
+                codigo_origen=datos.origen.value,
+            )
+            estado_conocimiento = "PROPUESTO" if propuesta.id is not None else "ANONIMIZACION_INCOMPLETA"
+        registrar(
+            session,
+            accion=Accion.RESPUESTA_REGISTRADA,
+            usuario_id=usuario.id,
+            entidad="respuesta",
+            entidad_id=respuesta.id,
+            detalle={
+                "estado": E.RESPONDIDA.value,
+                "codigo": datos.origen.value,
+                "motivo_codigo": marca,
+                "conocimiento": estado_conocimiento,
+            },
+        )
+        return estado_conocimiento
+
+    resultado = _ejecutar(session, guardar)
+    log.info(
+        "respuesta registrada",
+        extra={"evento": "consultas.respuesta", "origen": datos.origen.value, "conocimiento": resultado},
+    )
+    return _detalle_fresco(session, consulta_id)
+
+
+# ---------------------------------------------------------------------------- cierre
+def cerrar(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: CierreConsulta,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`POST /consultas/{id}/cierre`: `RESPONDIDA` → `CERRADA` (fija `fecha_cierre`). Se audita con
+    `CONSULTA_CERRADA` (una sola fila, con `estado_anterior`/`estado_nuevo`)."""
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    version = consulta.version
+    _ejecutar(
+        session,
+        lambda: transicionar(
+            session,
+            consulta_id,
+            E.CERRADA,
+            usuario_id=usuario.id,
+            accion=Accion.CONSULTA_CERRADA,
+            version_esperada=version,
+        ),
+    )
+    log.info("consulta cerrada", extra={"evento": "consultas.cerrada"})
+    return _detalle_fresco(session, consulta_id)
+
+
+def _detalle_fresco(session: Session, consulta_id: uuid.UUID) -> ConsultaDetalle:
+    consulta = session.get(Consulta, consulta_id, populate_existing=True)
+    if consulta is None:  # pragma: no cover - recién confirmada
+        raise NoEncontrado(MENSAJE_NO_ENCONTRADA)
+    return _detalle(session, consulta)

@@ -59,6 +59,14 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "CONSULTA_ESTADO_CAMBIADO",
         "SUGERENCIA_GENERADA",
         "SUGERENCIA_NO_GENERADA",
+        "SUGERENCIA_ACEPTADA",
+        "SUGERENCIA_DESCARTADA",
+        "ANONIMIZACION_REVISADA",
+        "CONSULTA_DERIVADA",
+        "RETORNO_NIVEL2_REGISTRADO",
+        "RESPUESTA_REGISTRADA",
+        "CONSULTA_CERRADA",
+        "CONOCIMIENTO_PROPUESTO",
     }
 
 

@@ -27,9 +27,15 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   (resultado), `cantidad` (reemplazos de la anonimización de salida) y `motivo_codigo` (motivos de
   anonimización en EX-08; si no, los avisos). Nunca texto.
 
+- `SUGERENCIA_ACEPTADA`, `SUGERENCIA_DESCARTADA`, `ANONIMIZACION_REVISADA`, `CONSULTA_DERIVADA`,
+  `RETORNO_NIVEL2_REGISTRADO`, `RESPUESTA_REGISTRADA`, `CONSULTA_CERRADA`, `CONOCIMIENTO_PROPUESTO`: T-21
+  (resolución, derivación, cierre y revisión de EX-08 y de la entrada). Aprobadas por la desarrolladora
+  (2026-12-04); documentadas en docs/07.
+  Detalle solo con códigos y cantidades; nunca el texto de la respuesta, del motivo ni de Nivel 2.
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
-- intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-21;
+- intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-23;
 - cambios de catálogos y perfiles (HU-13) — post-MVP.
 
 Agregar una acción = sumarla a este Enum **y** a la documentación en el mismo commit.
@@ -52,3 +58,11 @@ class Accion(StrEnum):
     CONSULTA_ESTADO_CAMBIADO = "CONSULTA_ESTADO_CAMBIADO"
     SUGERENCIA_GENERADA = "SUGERENCIA_GENERADA"
     SUGERENCIA_NO_GENERADA = "SUGERENCIA_NO_GENERADA"
+    SUGERENCIA_ACEPTADA = "SUGERENCIA_ACEPTADA"
+    SUGERENCIA_DESCARTADA = "SUGERENCIA_DESCARTADA"
+    ANONIMIZACION_REVISADA = "ANONIMIZACION_REVISADA"
+    CONSULTA_DERIVADA = "CONSULTA_DERIVADA"
+    RETORNO_NIVEL2_REGISTRADO = "RETORNO_NIVEL2_REGISTRADO"
+    RESPUESTA_REGISTRADA = "RESPUESTA_REGISTRADA"
+    CONSULTA_CERRADA = "CONSULTA_CERRADA"
+    CONOCIMIENTO_PROPUESTO = "CONOCIMIENTO_PROPUESTO"

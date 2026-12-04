@@ -55,7 +55,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflicto
@@ -63,7 +63,7 @@ from app.modules.documentacion.service import versiones_actuales
 from app.gateway_ia import Generacion, IAError, Mensaje, obtener_gateway
 from app.modules.anonimizacion.service import anonimizar, marcar_sospechosos
 from app.modules.asistente import prompt as P
-from app.modules.asistente.models import FuenteCitada, Sugerencia
+from app.modules.asistente.models import EstadoSugerencia, FuenteCitada, Sugerencia
 from app.modules.asistente.schemas import (
     AnonimizacionSalida,
     FuenteCitadaDetalle,
@@ -712,3 +712,105 @@ def _metadatos_fragmentos(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UU
         }
         for f in filas
     }
+
+
+# ---------------------------------------------------------------------------- acciones del operador (T-21)
+# `EstadoSugerencia` (importado arriba) se expone desde acá para que otros módulos no importen `models`.
+# Las orquesta `consultas.service` (estado de la consulta, auditoría, commit); acá solo se toca la tabla
+# `sugerencias`, que es de este módulo. Las escrituras usan `UPDATE ... WHERE estado/condición esperada`
+# (0 filas → el llamador responde 409 `CONFLICTO_CONCURRENTE`). Nunca se loguea texto.
+@dataclass(frozen=True, slots=True)
+class SugerenciaParaAccion:
+    id: uuid.UUID
+    estado: EstadoSugerencia
+    texto: str | None
+    sin_informacion: bool
+    anonimizacion_ok: bool
+    baja_confianza: bool
+
+
+def obtener_para_accion(
+    session: Session, consulta_id: uuid.UUID, sugerencia_id: uuid.UUID
+) -> SugerenciaParaAccion | None:
+    """La sugerencia si existe **y** es de esa consulta; si no, `None` (el llamador responde 404)."""
+    s = session.scalar(
+        select(Sugerencia)
+        .where(Sugerencia.id == sugerencia_id, Sugerencia.consulta_id == consulta_id)
+        .execution_options(populate_existing=True)
+    )
+    if s is None:
+        return None
+    return SugerenciaParaAccion(
+        id=s.id,
+        estado=s.estado,
+        texto=s.texto,
+        sin_informacion=s.sin_informacion,
+        anonimizacion_ok=s.anonimizacion_ok,
+        baja_confianza=AVISO_BAJA_CONFIANZA in (s.avisos or []),
+    )
+
+
+def cambiar_estado(
+    session: Session,
+    sugerencia_id: uuid.UUID,
+    *,
+    desde: frozenset[EstadoSugerencia],
+    hacia: EstadoSugerencia,
+    usuario_id: uuid.UUID,
+    motivo_descarte: str | None = None,
+    borrar_texto: bool = False,
+) -> bool:
+    """`estado` → `hacia` solo si sigue en `desde`. `False` si no tocó la fila (concurrencia).
+    `borrar_texto`: deja `texto = NULL` (descarte de una EX-08 sin revisar: el marcado no se conserva)."""
+    valores: dict[str, Any] = {"estado": hacia, "modificado_por": usuario_id, "modificado_en": func.now()}
+    if hacia == EstadoSugerencia.DESCARTADA:
+        valores["motivo_descarte"] = motivo_descarte
+    if borrar_texto:
+        valores["texto"] = None
+    resultado = session.execute(
+        update(Sugerencia)
+        .where(Sugerencia.id == sugerencia_id, Sugerencia.estado.in_(desde))
+        .values(**valores)
+        .execution_options(synchronize_session=False)
+    )
+    return resultado.rowcount == 1  # type: ignore[attr-defined]
+
+
+def guardar_revision_anonimizacion(
+    session: Session, sugerencia_id: uuid.UUID, texto_revisado: str, *, usuario_id: uuid.UUID
+) -> bool:
+    """EX-08: reemplaza el texto marcado por el revisado (ya re-anonimizado y seguro, lo valida el
+    llamador) y pone `anonimizacion_ok = true`. El texto marcado no se conserva en ningún lado.
+    `False` si la sugerencia ya no estaba pendiente de revisión."""
+    resultado = session.execute(
+        update(Sugerencia)
+        .where(
+            Sugerencia.id == sugerencia_id,
+            Sugerencia.anonimizacion_ok.is_(False),
+            Sugerencia.texto.is_not(None),
+            Sugerencia.estado == EstadoSugerencia.GENERADA,
+        )
+        .values(
+            texto=texto_revisado,
+            anonimizacion_ok=True,
+            modificado_por=usuario_id,
+            modificado_en=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return resultado.rowcount == 1  # type: ignore[attr-defined]
+
+
+def descartar_pendientes(session: Session, consulta_id: uuid.UUID, *, usuario_id: uuid.UUID) -> int:
+    """Resolución manual (HU-18): las sugerencias `GENERADA`/`ACEPTADA` de la consulta pasan a
+    `DESCARTADA` (el motivo queda en la respuesta final). Devuelve cuántas cambió."""
+    resultado = session.execute(
+        update(Sugerencia)
+        .where(
+            Sugerencia.consulta_id == consulta_id,
+            Sugerencia.estado.in_((EstadoSugerencia.GENERADA, EstadoSugerencia.ACEPTADA)),
+        )
+        .values(estado=EstadoSugerencia.DESCARTADA, modificado_por=usuario_id, modificado_en=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    return int(resultado.rowcount or 0)  # type: ignore[attr-defined]

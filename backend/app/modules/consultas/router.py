@@ -4,6 +4,12 @@
 - `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` — Operador o Supervisor (mesa compartida:
   ambos ven todas).
 - `GET /consultas/{id}` — Operador o Supervisor. Inexistente → 404.
+- T-21 (solo Operador, todas con `X-Requested-With` y `version_esperada` opcional en el cuerpo; responden
+  `ConsultaDetalle`): `PATCH /consultas/{id}/sugerencias/{sid}` (200),
+  `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` (200), `PATCH /consultas/{id}/anonimizacion`
+  (200, revisión de la entrada), `POST /consultas/{id}/derivaciones` (201),
+  `PATCH /consultas/{id}/derivaciones/{did}` (200), `POST /consultas/{id}/respuesta` (201),
+  `POST /consultas/{id}/cierre` (200, cuerpo opcional). Contratos y códigos en docs/05.
 
 PERMISOS: `require_perfil` (T-08) en cada endpoint: sin sesión → 401; otro perfil → 403 `SIN_PERMISO` +
 `ACCESO_DENEGADO`; escritura sin `X-Requested-With` → 403 `CSRF_INVALIDO`. Las dependencias se resuelven
@@ -15,7 +21,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -25,9 +31,15 @@ from app.modules.consultas.schemas import (
     PAGINA_MAX,
     TAMANO_PAGINA_DEFECTO,
     TAMANO_PAGINA_MAX,
+    AccionSugerencia,
+    CierreConsulta,
     ConsultaCrear,
     ConsultaDetalle,
+    DerivacionCrear,
     PaginaConsultas,
+    RespuestaCrear,
+    RetornoNivel2,
+    RevisionAnonimizacion,
 )
 from app.modules.seguridad.deps import ip_cliente, require_perfil
 from app.modules.seguridad.schemas import UsuarioAutenticado
@@ -72,3 +84,80 @@ def detalle_consulta(
     consulta_id: uuid.UUID, request: Request, usuario: Lector, session: SesionDb
 ) -> ConsultaDetalle:
     return service.obtener_detalle(session, consulta_id, usuario, _contexto(request))
+
+
+# ---------------------------------------------------------------------------- T-21: acciones del operador
+@router.patch("/{consulta_id}/sugerencias/{sugerencia_id}", response_model=ConsultaDetalle)
+def accionar_sugerencia(
+    consulta_id: uuid.UUID,
+    sugerencia_id: uuid.UUID,
+    datos: AccionSugerencia,
+    request: Request,
+    usuario: Operador,
+    session: SesionDb,
+) -> ConsultaDetalle:
+    return service.accionar_sugerencia(
+        session, consulta_id, sugerencia_id, datos, usuario, _contexto(request)
+    )
+
+
+@router.patch("/{consulta_id}/sugerencias/{sugerencia_id}/anonimizacion", response_model=ConsultaDetalle)
+def revisar_anonimizacion(
+    consulta_id: uuid.UUID,
+    sugerencia_id: uuid.UUID,
+    datos: RevisionAnonimizacion,
+    request: Request,
+    usuario: Operador,
+    session: SesionDb,
+) -> ConsultaDetalle:
+    return service.revisar_anonimizacion(
+        session, consulta_id, sugerencia_id, datos, usuario, _contexto(request)
+    )
+
+
+@router.patch("/{consulta_id}/anonimizacion", response_model=ConsultaDetalle)
+def revisar_anonimizacion_entrada(
+    consulta_id: uuid.UUID,
+    datos: RevisionAnonimizacion,
+    request: Request,
+    usuario: Operador,
+    session: SesionDb,
+) -> ConsultaDetalle:
+    return service.revisar_anonimizacion_entrada(session, consulta_id, datos, usuario, _contexto(request))
+
+
+@router.post("/{consulta_id}/derivaciones", response_model=ConsultaDetalle, status_code=201)
+def derivar(
+    consulta_id: uuid.UUID, datos: DerivacionCrear, request: Request, usuario: Operador, session: SesionDb
+) -> ConsultaDetalle:
+    return service.derivar(session, consulta_id, datos, usuario, _contexto(request))
+
+
+@router.patch("/{consulta_id}/derivaciones/{derivacion_id}", response_model=ConsultaDetalle)
+def registrar_retorno(
+    consulta_id: uuid.UUID,
+    derivacion_id: uuid.UUID,
+    datos: RetornoNivel2,
+    request: Request,
+    usuario: Operador,
+    session: SesionDb,
+) -> ConsultaDetalle:
+    return service.registrar_retorno(session, consulta_id, derivacion_id, datos, usuario, _contexto(request))
+
+
+@router.post("/{consulta_id}/respuesta", response_model=ConsultaDetalle, status_code=201)
+def registrar_respuesta(
+    consulta_id: uuid.UUID, datos: RespuestaCrear, request: Request, usuario: Operador, session: SesionDb
+) -> ConsultaDetalle:
+    return service.registrar_respuesta(session, consulta_id, datos, usuario, _contexto(request))
+
+
+@router.post("/{consulta_id}/cierre", response_model=ConsultaDetalle)
+def cerrar(
+    consulta_id: uuid.UUID,
+    request: Request,
+    usuario: Operador,
+    session: SesionDb,
+    datos: Annotated[CierreConsulta | None, Body()] = None,
+) -> ConsultaDetalle:
+    return service.cerrar(session, consulta_id, datos or CierreConsulta(), usuario, _contexto(request))
