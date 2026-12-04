@@ -47,4 +47,3 @@ export function validarConsulta(v: Valores, hoy: string): Errores {
   else if (largo(texto) > MAX_TEXTO) e.texto = `El texto puede tener hasta ${miles(MAX_TEXTO)} caracteres (tiene ${miles(largo(texto))}).`;
   return e;
 }
-
