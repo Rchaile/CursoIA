@@ -51,7 +51,19 @@ La lista completa, con placeholders, está en `.env.example` (fuente de verdad; 
 | `SESION_REVALIDACION_MIN` | 15 | Cada cuánto se revalida `esta_activo` contra el login institucional |
 | `SESION_REVALIDACION_GRACIA_MIN` | 15 | Margen si el login institucional no responde al revalidar; vencido → 503 EX-04 |
 | `LOGIN_TIMEOUT_S` | 3 | Timeout hacia el login institucional (EX-04) |
+| `RATE_LIMIT_SUGERENCIAS` | `10/minute` | Por usuario en `POST /sugerencias` (docs/05). Formato `N/second\|minute\|hour`; inválido impide arrancar |
+| `RATE_LIMIT_LOGIN_IP` / `RATE_LIMIT_LOGIN_USUARIO` | `30/minute` / `5/minute` | Login: intentos por IP real y fallos (`CREDENCIALES_INVALIDAS`) por usuario tipeado (fuerza bruta). Detrás de un NAT institucional compartido, subir el de IP |
+| `RATE_LIMIT_ESCRITURAS` | `60/minute` | Toda escritura autenticada, por usuario |
+| `PROXIES_CONFIABLES` | `127.0.0.1/32,::1/128,172.16.0.0/12` | Redes del proxy cuyo `X-Forwarded-For` se acepta (Caddy en la red de Compose). Si la red de Compose usa otro rango (`docker network inspect`), ajustarlo; si no coincide, todos los usuarios comparten la IP de Caddy en el límite del login |
+| `API_DOCS_HABILITADA` | `false` | Swagger en `/api/docs`. Encenderlo solo en desarrollo o para tomar la captura de la entrega, y volver a apagarlo |
 Sin vida máxima de sesión (ADR-013).
+
+El rate limit vive en la memoria del proceso (ADR-017): `backend` corre **un solo** proceso de uvicorn; si se suman `--workers N`, cada uno lleva su cuenta. El `--proxy-headers` de uvicorn en `docker-compose.yml` no cambia nada (solo confía en `127.0.0.1` por defecto): la IP real la calcula el backend con `PROXIES_CONFIABLES`.
+
+## Cabeceras de seguridad
+- **API:** las pone el backend en todas las respuestas (`core/security_headers.py`; detalle en docs/07 "Cabeceras HTTP"). HSTS solo con `SESION_COOKIE_SECURE=true`.
+- **SPA:** las pone Caddy en el `handle` del front (`infra/Caddyfile`): CSP `default-src 'self'` sin `unsafe-inline` ni `unsafe-eval`, `frame-ancestors 'none'`, nosniff, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS. Caddy no repite las de `/api/*` para no duplicarlas. Si el front empieza a usar estilos o scripts inline, la CSP los va a bloquear: ver la consola del navegador después de `npm run build`.
+- Verificación rápida tras desplegar: `curl -sI https://DOMINIO/` y `curl -sI https://DOMINIO/api/v1/salud`.
 
 ## Notas de despliegue
 - **Precargar el modelo antes de la demo.** La primera sugerencia con el modelo en frío tardó unos 50 s en CPU, más que `IA_TIMEOUT_S`: da EX-03 (`PENDIENTE_SUGERENCIA`). En caliente fue de unos 5 s (medición de T-18 en la PC de desarrollo, no del VPS). Hacer una sugerencia de prueba o un `ollama run` tras levantar los servicios; `OLLAMA_KEEP_ALIVE=30m` lo mantiene cargado.

@@ -6,6 +6,10 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 { "error": { "codigo": "FECHA_PROBLEMA_FUTURA", "mensaje": "La fecha del problema no puede ser posterior a hoy.", "campo": "fecha_problema" } }
 ```
 
+**Rate limit (T-25, docs/07 "Rate limit", ADR-017).** Exceder un límite responde **429 `DEMASIADAS_SOLICITUDES`** con cabecera `Retry-After` (segundos) y un mensaje en español con la espera, p. ej. `{"error": {"codigo": "DEMASIADAS_SOLICITUDES", "mensaje": "Pediste demasiadas sugerencias en poco tiempo. Esperá 42 segundos e intentá de nuevo.", "campo": null}}`. Límites por defecto: `POST /consultas/{id}/sugerencias` 10/min por usuario; `POST /sesion` 5 intentos **fallidos**/min por usuario tipeado y 30 intentos/min por IP; cualquier otra escritura autenticada 60/min por usuario. Las lecturas no tienen límite. Un pedido rechazado (403, 429 o CSRF) no consume cupo.
+
+**Cabeceras.** Toda respuesta de la API es JSON con `X-Content-Type-Options: nosniff`, CSP `default-src 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y `Cache-Control: no-store` (docs/07 "Cabeceras HTTP"). Swagger (`/api/docs`) solo existe con `API_DOCS_HABILITADA=true`.
+
 ## Endpoints
 | Método y ruta | Perfil | Descripción | MVP |
 |---|---|---|---|
@@ -82,6 +86,7 @@ Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `requi
 | `USUARIO_INACTIVO` | 403 | Usuario dado de baja en AIMA (`activo = false`) |
 | `SIN_PERMISO` | 403 | Sesión válida pero perfil fuera de los permitidos por `require_perfil` · auditoría `ACCESO_DENEGADO` |
 | `CSRF_INVALIDO` | 403 | Escritura (`POST`, `PATCH`, `PUT`, `DELETE`), incluido el login, sin `X-Requested-With: XMLHttpRequest` |
+| `DEMASIADAS_SOLICITUDES` | 429 | 5 intentos con `CREDENCIALES_INVALIDAS` en el último minuto con el mismo usuario (sin distinguir mayúsculas; un ingreso correcto pone la cuenta en cero; `NO_HABILITADO`, `USUARIO_INACTIVO` y EX-04 no cuentan), o 30 intentos de cualquier resultado desde la misma IP. Con `Retry-After`. Se responde antes de llamar al login institucional, no consume cupo y no se audita |
 | `LOGIN_NO_DISPONIBLE` | 503 | EX-04: el login institucional no responde (timeout `LOGIN_TIMEOUT_S`, default 3 s) al ingresar, o al revalidar una vez vencida la gracia (docs/07) |
 
 ## Consultas (T-16, HU-02)
@@ -112,7 +117,7 @@ El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio an
 | `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta (bloqueo optimista por `version`) o conflicto al registrarla |
 
 ## Contrato central: `POST /api/v1/consultas/{id}/sugerencias`
-Implementado en `app/modules/asistente/` (T-18). Solo OPERADOR, mesa compartida (cualquier operador puede pedirla para cualquier consulta; otro perfil → 403 `SIN_PERMISO`). Exige `X-Requested-With`. El rate limit (10/min) es T-25 y todavía no está.
+Implementado en `app/modules/asistente/` (T-18). Solo OPERADOR, mesa compartida (cualquier operador puede pedirla para cualquier consulta; otro perfil → 403 `SIN_PERMISO`). Exige `X-Requested-With`. Rate limit 10/min por usuario (T-25): el 11.º pedido del minuto → 429 sin llamar a la IA.
 
 Entrada: cuerpo opcional `{ "reintento": true }` (sin campos extra; `reintento` default `false`). Usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`. El estado de la consulta manda: `reintento` solo se registra en el log, no cambia el flujo.
 
@@ -163,7 +168,7 @@ Notas del contrato:
 | (404) | 404 | UUID de consulta inexistente |
 | `ESTADO_NO_ADMITE_SUGERENCIA` | 409 | La consulta no está en `ABIERTA` ni en `PENDIENTE_SUGERENCIA` (campo `estado`) |
 | `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta mientras se generaba (bloqueo optimista por `version`) |
-| (429) | 429 | Rate limit: pendiente (T-25) |
+| `DEMASIADAS_SOLICITUDES` | 429 | Más de 10 pedidos por minuto del mismo usuario (`RATE_LIMIT_SUGERENCIAS`). Con `Retry-After`. Se controla después del perfil: otro perfil recibe 403, no 429 |
 
 **`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `ref` (`F1..` fragmentos / `C1..` casos; igual que en el prompt y en el POST, guardado en `fuentes_citadas.ref`; `null` en sugerencias anteriores a la migración 0005), `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `seccion`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`, `version_actual` (número de la versión más nueva indexada del documento, RF-11; el front avisa si difiere de `version`) y `vigente_a_la_fecha` (determinístico: la vigencia de la versión contiene la `fecha_problema` de la consulta). Para casos de conocimiento esos campos van `null`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
 

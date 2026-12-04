@@ -7,7 +7,7 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 |---|---|---|
 | Repositorio GitHub público | ☐ | — |
 | Aplicación en vivo | ☐ | `11-despliegue.md` |
-| Swagger / logs / dashboard | ☐ | `/api/docs`; opcional Grafana o endpoint `/salud` |
+| Swagger / logs / dashboard | ☐ | `/api/docs` (apagado por defecto: `API_DOCS_HABILITADA=true` solo para la captura, docs/11); opcional Grafana o endpoint `/salud` |
 | Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
 
 ## Avance de implementación (al 2026-12-04, según `TAREAS.md`)
