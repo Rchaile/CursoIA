@@ -3,7 +3,7 @@
 ## Pantallas
 | N.º | Pantalla | Perfil | Contenido clave | MVP |
 |---|---|---|---|---|
-| 0 | Ingreso | Todos | Usuario/contraseña institucional; banner EX-04 | ✅ |
+| 0 | Ingreso | Todos | Usuario/contraseña institucional; banner EX-04 (login institucional caído) con `aria-live`; tras ingresar vuelve a la ruta pedida (`?volver=`, solo rutas internas validadas, ver docs/05) | ✅ |
 | 1 | Bandeja de consultas | Operador, Supervisor | Tabla: nº, fecha registro, fecha problema, canal, solicitante, estado (texto + ícono), marca. Filtros estado/canal/fecha | ✅ |
 | 1b | Bandeja vacía | Operador | "No tenés consultas abiertas" + botón Registrar | ✅ |
 | 2 | Nueva consulta | Operador | Canal, solicitante, área, fecha del problema (máx. hoy), texto (contador de caracteres). Un solo paso + "Registrar y pedir sugerencia" | ✅ |
@@ -31,6 +31,8 @@ Navegación: barra superior (AIMA · módulo SIA · usuario/perfil · Salir) + m
 |---|---|
 | Generando | "Buscando en la documentación vigente al {fecha}…" (spinner + botón Cancelar) |
 | EX-01 | "No encontré documentación que respalde una respuesta. Podés registrar tu solución o derivar a Nivel 2." |
+| EX-04 | "El sistema de ingreso institucional no responde. Intentá en unos minutos." (banner en el ingreso y, durante el uso, en el layout) |
+| 401 en uso | "Tu sesión terminó. Volvé a ingresar." |
 | EX-03 | "El asistente no respondió a tiempo. La consulta quedó guardada como Pendiente de sugerencia. Podés reintentar o resolver a mano." |
 | EX-06 | "No hay una versión vigente para la fecha del problema. Te muestro la más cercana (v{n}, vigente {desde}–{hasta})." |
 | RF-11 | "Esta respuesta usa la versión {n}, vigente a la fecha del problema. La versión actual es la {m}." |

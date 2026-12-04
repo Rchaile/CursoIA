@@ -4,7 +4,7 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 
 ## ADR-001 · Monolito modular en Python/FastAPI
 - **Contexto:** un solo módulo piloto, una desarrolladora en la Etapa 1, librerías de IA nativas de Python. El equipo de la autora trabaja en Laravel/PHP.
-- **Decisión:** FastAPI con módulos internos y contratos explícitos, como recomienda el relevamiento. Se descarta Laravel para esta etapa para no operar dos runtimes (PHP + Python para OCR/Presidio/IA).
+- **Decisión:** FastAPI con módulos internos y contratos explícitos, como recomienda el relevamiento. Se descarta Laravel para esta etapa para no operar dos runtimes (PHP + Python para OCR/IA). El NER (Presidio/spaCy) quedó fuera del MVP (ADR-014).
 - **Consecuencias:** curva de aprendizaje en Python; a cambio, un solo despliegue y Swagger automático. Los contratos internos permiten extraer módulos a servicios más adelante.
 
 ## ADR-002 · Despliegue de la entrega en un VPS único con Docker Compose
@@ -86,6 +86,24 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
   - Después de una falla del login al revalidar, pausa de 60 s sin volver a llamarlo; la sesión sigue dentro de los 15 min de gracia y, vencida, 503 EX-04 auditado una vez por `sid`.
   - Expiración deslizante de 30 min por inactividad, sin vida máxima de la sesión.
 - **Consecuencias:** la revocación sobrevive a reinicios; cada pedido autenticado hace una lectura más (la fila de `sesiones`). El estado de la pausa sigue en memoria (por proceso). La tabla crece: la depuración queda pendiente. Sin vida máxima, una sesión con actividad continua solo termina por logout, revocación o 503 de revalidación.
+
+## ADR-014 · Anonimización sin NER en el MVP: reglas propias (regex y disparadores)
+- **Fecha:** 2026-12-03 (T-15; commit 5fec495). Aplica el plan B de docs/09 ("Presidio pesado → solo regex + disparadores").
+- **Contexto:** el diseño preveía NER (Presidio/spaCy) como opcional. Un NER suma dependencias pesadas y latencia en un VPS sin GPU (ADR-003), y los datos a proteger tienen formatos propios (CUIL, N.º de afiliado, matrícula) que las reglas cubren mejor.
+- **Decisión:** el MVP anonimiza con reglas determinísticas e idempotentes: regex y disparadores de contexto, con normalización Unicode previa y falla cerrada (`completo=False` ante cualquier sospecha). Sin NER ni LLM. Detalle y orden de aplicación en docs/07.
+- **Consecuencias:** no se detectan nombres en minúscula o sin disparador, DNI escritos con letras ni matrículas repetidas sin prefijo (limitaciones listadas en docs/07). Quien hoy no tiene disparador queda sin marcar; la red residual de números y contextos lo manda a revisión (EX-08) en lugar de liberarlo. El NER queda como mejora posterior, no como parte del MVP.
+
+## ADR-015 · Mesa compartida: cualquier operador atiende cualquier consulta
+- **Fecha:** 2026-12-04 (decisión de la desarrolladora, T-16; commit 34a659c).
+- **Contexto:** el diseño inicial asignaba cada consulta a su operador (pertenencia, con 404 ante una consulta ajena). La mesa real trabaja con cola común y el reparto por operador no refleja su funcionamiento.
+- **Decisión:** cualquier OPERADOR ve la bandeja completa, abre cualquier detalle (texto original incluido) y actúa sobre cualquier consulta. El SUPERVISOR solo lee. REFERENTE, ADMIN y AUDITOR reciben 403 `SIN_PERMISO` + auditoría `ACCESO_DENEGADO`. No hay 404 por "recurso ajeno". La concurrencia se resuelve con bloqueo optimista por `version` (409 `CONFLICTO_CONCURRENTE`). Se conserva `operador_id` (quien registró) y cada acción se audita con el usuario que la hizo.
+- **Consecuencias:** el control pasa de pertenencia a perfil (router con `require_perfil` y servicio que lo repite). El principio 8 (autor ≠ aprobador) no cambia. Se actualizaron docs/05, docs/07 (matriz y OWASP API1) y docs/10 (CP-09).
+
+## ADR-016 · EX-08 desde `PENDIENTE_SUGERENCIA`: sin transición nueva y sin persistir el texto no liberado
+- **Fecha:** 2026-12-04 (decisión de la desarrolladora, T-18; commit bdb1672).
+- **Contexto:** si una consulta en `PENDIENTE_SUGERENCIA` obtiene una sugerencia y la anonimización de salida es dudosa (EX-08), la máquina de estados de docs/04 no tiene la transición `PENDIENTE_SUGERENCIA` → `REVISION_ANONIMIZACION`. La primera versión guardaba igual el texto y `GET /consultas/{id}` lo devolvía (hallazgo de QA y revisor, docs/14).
+- **Decisión:** no se agrega la transición ni se inventan estados: la consulta queda en `PENDIENTE_SUGERENCIA`. La fila de `sugerencias` se guarda **sin texto** (`texto = null`, `anonimizacion_ok = false`), la respuesta del endpoint trae `texto_sugerido: null` y `fuentes: []`, y se audita `SUGERENCIA_GENERADA` con `motivo_codigo` de anonimización. Desde `ABIERTA`, EX-08 sí pasa a `REVISION_ANONIMIZACION` y guarda el texto marcado `⟦…⟧`.
+- **Consecuencias:** el texto no liberado no sale por ninguna vía (principio 3). Contrapartida: en ese caso la revisión manual no tiene texto que revisar; el operador reintenta o resuelve a mano. Contrato en docs/05.
 
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).

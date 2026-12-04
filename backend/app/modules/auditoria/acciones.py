@@ -2,27 +2,26 @@
 
 Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una:
 
-- `ACCESO_DENEGADO`: docs/07 (matriz de permisos) y docs/10 CP-09 — recurso ajeno → 404 + auditoría.
+- `ACCESO_DENEGADO`: docs/07 (matriz de permisos) y docs/10 CP-09 — perfil no permitido → 403 + auditoría (mesa compartida, ADR-015).
 - `LOGIN_SERVICIO_NO_DISPONIBLE`: docs/07 (EX-04) — login institucional caído → 503 + auditoría.
 - `DOCUMENTO_CREADO`, `VERSION_CARGADA`, `VERSION_DADA_DE_BAJA`: T-12 (HU-07, `POST /documentos`,
   `POST /documentos/{id}/versiones` y `POST /versiones/{id}/baja`). Nombres aprobados por la
-  desarrolladora (2026-12-03); falta sumarlos a docs/07.
+  desarrolladora (2026-12-03); documentadas en docs/07.
 - `VERSION_PROCESADA`: T-13 (worker de ingesta). Acción del sistema (`usuario_id` None) al dejar una
   versión `INDEXADA` o `PARA_REVISION`; detalle: `estado`, `motivo_codigo`, `cantidad`. Aprobada por la
-  desarrolladora (2026-12-03); falta sumarla a docs/07.
+  desarrolladora (2026-12-03); documentadas en docs/07.
 
 - `LOGIN_OK`, `LOGIN_FALLIDO`, `LOGOUT`: T-08 (HU-01, RF-23 "accesos"). Aprobadas por la desarrolladora
-  (2026-12-03); falta sumarlas a docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
+  (2026-12-03); documentadas en docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
   contraseña: solo `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`).
 
 - `CONSULTA_REGISTRADA`, `CONSULTA_ESTADO_CAMBIADO`: T-16 (HU-02, `POST /consultas` y
-  `consultas.service.transicionar`). Aprobadas por la desarrolladora (2026-12-04); falta sumarlas a
-  docs/07. Detalle del registro: `estado`, `codigo` (módulo), `cantidad` (entidades reemplazadas) y
+  `consultas.service.transicionar`). Aprobadas por la desarrolladora (2026-12-04); documentadas en docs/07. Detalle del registro: `estado`, `codigo` (módulo), `cantidad` (entidades reemplazadas) y
   `motivo_codigo=ANONIMIZACION_INCOMPLETA` si corresponde. Del cambio de estado: `estado_anterior`,
   `estado_nuevo` y, opcionalmente, `motivo_codigo`.
 
 - `SUGERENCIA_GENERADA`, `SUGERENCIA_NO_GENERADA`: T-18 (`POST /consultas/{id}/sugerencias`). Aprobadas
-  por la desarrolladora (2026-12-04); falta sumarlas a docs/07. `GENERADA` cuando queda
+  por la desarrolladora (2026-12-04); documentadas en docs/07. `GENERADA` cuando queda
   fila en `sugerencias` (OK, EX-01, EX-08; entidad `sugerencia`); `NO_GENERADA` cuando no (EX-03, EX-10,
   anonimización de entrada incompleta; entidad `consulta`). Detalle: `estado` (de la consulta), `codigo`
   (resultado), `cantidad` (reemplazos de la anonimización de salida) y `motivo_codigo` (motivos de

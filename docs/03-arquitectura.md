@@ -46,7 +46,7 @@ flowchart LR
 |---|---|---|
 | Autenticación y permisos | API login, cookie HttpOnly firmada, RBAC por endpoint | No interviene |
 | Vigencia | Filtro SQL por `fecha_problema` | No interviene |
-| Anonimización | Regex DNI, CUIL, afiliado, matrícula, teléfono; bloqueo EX-08 | NER (Presidio/spaCy) opcional |
+| Anonimización | Regex DNI, CUIL, afiliado, matrícula, teléfono; bloqueo EX-08 | NER (Presidio/spaCy): fuera del MVP, ver ADR-014 |
 | Recuperación | tsvector, filtros, umbrales, deduplicación por hash | Similitud coseno (HNSW, bge-m3) |
 | Validación de salida | Citas ⊆ IDs enviados; anti-XSS; re-anonimización | Redacción |
 | Clasificación | Solo valores de catálogo; otro valor → descartado | Propone tipo/categoría |
@@ -75,11 +75,11 @@ aima/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                 # FastAPI, routers, middlewares
-│   │   ├── core/                   # config (pydantic-settings), db, logging JSON, errores, rate limit
+│   │   ├── core/                   # config (pydantic-settings), db, logging JSON, errores, salud (rate limit: pendiente, T-25)
 │   │   ├── modules/<modulo>/       # models.py, schemas.py, service.py, router.py
 │   │   ├── recuperador/            # interface.py, pgvector.py
-│   │   ├── gateway_ia/             # client.py, circuit_breaker.py, prompts.py
-│   │   ├── workers/                # cola.py, ingesta.py, indexacion.py, run.py
+│   │   ├── gateway_ia/             # client.py, circuito.py (circuit breaker), errores.py; el prompt vive en modules/asistente/prompt.py
+│   │   ├── workers/                # cola.py, extraccion.py, fragmentacion.py, ingesta.py, run.py (indexación de conocimiento: T-23)
 │   │   └── scripts/seed.py
 │   ├── alembic/
 │   ├── tests/
@@ -98,7 +98,7 @@ aima/
 | Componente | Tecnología | Por qué esta y no otra |
 |---|---|---|
 | Frontend | React + TypeScript (Vite) | Recomendado en el relevamiento; SPA con estados de carga y bandejas por perfil; tipado reduce errores de contrato. Streamlit descartado: no permite UX de bandejas, accesibilidad WCAG ni control de XSS fino. |
-| Backend | Python + FastAPI | OCR, Presidio, spaCy y clientes de LLM son nativos de Python; async para no bloquear mientras el LLM genera; OpenAPI/Swagger automático (enlace pedido en la entrega). Laravel/PHP evaluado (experiencia del equipo) pero obliga a un segundo runtime Python para IA. |
+| Backend | Python + FastAPI | OCR y clientes de LLM son nativos de Python (y Presidio/spaCy, si se retoma el NER: ADR-014); async para no bloquear mientras el LLM genera; OpenAPI/Swagger automático (enlace pedido en la entrega). Laravel/PHP evaluado (experiencia del equipo) pero obliga a un segundo runtime Python para IA. |
 | Base de datos | PostgreSQL 16 + pgvector | ACID para estados y aprobaciones; vigencia y vectores en la **misma consulta SQL y transacción**; tsvector para búsqueda híbrida. ChromaDB/FAISS sin transacciones ni filtrado rico; Pinecone es cloud (viola Ley 25.326); SQL Server 2025 con licencia y vector en preview. |
 | Modelo de IA | Local vía Ollama: `qwen2.5:3b-instruct` (VPS CPU) → `llama3.1:8b`/`qwen2.5:14b` con GPU; embeddings `bge-m3` (1024 dim, multilingüe) | Costo por token 0, datos no salen de la red; buen español. GPT-4o/Claude/Gemini descartados por privacidad de datos de salud. |
 | Orquestación | Código propio liviano | Las reglas propias (vigencia, anonimización, marcas, validación de citas) pesan más que lo que aporta LangChain; menos dependencias y control total del prompt. |
@@ -116,5 +116,5 @@ Ver ADR-002 y ADR-003 en `13-decisiones.md`.
 
 ## Resiliencia
 - **Gateway IA**: timeout `IA_TIMEOUT_S`; circuit breaker 3 fallos → abierto `IA_CB_OPEN_S`=60 s → la consulta queda `PENDIENTE_SUGERENCIA` sin llamar al modelo.
-- **Rate limit**: 10 req/min por operador en `POST /consultas/{id}/sugerencias` (slowapi o middleware propio).
+- **Rate limit**: 10 req/min por operador en `POST /consultas/{id}/sugerencias` (slowapi o middleware propio). **Pendiente (T-25):** todavía no está implementado.
 - **Worker**: reintento idempotente hasta 3 veces → versión `PARA_REVISION` (EX-09).

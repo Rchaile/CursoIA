@@ -38,6 +38,25 @@ Decisiones: **Ollama en contenedor** (no instalación nativa) para tener el mism
 7. Cargar documentos sintéticos con `referente1` y verificar `https://DOMINIO/api/v1/salud` y el recorrido de demo.
 8. Firewall: `ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable`.
 
+## Variables de configuración relevantes
+La lista completa, con placeholders, está en `.env.example` (fuente de verdad; docs/07 "Secretos"). Las que más afectan el despliegue:
+| Variable | Default | Para qué |
+|---|---|---|
+| `IA_TIMEOUT_S` | 8.5 | Timeout del gateway por llamada a Ollama y por lote de embeddings (ADR-003). En CPU, fijarlo con la medición de `infra/verificar-ollama.sh` |
+| `IA_LOTE_EMBEDDINGS` | 8 | Textos por lote de embeddings en la ingesta (1 a 64; fuera de rango o inválido → 8). La lee el worker (`workers/run.py`) directo del entorno; **no figura en `.env.example` ni en `Settings`** (provisorio) |
+| `IA_CB_FALLOS` / `IA_CB_OPEN_S` | 3 / 60 | Circuit breaker del gateway |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`; otro valor impide arrancar. Nunca se loguean datos personales |
+| `SESION_COOKIE_SECURE` | `true` | Cookie `aima_session` con `Secure` (exige HTTPS). Poner `false` solo en desarrollo local en `http://localhost` |
+| `SESION_INACTIVIDAD_MIN` | 30 | Expiración deslizante por inactividad |
+| `SESION_REVALIDACION_MIN` | 15 | Cada cuánto se revalida `esta_activo` contra el login institucional |
+| `SESION_REVALIDACION_GRACIA_MIN` | 15 | Margen si el login institucional no responde al revalidar; vencido → 503 EX-04 |
+| `LOGIN_TIMEOUT_S` | 3 | Timeout hacia el login institucional (EX-04) |
+Sin vida máxima de sesión (ADR-013).
+
+## Notas de despliegue
+- **Precargar el modelo antes de la demo.** La primera sugerencia con el modelo en frío tardó unos 50 s en CPU, más que `IA_TIMEOUT_S`: da EX-03 (`PENDIENTE_SUGERENCIA`). En caliente fue de unos 5 s (medición de T-18 en la PC de desarrollo, no del VPS). Hacer una sugerencia de prueba o un `ollama run` tras levantar los servicios; `OLLAMA_KEEP_ALIVE=30m` lo mantiene cargado.
+- **Reiniciar el worker después de desplegar** (`docker compose restart worker`): detecta el anonimizador solo al arrancar y, sin él, no toma trabajos de ingesta (ADR-011). También para que lea cambios de `IA_TIMEOUT_S` e `IA_LOTE_EMBEDDINGS`.
+
 ## Con GPU (servidor institucional)
 Instalar driver NVIDIA + NVIDIA Container Toolkit, en `.env` poner `IA_MODELO_LLM=llama3.1:8b` (o `qwen2.5:14b`) e `IA_TIMEOUT_S=8.5`, y levantar con
 `docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile app up -d`.

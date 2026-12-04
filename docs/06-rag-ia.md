@@ -52,14 +52,14 @@ sequenceDiagram
   end
 ```
 
-**Implementación (T-18, `app/modules/asistente/service.py`, en revisión).** Diferencias con el diagrama:
+**Implementación (T-18, `app/modules/asistente/service.py`).** Diferencias con el diagrama:
 - **Orden real:** estado admitido (`ABIERTA` o `PENDIENTE_SUGERENCIA`, si no 409) → módulo en piloto (EX-10, sin llamar a la IA) → entrada anonimizada completa (si no, `REVISION_ANONIMIZACION`, sin llamar a la IA) → recuperación → generación. La recuperación pide el embedding por dentro (`PgvectorRecuperador`); el asistente no llama a `embeddings` por separado. Un fallo de la IA en el embedding o en la generación da EX-03.
 - **Parámetros:** `k_fragmentos`, `umbral_recuperacion` y `umbral_confianza` se leen de `parametros`; si faltan o son inválidos, se usan los defaults: k = 3, umbral de recuperación 0.45, umbral de confianza 0.55 (con aviso en el log si el valor es inválido). `k_conocimiento` queda en 0 hasta T-23.
 - **Generación:** `max_tokens = 120`, `temperatura = 0.1`.
 - **Latencia medida en CPU** (VPS sin GPU, `qwen2.5:3b-instruct`): generación con el modelo en caliente, 4,9 a 5,2 s; la primera llamada en frío tardó ~50 s, supera el timeout y da EX-03. **Hay que precargar el modelo en el despliegue** (`keep_alive` y una llamada de calentamiento tras levantar Ollama). Medición manual informada por el equipo; no hay todavía script de evaluación que la reproduzca.
 
 ## Recuperación con vigencia (pgvector, Etapa 1)
-Implementada en `backend/app/recuperador/pgvector.py` (T-17, en revisión). Contrato en docs/05. Búsqueda híbrida: vectorial + texto completo, fusionadas con **Reciprocal Rank Fusion**. El filtro de vigencia va en el `WHERE` de cada ranking, **antes** del ordenamiento por similitud. Todo es determinístico y en SQL; el texto y el embedding viajan siempre como parámetros enlazados.
+Implementada en `backend/app/recuperador/pgvector.py` (T-17). Contrato en docs/05. Búsqueda híbrida: vectorial + texto completo, fusionadas con **Reciprocal Rank Fusion**. El filtro de vigencia va en el `WHERE` de cada ranking, **antes** del ordenamiento por similitud. Todo es determinístico y en SQL; el texto y el embedding viajan siempre como parámetros enlazados.
 
 1. **Versiones elegibles:** `estado IN ('INDEXADA','VIGENCIA_CERRADA')` (una `ARCHIVADA` nunca se recupera), documento activo, sección del módulo, y
    `CAST(:fecha AS date) >= vigencia_desde AND (vigencia_hasta IS NULL OR CAST(:fecha AS date) <= vigencia_hasta)`.

@@ -10,6 +10,16 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 | Swagger / logs / dashboard | ☐ | `/api/docs`; opcional Grafana o endpoint `/salud` |
 | Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
 
+## Avance de implementación (al 2026-12-04, según `TAREAS.md`)
+Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y documento final dependen de T-19 a T-30): resume qué respaldo en código ya existe para cada criterio.
+| Criterio | Ya implementado (tareas HECHA) | Falta |
+|---|---|---|
+| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: login y sesión (T-10). Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Pantallas 1 a 9 salvo la 0 (T-14, T-19, T-22, T-24), despliegue en VPS con HTTPS (T-20), verificación final (T-30) |
+| Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-016 | Diagramas finales y UML de secuencia en el documento (T-29) |
+| UX/UI | Pantalla 0 con banner EX-04 y `?volver=` | Capturas de 5+ heurísticas y prueba con usuario real |
+| Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el VPS con N≥10 y prompt real; captura de Ollama (T-28, T-29) |
+| OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Rate limit, pruebas XSS/SQLi/prompt injection y cabeceras completas (T-25) |
+
 ## Ficha técnica
 Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organización, abstract ≤ 250 palabras actualizado con lo efectivamente construido).
 
