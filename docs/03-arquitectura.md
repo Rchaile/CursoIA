@@ -56,7 +56,7 @@ flowchart LR
 ## Módulos y responsabilidades
 | Módulo | Dueño de tablas | Responsabilidad |
 |---|---|---|
-| `seguridad` | usuarios, perfiles | Login delegado (adaptador `LoginInstitucionalClient`), sesión, dependencia `require_perfil(...)` |
+| `seguridad` | usuarios, perfiles, sesiones | Login delegado (adaptador `LoginInstitucionalClient`), sesión, dependencia `require_perfil(...)` |
 | `consultas` | consultas, respuestas_finales, derivaciones, controles_posteriores | Registro, máquina de estados, marcas, derivación, cierre |
 | `asistente` | sugerencias, fuentes_citadas | Orquestación RAG: clasificar → anonimizar → recuperar → prompt → validar → confianza/avisos |
 | `anonimizacion` | — | `anonimizar(texto, modo) -> ResultadoAnonimizacion` |

@@ -3,7 +3,7 @@
 ## Anonimización (Ley 25.326)
 Doble pasada: **entrada** (consulta y fragmentos antes de embeddings/prompt) y **salida** (sugerencia antes de mostrarla).
 
-Implementación: `backend/app/modules/anonimizacion/service.py` (T-15, en revisión, sin commit). Reglas propias (regex + disparadores de contexto), **sin NER ni LLM**: se aplicó el fallback de docs/09 ("Presidio pesado → solo regex + disparadores"). Es determinístico e idempotente. Contrato en docs/05.
+Implementación: `backend/app/modules/anonimizacion/service.py` (T-15). Reglas propias (regex + disparadores de contexto), **sin NER ni LLM**: se aplicó el fallback de docs/09 ("Presidio pesado → solo regex + disparadores"). Es determinístico e idempotente. Contrato en docs/05.
 
 | Entidad | Detección (implementada) | Marcador |
 |---|---|---|
@@ -52,10 +52,37 @@ Implementación: `backend/app/modules/anonimizacion/service.py` (T-15, en revisi
 Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportaciones.
 
 ## Autenticación y sesión
-- Credenciales viajan solo al adaptador de login; no se guardan.
-- Cookie firmada (itsdangerous / `SECRET_KEY`), HttpOnly, Secure, SameSite=Strict; expiración por inactividad 30 min; revalidar `esta_activo` cada 15 min.
-- EX-04: login caído → 503 con mensaje "El sistema de ingreso institucional no responde. Intentá en unos minutos." + auditoría `LOGIN_SERVICIO_NO_DISPONIBLE`.
-- CSRF: SameSite=Strict + header `X-Requested-With` obligatorio en métodos de escritura.
+Implementación: `backend/app/modules/seguridad/` (T-08). Contrato de los endpoints y códigos de error en docs/05 ("Sesión"); decisiones en ADR-013.
+
+**Login delegado**
+- Las credenciales viajan solo al adaptador `LoginInstitucionalClient`; no se guardan ni se loguean. El perfil lo define AIMA con su tabla `usuarios`; el `rol` que devuelve el login institucional se ignora.
+- Sin enumeración de usuarios: si el login institucional rechaza las credenciales, el 401 `CREDENCIALES_INVALIDAS` sale **antes** de buscar el usuario en la base de AIMA (solo se inserta el `LOGIN_FALLIDO`, sin el usuario tipeado), así la respuesta no depende de si el usuario existe en AIMA.
+- Rate limit del login: **pendiente**, queda para T-25.
+
+**Cookie `aima_session`**
+- Firmada con itsdangerous (`URLSafeSerializer`, `SECRET_KEY`, salt propio). El payload lleva solo IDs y marcas de tiempo (usuario, `id_login`, `sid`, ingreso, última actividad, última revalidación); **no** lleva perfil ni nombre: el perfil se lee de la base en cada pedido, así un cambio de perfil rige de inmediato.
+- `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` configurable con `SESION_COOKIE_SECURE` (default `true`; `false` solo para desarrollo local en `http://localhost`).
+- Expiración **deslizante** a los 30 min de inactividad (`SESION_INACTIVIDAD_MIN`): cada pedido autenticado renueva la marca. **Sin vida máxima** (decisión de la desarrolladora): una sesión con actividad continua no vence sola; la acotan la revalidación y la revocación.
+
+**Sesiones y revocación**
+- Cada login genera un `sid` UUIDv4 nuevo (no se reutiliza el de una cookie anterior) y una fila en `sesiones` (docs/04).
+- Revocación **persistente** en la tabla `sesiones` (decisión de la desarrolladora; sobrevive a reinicios del backend). Motivos: `LOGOUT`, `INACTIVO_INSTITUCIONAL` (baja en el login institucional), `USUARIO_DESACTIVADO` (`activo = false` en AIMA), `PERFIL_INVALIDO` (perfil desconocido en AIMA). Al revocar por baja se revocan todas las sesiones del usuario (`revocar_sesiones_de_usuario`). Sesión revocada, vencida o con firma inválida → 401 y se borra la cookie.
+- En cada pedido autenticado se verifica contra la base que el `sid` exista y no esté revocado, y que el usuario siga activo y con un perfil válido.
+
+**Revalidación contra el login institucional**
+- `esta_activo` se revalida cada 15 min (`SESION_REVALIDACION_MIN`). Si responde `false` → revocación `INACTIVO_INSTITUCIONAL` y 401.
+- Login caído al revalidar (timeout `LOGIN_TIMEOUT_S`, default 3 s):
+  - la sesión sigue durante **15 min de gracia** (`SESION_REVALIDACION_GRACIA_MIN`) a partir del vencimiento de la revalidación;
+  - después de una falla, **pausa de 60 s** (`PAUSA_TRAS_FALLA_LOGIN_S`, igual que el circuit breaker de la IA) en la que no se vuelve a llamar al login (decisión de la desarrolladora): los pedidos no esperan el timeout uno por uno;
+  - vencida la gracia → 503 `LOGIN_NO_DISPONIBLE` (EX-04), auditado como `LOGIN_SERVICIO_NO_DISPONIBLE` **una sola vez por `sid`**.
+- EX-04 en el ingreso: login caído → 503 con el mensaje "El sistema de ingreso institucional no responde. Intentá en unos minutos." + auditoría `LOGIN_SERVICIO_NO_DISPONIBLE` (detalle: servicio y `motivo_codigo` técnico, p. ej. `TIMEOUT`).
+
+**CSRF:** `SameSite=Strict` + header `X-Requested-With: XMLHttpRequest` obligatorio en las escrituras (`POST`, `PATCH`, `PUT`, `DELETE`), **también en el login** → si falta, 403 `CSRF_INVALIDO`.
+
+**Límites conocidos**
+- Un usuario desactivado y reactivado en AIMA sin ningún pedido de por medio conserva su sesión: la revocación por `USUARIO_DESACTIVADO` ocurre recién en el siguiente pedido. Se resuelve cuando el ABM de usuarios (HU-13) llame a `revocar_sesiones_de_usuario` al desactivar.
+- El estado de la pausa (y el registro de `sid` ya auditados por EX-04) vive en la memoria del proceso: con varios workers de uvicorn cada uno tiene el suyo, y un reinicio lo borra. La revocación, en cambio, está en la base.
+- La depuración de filas viejas de `sesiones` está pendiente (docs/04, desvío j).
 
 ## Matriz de permisos (backend)
 | Acción | OPERADOR | SUPERVISOR | REFERENTE | ADMIN | AUDITOR |
@@ -68,7 +95,7 @@ Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportacione
 | Indicadores | — | ✔ | — | — | — |
 | Catálogos, parámetros | — | — | — | ✔ | — |
 | Auditoría | — | — | — | — | ✔ |
-Implementación: dependencia `Depends(require_perfil("OPERADOR"))` + verificación de pertenencia en el servicio (`consulta.operador_id == usuario.id`) → si no, **404** (no revelar existencia) y auditoría `ACCESO_DENEGADO`.
+Implementación: dependencia `Depends(require_perfil("OPERADOR"))` (`seguridad/deps.py`, T-08) + verificación de pertenencia en el servicio (`consulta.operador_id == usuario.id`) → si no, **404** (no revelar existencia) y auditoría `ACCESO_DENEGADO`. `require_perfil` exige sesión válida (si no, 401) y, con un perfil fuera de los permitidos, responde 403 `SIN_PERMISO` y audita `ACCESO_DENEGADO`. Hoy la usan `GET /auditoria` (AUDITOR) y los endpoints de documentación (REFERENTE); la verificación de pertenencia llega con T-16.
 
 ## Log OWASP (tabla obligatoria Entrega 2, sección 5)
 | Riesgo | Tipo / estándar | Medida implementada en código | Dónde |
@@ -94,8 +121,11 @@ Limitación: la firma confirma el tipo, no que el archivo sea inofensivo (un PDF
 Códigos aprobados (`app/modules/auditoria/acciones.py`). El `detalle` solo admite IDs y códigos, nunca texto libre ni datos personales (docs/04, desvío i).
 | Acción | Cuándo | Tarea |
 |---|---|---|
-| `ACCESO_DENEGADO` | Recurso ajeno → 404 (matriz de permisos, CP-09) | T-09 (uso en T-08/T-16) |
-| `LOGIN_SERVICIO_NO_DISPONIBLE` | Login institucional caído → 503 (EX-04) | T-09 (uso en T-08) |
+| `ACCESO_DENEGADO` | Recurso ajeno → 404 (matriz de permisos, CP-09; uso en T-16). Perfil no permitido por `require_perfil` → 403 (T-08); detalle: `perfil`, `perfil_requerido`, `metodo`, `ruta` (la ruta se omite si tiene caracteres fuera de los admitidos en el detalle) | T-09 (uso en T-08/T-16) |
+| `LOGIN_SERVICIO_NO_DISPONIBLE` | Login institucional caído → 503 (EX-04), al ingresar o al vencer la gracia de revalidación (una vez por `sid`) | T-09 (uso en T-08) |
+| `LOGIN_OK` | `POST /sesion` exitoso | T-08 |
+| `LOGIN_FALLIDO` | `POST /sesion` rechazado. Detalle: **solo** `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`); nunca el usuario tipeado ni la contraseña | T-08 |
+| `LOGOUT` | `DELETE /sesion` con una sesión vigente (sin sesión no se audita) | T-08 |
 | `DOCUMENTO_CREADO` | `POST /documentos` | T-12 |
 | `VERSION_CARGADA` | `POST /documentos/{id}/versiones` (incluye en el detalle la versión cerrada automáticamente, si hubo) | T-12 |
 | `VERSION_DADA_DE_BAJA` | `POST /versiones/{id}/baja` (estado anterior y nuevo, cantidad de fragmentos desactivados) | T-12 |
@@ -113,6 +143,6 @@ Variables sensibles (en `.env.example` llevan el placeholder `CAMBIAR` y nunca u
 - `SECRET_KEY`: valor largo y aleatorio (`openssl rand -hex 32`).
 - `LOGIN_MOCK_PASSWORD`: es la única variable que recibe el contenedor `login-mock`.
 
-El resto (`DB_NAME`, `DB_USER`, `DOMINIO`, `ARCHIVOS_DIR`, `RATE_LIMIT_SUGERENCIAS`, `LOGIN_API_URL`, `OLLAMA_*`, `IA_*`, `LOG_LEVEL`) es configuración, no secreto.
+El resto (`DB_NAME`, `DB_USER`, `DOMINIO`, `ARCHIVOS_DIR`, `RATE_LIMIT_SUGERENCIAS`, `LOGIN_API_URL`, `LOGIN_TIMEOUT_S`, `SESION_*`, `OLLAMA_*`, `IA_*`, `LOG_LEVEL`) es configuración, no secreto.
 - `ARCHIVOS_DIR`: ruta absoluta; la configuración rechaza una ruta dentro del repositorio (default `/data/archivos`, volumen `archivos`).
 - `LOG_LEVEL`: opcional, `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL` (default `INFO`; otro valor impide arrancar). Hoy **no figura** en `.env.example`.

@@ -73,10 +73,19 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Consecuencias:** sin dependencias nativas nuevas. Los documentos escaneados o en imagen no son consultables hasta que se carguen con texto o se implemente el OCR. La ingesta queda bloqueada hasta T-15.
 
 ## ADR-012 · Búsqueda léxica por palabras con contexto de varias palabras
-- **Fecha:** 2026-12-03 (decisión de la desarrolladora, T-17; en revisión, sin commit).
+- **Fecha:** 2026-12-03 (decisión de la desarrolladora, T-17; commit a6a741e).
 - **Contexto:** docs/06 preveía `websearch_to_tsquery('spanish', :texto)`, que exige todos los términos (AND): una pregunta en lenguaje natural casi nunca encuentra un fragmento. La IA propuso un OR puro de lexemas, pero así cualquier palabra genérica en común alcanza para entrar al ranking.
 - **Decisión:** buscar por palabras teniendo en cuenta el contexto de varias palabras. Candidatos por OR de los lexemas de `to_tsvector('spanish')`; cobertura mínima de `ceil(n/2)` lexemas (mínimo 2 si n ≥ 2); puntaje `ts_rank_cd` + 0.2 por cada par de lexemas consecutivos de la consulta que aparece a 1–3 posiciones. Todo con parámetros enlazados. Detalle en docs/06.
 - **Consecuencias:** el ranking léxico aporta candidatos útiles a la RRF sin depender de que estén todas las palabras. El umbral se sigue aplicando sobre el coseno, así que un hallazgo solo léxico no pasa si no se parece semánticamente. El peso 0.2 y la cobertura se calibran con el set de evaluación (T-26).
+
+## ADR-013 · Sesión: revocación persistente, pausa ante la caída del login y sin vida máxima
+- **Fecha:** 2026-12-03 (decisiones de la desarrolladora, T-08; commit a6a741e).
+- **Contexto:** la IA propuso guardar la revocación de sesiones en memoria del proceso (un reinicio la borraba) y, con el login institucional caído, volver a llamarlo en cada pedido (cada uno esperaba el timeout de 3 s y auditaba).
+- **Decisión:**
+  - Revocación persistente en una tabla nueva `sesiones` del módulo `seguridad` (`sid` UUIDv4 por login, motivo `LOGOUT`, `INACTIVO_INSTITUCIONAL`, `USUARIO_DESACTIVADO` o `PERFIL_INVALIDO`). Sin columnas de trazabilidad estándar (docs/04, desvío j).
+  - Después de una falla del login al revalidar, pausa de 60 s sin volver a llamarlo; la sesión sigue dentro de los 15 min de gracia y, vencida, 503 EX-04 auditado una vez por `sid`.
+  - Expiración deslizante de 30 min por inactividad, sin vida máxima de la sesión.
+- **Consecuencias:** la revocación sobrevive a reinicios; cada pedido autenticado hace una lectura más (la fila de `sesiones`). El estado de la pausa sigue en memoria (por proceso). La tabla crece: la depuración queda pendiente. Sin vida máxima, una sesión con actividad continua solo termina por logout, revocación o 503 de revalidación.
 
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).

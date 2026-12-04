@@ -1,6 +1,6 @@
 # 04 · Modelo de datos
 
-PostgreSQL 16 + extensiones `vector` (pgvector), `pgcrypto` y `btree_gist`. Todas las tablas **salvo `auditoria`** tienen `creado_en`, `creado_por`, `modificado_en`, `modificado_por` (omitidos abajo); `creado_por`/`modificado_por` son `uuid` sin FK (ver "Desvíos de implementación"). PK `uuid` salvo catálogos (`smallint`).
+PostgreSQL 16 + extensiones `vector` (pgvector), `pgcrypto` y `btree_gist`. Todas las tablas **salvo `auditoria` y `sesiones`** tienen `creado_en`, `creado_por`, `modificado_en`, `modificado_por` (omitidos abajo); `creado_por`/`modificado_por` son `uuid` sin FK (ver "Desvíos de implementación"). PK `uuid` salvo catálogos (`smallint`).
 Dimensión de embeddings: **1024** (bge-m3). Cambiar de modelo exige reindexar (se guarda `modelo_embedding` por fila).
 
 ## Diagrama
@@ -20,6 +20,7 @@ erDiagram
   RESPUESTA_FINAL ||--o| CONTROL_POSTERIOR : controla
   RESPUESTA_FINAL ||--o| CONOCIMIENTO : alimenta
   PERFIL ||--o{ USUARIO : asigna
+  USUARIO ||--o{ SESION : inicia
 ```
 
 ## Enumeraciones
@@ -87,6 +88,18 @@ CREATE TABLE usuarios (
   perfil_id smallint NOT NULL REFERENCES perfiles(id), activo boolean NOT NULL DEFAULT true,
   ultimo_ingreso timestamptz
 );
+
+-- T-08 (migración 0004, en revisión): revocación persistente de la cookie aima_session (docs/07).
+CREATE TABLE sesiones (
+  sid uuid PRIMARY KEY,                      -- UUIDv4 generado en cada login
+  usuario_id uuid NOT NULL REFERENCES usuarios(id),
+  creada_en timestamptz NOT NULL,
+  revocada_en timestamptz,
+  motivo_revocacion text CHECK (motivo_revocacion IS NULL OR motivo_revocacion IN
+    ('LOGOUT','INACTIVO_INSTITUCIONAL','USUARIO_DESACTIVADO','PERFIL_INVALIDO')),
+  CHECK ((revocada_en IS NULL) = (motivo_revocacion IS NULL))   -- revocación completa
+);  -- sin columnas de trazabilidad (ver "Desvíos de implementación", j)
+CREATE INDEX ix_sesiones_usuario_id ON sesiones (usuario_id);
 
 CREATE TABLE modulos (id smallserial PRIMARY KEY, codigo text UNIQUE NOT NULL, nombre text NOT NULL, en_piloto boolean NOT NULL DEFAULT false, activo boolean DEFAULT true);
 CREATE TABLE secciones (id smallserial PRIMARY KEY, modulo_id smallint NOT NULL REFERENCES modulos(id), nombre text NOT NULL, activo boolean DEFAULT true);
@@ -235,6 +248,7 @@ Creados por la migración inicial (`0001`):
 |---|---|
 | `trabajos (disponible_desde) WHERE estado = 'PENDIENTE'` (parcial, para el `SKIP LOCKED` del worker) | T-13: creado por la migración `0002` (`ix_trabajos_disponible_desde_pendientes`) |
 | `fragmentos (version_id)` | T-17: creado por la migración `0003` (`ix_fragmentos_version_id`) |
+| `sesiones (usuario_id)` | T-08: creado por la migración `0004` (`ix_sesiones_usuario_id`), en revisión. Lo usa la revocación de todas las sesiones de un usuario |
 | `sugerencias (consulta_id)` | T-16 / T-18 |
 | `fuentes_citadas (sugerencia_id)` | T-16 / T-18 |
 | `derivaciones (consulta_id)` | T-16 / T-18 |
@@ -254,6 +268,7 @@ Lo que implementa `backend/alembic/versions/20261203_0001_esquema_inicial.py` y 
 | g | Índices | Ver sección "Índices": solo HNSW y GIN en `0001`; el resto, pendiente por tarea. | Se crean junto con la consulta que los necesita. |
 | h | Zona horaria de `fecha_problema` | El `CHECK (fecha_problema <= CURRENT_DATE)` depende del `TimeZone` de la sesión. | **Pendiente (devops / T-16):** fijar `America/Argentina/Buenos_Aires` como zona de la base (`ALTER DATABASE ... SET timezone`) y en la validación de la app comparar objetos `date` calculados con `zoneinfo` en esa zona, para que app y base coincidan alrededor de la medianoche. Hoy no está fijado. |
 | i | Detalle de auditoría (T-09) | No existe columna `detalle` en `auditoria`. `app/modules/auditoria/service.py` guarda el `detalle` del evento en `valor_nuevo` y, opcionalmente, el estado previo en `valor_anterior`. Ambos pasan por `validar_detalle`: dict plano con claves de lista blanca y solo valores tipo código (IDs, códigos de estado o catálogo), sin datos personales. | Evita sumar una columna y reutiliza el JSONB existente. Si el detalle no cumple la regla, el servicio lanza `AuditoriaInvalida` (error de programación, no se audita texto libre). |
+| j | Tabla `sesiones` (T-08, migración `0004`, en revisión) | Tabla nueva del módulo `seguridad`, no prevista en el borrador. Constraints `ck_sesiones_motivo_revocacion` (motivo en `LOGOUT`, `INACTIVO_INSTITUCIONAL`, `USUARIO_DESACTIVADO`, `PERFIL_INVALIDO`) y `ck_sesiones_revocacion_completa` (`revocada_en` y `motivo_revocacion` van juntos: los dos nulos o los dos con valor). **No** lleva `creado_en/creado_por/modificado_en/modificado_por`. | Decisión de la desarrolladora: la revocación de sesiones tiene que sobrevivir a reinicios (docs/07). `creada_en` y `revocada_en` cumplen la función de trazabilidad, y el único cambio posible de una fila es su revocación. La inactividad no se guarda acá: la controla la marca firmada de la cookie. **Pendiente:** depurar las sesiones viejas (hoy la tabla solo crece; tarea posterior, p. ej. junto con la depuración del worker). |
 
 ## Reglas de integridad clave
 - **Vigencia sin solapamiento** por documento: constraint `EXCLUDE` (CP-08). Al cargar versión nueva sin `vigencia_hasta` explícita, el servicio cierra la versión abierta anterior (si empieza antes) en `nueva.vigencia_desde - 1 día` dentro de la misma transacción; solo cambia la fecha, no el estado. Una versión `ARCHIVADA` sigue ocupando su vigencia (ADR-009).

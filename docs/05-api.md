@@ -9,9 +9,9 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 ## Endpoints
 | Método y ruta | Perfil | Descripción | MVP |
 |---|---|---|---|
-| `POST /sesion` | Público | `{usuario, password}` → delega en API login → cookie | ✅ |
-| `GET /sesion/yo` | Todos | Usuario, perfil, menú permitido | ✅ |
-| `DELETE /sesion` | Todos | Logout | ✅ |
+| `POST /sesion` | Público | `{usuario, password}` → delega en API login → 200 `SesionYo` + cookie. Ver "Sesión" | ✅ |
+| `GET /sesion/yo` | Todos | Usuario, perfil, menú permitido (`SesionYo`) | ✅ |
+| `DELETE /sesion` | Todos | Logout, idempotente (204) | ✅ |
 | `GET /catalogos/{tipo}` | Todos | Catálogos activos (canal, área, marca, área Nivel 2…) | ✅ |
 | `POST /consultas` | Operador | Registrar consulta | ✅ |
 | `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador (propias), Supervisor | Bandeja | ✅ |
@@ -35,8 +35,43 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /bandejas/control` · `POST /controles/{id}` | Supervisor | Control posterior EX-07 | ◐ |
 | `GET /indicadores?desde=&hasta=` | Supervisor | Tablero | ◐ |
 | `GET /indicadores/faltantes` | Supervisor | Sin respuesta / baja confianza | ◐ |
-| `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`. Ver "Auditoría" | ◐ |
+| `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`. Ver "Auditoría" | ✅ |
 | `GET /salud` | Público | DB, Ollama, circuito (sin datos sensibles). Ver "Salud" | ✅ |
+
+## Sesión (T-08, HU-01, en revisión)
+Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `require_sesion` y `require_perfil`). Cookie y reglas de sesión en docs/07.
+
+| Endpoint | Entrada | Salida |
+|---|---|---|
+| `POST /sesion` | JSON `{usuario, password}` (1–100 y 1–256 caracteres, sin campos extra). Exige `X-Requested-With: XMLHttpRequest` | 200 `SesionYo` + `Set-Cookie: aima_session` · auditoría `LOGIN_OK` |
+| `GET /sesion/yo` | Cookie | 200 `SesionYo` |
+| `DELETE /sesion` | Cookie (si la hay) + `X-Requested-With` | 204 siempre, aunque no haya sesión o ya esté revocada; borra la cookie · auditoría `LOGOUT` si había sesión |
+
+`SesionYo`:
+```json
+{ "usuario": { "id": "uuid", "nombre": "…", "login": "…" },
+  "perfil": { "codigo": "OPERADOR", "nombre": "…" },
+  "menu": ["consultas", "nueva_consulta"],
+  "pendientes": {} }
+```
+`pendientes` (contadores por entrada de menú) queda vacío hasta T-16. Menú por perfil (lo decide el backend):
+| Perfil | `menu` |
+|---|---|
+| OPERADOR | `["consultas", "nueva_consulta"]` |
+| SUPERVISOR | `["consultas", "aprobaciones", "tablero"]` |
+| REFERENTE | `["aprobaciones", "documentos"]` |
+| ADMIN | `[]` |
+| AUDITOR | `["auditoria"]` |
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `NO_AUTENTICADO` | 401 | Endpoint protegido sin cookie, o con cookie inválida, vencida o revocada (se borra la cookie) |
+| `CREDENCIALES_INVALIDAS` | 401 | El login institucional rechaza usuario/contraseña. Se responde antes de buscar el usuario en la base de AIMA (sin enumeración) |
+| `NO_HABILITADO` | 403 | Usuario válido en el login institucional pero sin alta en AIMA (o con un perfil desconocido). No se crea el usuario |
+| `USUARIO_INACTIVO` | 403 | Usuario dado de baja en AIMA (`activo = false`) |
+| `SIN_PERMISO` | 403 | Sesión válida pero perfil fuera de los permitidos por `require_perfil` · auditoría `ACCESO_DENEGADO` |
+| `CSRF_INVALIDO` | 403 | Escritura (`POST`, `PATCH`, `PUT`, `DELETE`), incluido el login, sin `X-Requested-With: XMLHttpRequest` |
+| `LOGIN_NO_DISPONIBLE` | 503 | EX-04: el login institucional no responde (timeout `LOGIN_TIMEOUT_S`, default 3 s) al ingresar, o al revalidar una vez vencida la gracia (docs/07) |
 
 ## Contrato central: `POST /api/v1/consultas/{id}/sugerencias`
 Entrada: sin cuerpo (usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`). Opcional `{ "reintento": true }`.
@@ -89,10 +124,10 @@ Respuesta `{estado: "ok"|"degradado", db, ia, circuito}`, sin versiones, URLs, m
 Filtros opcionales `usuario` (UUID), `accion` (código de docs/07), `desde`, `hasta`, más `pagina`/`tamano`. Devuelve `{items,total,pagina,tamano}`; cada ítem: `id, usuario_id, fecha_hora, ip, accion, entidad, entidad_id, valor_anterior, valor_nuevo`.
 - `desde`/`hasta` aceptan fecha (`AAAA-MM-DD`) o fecha y hora. Con fecha sola, en hora de Argentina: `desde` arranca a las 00:00 de ese día y `hasta` incluye el día completo. Fecha y hora sin zona se interpreta en hora de Argentina.
 - `desde` posterior a `hasta` → 422 `DATOS_INVALIDOS` (campo `hasta`).
-- Perfil AUDITOR. Hasta T-08, el router queda montado con un placeholder que deniega siempre (403).
+- Perfil AUDITOR, con `require_perfil("AUDITOR")` a nivel de router (T-08): sin sesión → 401; otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`. Como la dependencia corre antes que la validación de la query, quien no tiene permiso nunca ve un 422.
 
 ## Documentación (T-12, HU-07)
-Perfil REFERENTE en todos los endpoints (hasta T-08, placeholder que deniega siempre).
+Perfil REFERENTE en todos los endpoints, con `require_perfil("REFERENTE")` (T-08): sin sesión → 401; otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`.
 
 | Endpoint | Entrada | Salida |
 |---|---|---|
@@ -125,7 +160,7 @@ Otros códigos presentes en el código de T-12 (en revisión): `ARCHIVO_VACIO` 4
 ## Contratos internos
 | Contrato | Firma (Python) |
 |---|---|
-| Login | `LoginInstitucionalClient.autenticar(usuario, password) -> IdentidadExterna(id_login, nombre, rol?)` · `esta_activo(id_login) -> bool` |
+| Login (`app/modules/seguridad/login_client.py`, T-08 en revisión) | `LoginInstitucionalClient.autenticar(usuario, password) -> IdentidadExterna(id_login, nombre, rol?) \| None`: `None` = credenciales inválidas (401/403 del login). El `rol` externo se ignora: el perfil lo define AIMA con su tabla `usuarios` · `esta_activo(id_login) -> bool` (404 del login → `False`). Timeout, error de conexión, 5xx o respuesta mal formada → `LoginNoDisponible(motivo)` (EX-04). Implementación `HttpLoginInstitucionalClient`; se inyecta con `get_login_client` |
 | Anonimizador (`app/modules/anonimizacion/service.py`, T-15 en revisión) | `anonimizar(texto: str, modo: Literal["entrada","salida"], *, texto_original: str \| None = None) -> ResultadoAnonimizacion(texto, entidades: list[str], completo: bool, cantidades: dict[str, int], motivos: tuple[str, ...])`. `ResultadoAnon` es un alias. `entidades`: tipos detectados, sin repetir, en el orden de docs/07. `cantidades`: tipo → cantidad de reemplazos (nunca valores). `motivos`: códigos de por qué `completo=False` (vacío si es `True`; lista en docs/07). `texto_original` solo se usa en modo salida · `marcar_sospechosos(texto) -> str`: envuelve en `⟦…⟧` los tramos sospechosos que quedaron sin marcar, para la revisión manual de EX-08. Recibe `r.texto` del resultado, que ya viene normalizado (los tramos se calculan sobre ese texto) |
 | Recuperador (`app/recuperador/`, T-17 en revisión) | **Entrada:** `ConsultaRecuperacion(texto, fecha_problema: date, modulo_id, embedding=None, k_fragmentos=3, k_conocimiento=0, umbral=0.45, permitir_no_vigente=True)`. `texto` llega ya anonimizado. Si `fecha_problema` es un `datetime` → `TypeError` (con zona horaria, la fecha en SQL dependería del TimeZone del servidor; el llamador la calcula en la zona de la obra social). Texto vacío o con un byte NUL, `k` negativo o `umbral` fuera de [-1, 1] → `ValueError` · **Uso:** `PgvectorRecuperador(session, embeddings=None, candidatos=20, k_rrf=60, iterative_scan=True).buscar(q) -> list[Hallazgo]` (async). Si `embedding` es `None`, lo pide al gateway; `IATimeout`, `IACircuitoAbierto` e `IARespuestaInvalida` se propagan tal cual (el asistente los traduce a EX-03), y un embedding mal formado del gateway también da `IARespuestaInvalida`. **Lista vacía = EX-01** · **Salida:** primero los fragmentos (hasta `k_fragmentos`, por relevancia) y después los casos de conocimiento (hasta `k_conocimiento`). `Hallazgo(tipo: "fragmento"\|"conocimiento", id, texto, score, metadatos, avisos)`; `score` = similitud coseno con la consulta (la que se compara con el umbral). `metadatos` de un fragmento: `documento_id`, `titulo`, `seccion`, `version_id`, `version`, `titulo_seccion`, `pagina`, `vigencia_desde`, `vigencia_hasta`, `vigente_a_la_fecha`, `version_actual`, `version_actual_id`, `es_version_actual`, `rrf`, `rango_vectorial`, `rango_lexico`. De un caso de conocimiento: `pregunta`, `vigencia_desde`, `vigencia_hasta`. **Nunca incluyen `ruta_archivo`.** `avisos`: `VERSION_NO_VIGENTE_A_LA_FECHA` (EX-06). Algoritmo en docs/06 |
 | Gateway generar | `generar(mensajes: Sequence[Mensaje], temperatura=0.1, max_tokens=400, *, seed: int \| None = None) -> Generacion(texto, modelo, tokens_in, tokens_out, ms)` |
