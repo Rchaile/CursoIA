@@ -13,6 +13,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from app.modules.asistente.schemas import SugerenciaDetalle
 from app.modules.consultas.models import EstadoConsulta, OrigenRespuesta
 
 TAMANO_PAGINA_DEFECTO = 50
@@ -133,3 +134,4 @@ class ConsultaDetalle(BaseModel):
     version: int
     derivaciones: list[DerivacionDetalle]
     respuesta: RespuestaDetalle | None
+    sugerencias: list[SugerenciaDetalle] = []  # T-18: las arma `asistente.service`, más reciente primero

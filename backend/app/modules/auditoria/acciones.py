@@ -21,6 +21,13 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   `motivo_codigo=ANONIMIZACION_INCOMPLETA` si corresponde. Del cambio de estado: `estado_anterior`,
   `estado_nuevo` y, opcionalmente, `motivo_codigo`.
 
+- `SUGERENCIA_GENERADA`, `SUGERENCIA_NO_GENERADA`: T-18 (`POST /consultas/{id}/sugerencias`). Aprobadas
+  por la desarrolladora (2026-12-04); falta sumarlas a docs/07. `GENERADA` cuando queda
+  fila en `sugerencias` (OK, EX-01, EX-08; entidad `sugerencia`); `NO_GENERADA` cuando no (EX-03, EX-10,
+  anonimización de entrada incompleta; entidad `consulta`). Detalle: `estado` (de la consulta), `codigo`
+  (resultado), `cantidad` (reemplazos de la anonimización de salida) y `motivo_codigo` (motivos de
+  anonimización en EX-08; si no, los avisos). Nunca texto.
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
 - intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-21;
@@ -44,3 +51,5 @@ class Accion(StrEnum):
     LOGOUT = "LOGOUT"
     CONSULTA_REGISTRADA = "CONSULTA_REGISTRADA"
     CONSULTA_ESTADO_CAMBIADO = "CONSULTA_ESTADO_CAMBIADO"
+    SUGERENCIA_GENERADA = "SUGERENCIA_GENERADA"
+    SUGERENCIA_NO_GENERADA = "SUGERENCIA_NO_GENERADA"

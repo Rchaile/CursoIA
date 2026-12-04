@@ -319,6 +319,9 @@ def obtener_detalle(
 
 
 def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
+    # Import diferido: `asistente.service` importa este módulo (obtener_para_actuar, transicionar).
+    from app.modules.asistente.service import sugerencias_de_consulta
+
     derivaciones = session.scalars(
         select(Derivacion)
         .where(Derivacion.consulta_id == consulta.id)
@@ -378,6 +381,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             operador_id=respuesta.operador_id,
             fecha_envio=respuesta.fecha_envio,
         ),
+        sugerencias=sugerencias_de_consulta(session, consulta.id),
     )
 
 
