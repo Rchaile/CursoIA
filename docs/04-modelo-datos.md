@@ -58,6 +58,8 @@ stateDiagram-v2
   RESPONDIDA --> CERRADA: cerrar (confirmación)
   CERRADA --> [*]
 ```
+**EX-08 desde `PENDIENTE_SUGERENCIA` no transiciona** (decisión de la desarrolladora, T-18): el diagrama no tiene esa arista y no se agrega. Si el reintento produce una salida insegura, la consulta queda en `PENDIENTE_SUGERENCIA`, la sugerencia se guarda sin texto y nada se muestra. Solo desde `ABIERTA` el EX-08 lleva a `REVISION_ANONIMIZACION`.
+
 Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consultas/service.py`; toda transición inválida → HTTP 409.
 
 ## Tablas
@@ -275,7 +277,7 @@ Lo que implementa `backend/alembic/versions/20261203_0001_esquema_inicial.py` y 
 - **Autor ≠ aprobador**: `CHECK` en BD + validación en servicio (403 + auditoría, CP-10).
 - **Fuente citada** apunta a fragmento **o** a conocimiento, nunca a ambos.
 - **Aprobación concurrente**: `UPDATE ... WHERE id=:id AND estado='PENDIENTE_APROBACION'`; si 0 filas → 409.
-- `texto_original` nunca se serializa en schemas de salida para perfiles distintos de OPERADOR dueño y SUPERVISOR.
+- `texto_original` nunca se serializa en schemas de salida para perfiles distintos de OPERADOR y SUPERVISOR (mesa compartida, docs/07).
 
 ## Seed inicial (sintético)
 Lo carga `backend/app/scripts/seed.py` (T-07), idempotente y en una sola transacción. El seed establece **valores iniciales** y no revierte cambios administrativos posteriores (`activo`, `en_piloto`, perfil de un usuario): en filas existentes solo actualiza los nombres visibles.

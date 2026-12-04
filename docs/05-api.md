@@ -74,7 +74,7 @@ Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `requi
 | `LOGIN_NO_DISPONIBLE` | 503 | EX-04: el login institucional no responde (timeout `LOGIN_TIMEOUT_S`, default 3 s) al ingresar, o al revalidar una vez vencida la gracia (docs/07) |
 
 ## Consultas (T-16, HU-02, en revisión)
-Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa compartida** (docs/07): cualquier OPERADOR ve la bandeja completa y cualquier detalle; el SUPERVISOR solo lee; el resto de los perfiles recibe 403 `SIN_PERMISO`. Las escrituras exigen `X-Requested-With`. Los endpoints de atención (sugerencias, derivaciones, respuesta, cierre) siguen pendientes.
+Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa compartida** (docs/07): cualquier OPERADOR ve la bandeja completa y cualquier detalle; el SUPERVISOR solo lee; el resto de los perfiles recibe 403 `SIN_PERMISO`. Las escrituras exigen `X-Requested-With`. Las sugerencias están implementadas (T-18, ver "Contrato central"); derivaciones, respuesta y cierre siguen pendientes.
 
 **`POST /consultas`** (solo OPERADOR) → 201 `ConsultaDetalle`. Sin campos extra.
 | Campo | Regla |
@@ -87,7 +87,7 @@ El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio an
 
 **`GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=`** → 200 `{items, total, pagina, tamano}`, más reciente primero (`numero` descendente). `tamano` 1–100 (default 50). Los ítems (`ConsultaResumen`) no traen `texto_original` ni `texto_anonimizado`. `desde` y `hasta` (AAAA-MM-DD, inclusive) filtran por **fecha de registro** en hora de Argentina; con `hasta=9999-12-31` no se aplica cota superior. `desde > hasta` → 422 `DATOS_INVALIDOS`.
 
-**`GET /consultas/{id}`** → 200 `ConsultaDetalle` (incluye `texto_original`, `texto_anonimizado`, `anonimizacion`, `version`, derivaciones y respuesta). UUID inexistente → 404.
+**`GET /consultas/{id}`** → 200 `ConsultaDetalle` (incluye `texto_original`, `texto_anonimizado`, `anonimizacion`, `version`, derivaciones, respuesta y `sugerencias`, ver "Contrato central"). UUID inexistente → 404; no hay 404 por "recurso ajeno" (mesa compartida).
 
 | Código | HTTP | Cuándo |
 |---|---|---|
@@ -99,9 +99,11 @@ El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio an
 | `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta (bloqueo optimista por `version`) o conflicto al registrarla |
 
 ## Contrato central: `POST /api/v1/consultas/{id}/sugerencias`
-Entrada: sin cuerpo (usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`). Opcional `{ "reintento": true }`.
+Implementado en `app/modules/asistente/` (T-18, en revisión). Solo OPERADOR, mesa compartida (cualquier operador puede pedirla para cualquier consulta; otro perfil → 403 `SIN_PERMISO`). Exige `X-Requested-With`. El rate limit (10/min) es T-25 y todavía no está.
 
-Salida 200:
+Entrada: cuerpo opcional `{ "reintento": true }` (sin campos extra; `reintento` default `false`). Usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`. El estado de la consulta manda: `reintento` solo se registra en el log, no cambia el flujo.
+
+Salida 200 (la forma es siempre la misma; los campos que no aplican van en `null` o vacíos):
 ```json
 {
   "sugerencia_id": "e47ba10a-42cc-4971-a123-1e01b2a3d999",
@@ -114,7 +116,8 @@ Salida 200:
   "avisos": [],
   "fuentes": [
     { "ref": "F1", "tipo": "FRAGMENTO", "documento": "Manual Circuitos SIA", "seccion": "Autorizaciones",
-      "version": 1, "vigencia": "2025-01-01/2025-12-31", "version_actual": 2, "version_id": "uuid" },
+      "version": 1, "vigencia": "2025-01-01/2025-12-31", "version_actual": 2, "version_id": "uuid",
+      "vigente_a_la_fecha": true },
     { "ref": "C1", "tipo": "CONOCIMIENTO", "consulta_origen_numero": 4521 }
   ],
   "similares": [ { "numero": 4521, "resumen": "Rechazo B-412 ..." } ],
@@ -126,11 +129,30 @@ Salida 200:
 Respuestas alternativas (siempre 200, la consulta no se pierde):
 | Situación | `estado_consulta` | Campos |
 |---|---|---|
-| EX-03 timeout / circuito abierto | `PENDIENTE_SUGERENCIA` | `texto_sugerido: null`, `avisos: ["IA_NO_DISPONIBLE"]` |
-| EX-01 sin fuentes | `EN_ANALISIS` | `sin_informacion: true`, `fuentes: []` |
-| EX-08 anonimización dudosa | `REVISION_ANONIMIZACION` | `texto_sugerido` con fragmentos marcados `⟦…⟧`, `anonimizacion.ok: false` |
-| EX-10 fuera de alcance | `EN_ANALISIS` | `avisos: ["FUERA_DE_ALCANCE"]` |
-Errores: 403 (no es dueño), 404, 409 (estado no admite sugerencia), 429 (rate limit).
+| EX-03 timeout / circuito abierto / respuesta inválida de la IA | `PENDIENTE_SUGERENCIA` (si ya estaba, no cambia ni de estado ni de `version`) | `sugerencia_id: null`, `texto_sugerido: null`, `avisos: ["IA_NO_DISPONIBLE"]`. No se guarda sugerencia |
+| EX-01 sin fuentes (recuperación bajo el umbral, `SIN_INFORMACION` del modelo o ninguna cita válida) | `EN_ANALISIS` | `sin_informacion: true`, `fuentes: []`, `texto_sugerido: "No encontré documentación que sustente una respuesta."` Se guarda la sugerencia (hay `sugerencia_id`) |
+| EX-08 anonimización dudosa en la salida | Desde `ABIERTA`: `REVISION_ANONIMIZACION` | `texto_sugerido` con fragmentos marcados `⟦…⟧`, `anonimizacion.ok: false`. Se guarda marcado para revisión |
+| EX-08 desde `PENDIENTE_SUGERENCIA` | Queda `PENDIENTE_SUGERENCIA` (decisión de la desarrolladora: no hay transición nueva, docs/04) | `sugerencia_id` con la fila guardada pero **sin texto**; `texto_sugerido: null`, `fuentes: []`, `anonimizacion.ok: false`. El texto no se persiste, así que `GET /consultas/{id}` tampoco lo muestra |
+| EX-10 fuera de alcance (módulo fuera del piloto) | `EN_ANALISIS` | `sugerencia_id: null`, `sin_informacion: true`, `avisos: ["FUERA_DE_ALCANCE"]`, `texto_sugerido: "La consulta corresponde a un módulo que está fuera del alcance del piloto."` No se llama a la IA |
+| Entrada con anonimización incompleta (docs/07) | `REVISION_ANONIMIZACION` | `sugerencia_id: null`, `texto_sugerido: null`, `anonimizacion.ok: false`. El texto no va a la IA |
+
+Notas del contrato:
+- `sugerencia_id` es `null` en EX-03, EX-10 y entrada incompleta (no hay fila de sugerencia).
+- `fuentes` solo trae las fuentes **citadas** por el modelo y validadas contra las enviadas. `vigente_a_la_fecha` es `false` si la fuente viene del criterio EX-06 (aviso `VERSION_NO_VIGENTE_A_LA_FECHA`). Las fuentes `CONOCIMIENTO` solo llevan `ref` y `tipo` hasta T-23.
+- `similares: []` y `clasificacion_sugerida: null` hasta tareas posteriores (el ejemplo de arriba muestra la forma final). `modelo` y `tokens` son `null` si no hubo llamada al modelo.
+- Avisos posibles: `IA_NO_DISPONIBLE`, `FUERA_DE_ALCANCE`, `BAJA_CONFIANZA` (con `requiere_confirmacion: true`, EX-07), `CONFLICTO_FUENTES` (EX-05), `VERSION_NO_VIGENTE_A_LA_FECHA` (EX-06).
+- Todo ocurre en una sola transacción con la auditoría (`SUGERENCIA_GENERADA` / `SUGERENCIA_NO_GENERADA`, docs/07).
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `SIN_PERMISO` | 403 | Perfil distinto de OPERADOR (auditado como `ACCESO_DENEGADO`) |
+| `CSRF_INVALIDO` | 403 | Falta `X-Requested-With` |
+| (404) | 404 | UUID de consulta inexistente |
+| `ESTADO_NO_ADMITE_SUGERENCIA` | 409 | La consulta no está en `ABIERTA` ni en `PENDIENTE_SUGERENCIA` (campo `estado`) |
+| `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta mientras se generaba (bloqueo optimista por `version`) |
+| (429) | 429 | Rate limit: pendiente (T-25) |
+
+**`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
 
 ## Paginación
 Los listados paginados reciben `pagina` (≥ 1, default 1) y `tamano` (1–100, default 50) y devuelven `{ "items": [...], "total": n, "pagina": p, "tamano": t }`. Un `tamano` fuera de rango → 422 (no se recorta en silencio ni da 500). Implementado en `GET /auditoria` (T-09) y `GET /documentos` (T-12).

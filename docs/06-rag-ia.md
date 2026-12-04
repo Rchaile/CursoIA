@@ -52,6 +52,12 @@ sequenceDiagram
   end
 ```
 
+**Implementación (T-18, `app/modules/asistente/service.py`, en revisión).** Diferencias con el diagrama:
+- **Orden real:** estado admitido (`ABIERTA` o `PENDIENTE_SUGERENCIA`, si no 409) → módulo en piloto (EX-10, sin llamar a la IA) → entrada anonimizada completa (si no, `REVISION_ANONIMIZACION`, sin llamar a la IA) → recuperación → generación. La recuperación pide el embedding por dentro (`PgvectorRecuperador`); el asistente no llama a `embeddings` por separado. Un fallo de la IA en el embedding o en la generación da EX-03.
+- **Parámetros:** `k_fragmentos`, `umbral_recuperacion` y `umbral_confianza` se leen de `parametros`; si faltan o son inválidos, se usan los defaults: k = 3, umbral de recuperación 0.45, umbral de confianza 0.55 (con aviso en el log si el valor es inválido). `k_conocimiento` queda en 0 hasta T-23.
+- **Generación:** `max_tokens = 120`, `temperatura = 0.1`.
+- **Latencia medida en CPU** (VPS sin GPU, `qwen2.5:3b-instruct`): generación con el modelo en caliente, 4,9 a 5,2 s; la primera llamada en frío tardó ~50 s, supera el timeout y da EX-03. **Hay que precargar el modelo en el despliegue** (`keep_alive` y una llamada de calentamiento tras levantar Ollama). Medición manual informada por el equipo; no hay todavía script de evaluación que la reproduzca.
+
 ## Recuperación con vigencia (pgvector, Etapa 1)
 Implementada en `backend/app/recuperador/pgvector.py` (T-17, en revisión). Contrato en docs/05. Búsqueda híbrida: vectorial + texto completo, fusionadas con **Reciprocal Rank Fusion**. El filtro de vigencia va en el `WHERE` de cada ranking, **antes** del ordenamiento por similitud. Todo es determinístico y en SQL; el texto y el embedding viajan siempre como parámetros enlazados.
 
@@ -102,12 +108,12 @@ El idioma se fija en el mensaje de sistema (primera línea y regla 6): en la med
 Antes de insertar texto en el prompt: eliminar cualquier secuencia `</fuente`, `</consulta_usuario`, etc. (escape de delimitadores) y truncar la consulta a `MAX_CHARS_CONSULTA` (2000).
 
 ## Validación de salida y confianza
-1. Extraer referencias `[F\d+|C\d+]`. Las que no existan en el payload enviado → se eliminan del texto y se cuentan como **citas inválidas**.
+1. Extraer todo corchete con forma de referencia (`prompt.py`): uno o varios IDs `F`/`C`, sin tope de dígitos, separados por coma, punto y coma, barra o "y" (`[F1]`, `[F1000]`, `[F1, F9]`). Cada ID se valida por separado: los enviados se normalizan a `[F1] [F9]`; los que no existan en el payload se eliminan del texto y cada uno cuenta como **cita inválida** (baja la confianza).
 2. Si la respuesta es `SIN_INFORMACION` o no tiene ninguna cita válida → `sin_informacion=true` (EX-01).
 3. **Confianza** (determinística, nunca preguntada al modelo):
    `confianza = 0.5·sim_max + 0.3·cobertura_citas + 0.2·(1 − citas_invalidas/total_citas)`
    donde `cobertura_citas` = oraciones con cita / oraciones totales.
-4. `confianza < umbral_confianza` (0.55) → aviso `BAJA_CONFIANZA`, `requiere_confirmacion=true` (EX-07).
+4. `confianza < umbral_confianza` (default 0.55) → aviso `BAJA_CONFIANZA`, `requiere_confirmacion=true` (EX-07).
 5. **EX-05 (MVP)**: si las 2 fuentes mejor puntuadas pertenecen a documentos distintos y el modelo citó ambas con instrucciones divergentes (heurística: ambas citadas y `sim` difiere < 0.05) → aviso `CONFLICTO_FUENTES`. Mejorable post-MVP.
 6. Anonimización modo salida → si `completo=false` → EX-08.
 7. Sanitizar: el texto se guarda y se devuelve como texto plano; el frontend lo renderiza sin HTML.
