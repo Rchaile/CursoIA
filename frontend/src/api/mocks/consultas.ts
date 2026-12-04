@@ -243,6 +243,7 @@ export function sugerenciaGuardada(r: SugerenciaRespuesta): SugerenciaDetalle {
 
 function consultaInicial(
   numero: number,
+  asunto: string | null,
   dias: number,
   estado: EstadoConsulta,
   texto: string,
@@ -253,6 +254,7 @@ function consultaInicial(
   return {
     id: `0c5e2f10-0000-4000-8000-00000000${String(numero).padStart(4, "0")}`,
     numero,
+    asunto,
     fecha_registro: registro.toISOString(),
     fecha_problema: registro.toISOString().slice(0, 10),
     canal_id: 1,
@@ -292,20 +294,20 @@ function crearDatosIniciales(): ConsultaDetalle[] {
     fuentes: ok.fuentes.map(aFuenteGuardada),
   };
   return [
-    consultaInicial(1025, 0, "ABIERTA", "El afiliado 30123456 no puede cargar la autorización: el SIA rechaza con B-412."),
-    consultaInicial(1024, 1, "EN_ANALISIS", "Rechazo B-412 al autorizar una práctica para el afiliado 28.555.111.", {
+    consultaInicial(1025, "Error al cargar orden de práctica", 0, "ABIERTA", "El afiliado 30123456 no puede cargar la autorización: el SIA rechaza con B-412."),
+    consultaInicial(1024, "Rechazo B-412 en autorización", 1, "EN_ANALISIS", "Rechazo B-412 al autorizar una práctica para el afiliado 28.555.111.", {
       canal_id: 2,
       canal_codigo: "CORREO",
       sugerencias: [conSugerencia],
     }),
-    consultaInicial(1023, 2, "PENDIENTE_SUGERENCIA", "No se puede dar de alta la internación domiciliaria. MOCK-EX03", {
+    consultaInicial(1023, "Alta de internación domiciliaria", 2, "PENDIENTE_SUGERENCIA", "No se puede dar de alta la internación domiciliaria. MOCK-EX03", {
       canal_id: 3,
       canal_codigo: "TICKET",
     }),
-    consultaInicial(1022, 3, "REVISION_ANONIMIZACION", "Pide el alta de su grupo familiar, la madre se llama María. MOCK-INCOMPLETA", {
+    consultaInicial(1022, "Afiliado sin padrón", 3, "REVISION_ANONIMIZACION", "Pide el alta de su grupo familiar, la madre se llama María. MOCK-INCOMPLETA", {
       anonimizacion: { completa: false, entidades: [], cantidades: {}, motivos: ["NOMBRE_DUDOSO"] },
     }),
-    consultaInicial(1021, 5, "CERRADA", "Consulta sobre la facturación de marzo.", {
+    consultaInicial(1021, "Consulta sobre facturación de marzo", 5, "CERRADA", "Consulta sobre la facturación de marzo.", {
       fecha_cierre: new Date().toISOString(),
       version: 4,
       respuesta: {
@@ -320,7 +322,7 @@ function crearDatosIniciales(): ConsultaDetalle[] {
         conocimiento_estado: "PENDIENTE_APROBACION",
       },
     }),
-    consultaInicial(1020, 6, "REVISION_ANONIMIZACION", "El prestador no puede validar la orden del afiliado. MOCK-EX08", {
+    consultaInicial(1020, "Prestador no valida la orden", 6, "REVISION_ANONIMIZACION", "El prestador no puede validar la orden del afiliado. MOCK-EX08", {
       version: 2,
       sugerencias: [
         {
@@ -338,11 +340,11 @@ function crearDatosIniciales(): ConsultaDetalle[] {
         },
       ],
     }),
-    consultaInicial(1019, 7, "EN_ANALISIS", "Error de permisos al autorizar. MOCK-BAJA", {
+    consultaInicial(1019, "Error de permisos al autorizar", 7, "EN_ANALISIS", "Error de permisos al autorizar. MOCK-BAJA", {
       version: 2,
       sugerencias: [sugerenciaGuardada(respuestaSugerenciaMock("BAJA"))],
     }),
-    consultaInicial(1018, 8, "DERIVADA", "El SIA muestra un error desconocido E-999 al guardar.", {
+    consultaInicial(1018, null, 8, "DERIVADA", "El SIA muestra un error desconocido E-999 al guardar.", {
       version: 3,
       derivaciones: [
         {
@@ -357,7 +359,7 @@ function crearDatosIniciales(): ConsultaDetalle[] {
         },
       ],
     }),
-    consultaInicial(1017, 9, "EN_ANALISIS", "Rechazo al cargar una práctica. MOCK-409", {
+    consultaInicial(1017, "Cobertura de prótesis", 9, "EN_ANALISIS", "Rechazo al cargar una práctica. MOCK-409", {
       version: 2,
       sugerencias: [sugerenciaGuardada(respuestaSugerenciaMock("OK"))],
     }),
@@ -377,6 +379,7 @@ function aResumen(c: ConsultaDetalle): ConsultaResumen {
   return {
     id: c.id,
     numero: c.numero,
+    asunto: c.asunto,
     fecha_registro: c.fecha_registro,
     fecha_problema: c.fecha_problema,
     canal_id: c.canal_id,
@@ -425,6 +428,19 @@ export async function registrarConsultaMock(datos: ConsultaCrear): Promise<Consu
   if (datos.fecha_problema > hoy) {
     throw new ErrorApi(422, "FECHA_PROBLEMA_FUTURA", "La fecha del problema no puede ser posterior a hoy.", "fecha_problema");
   }
+  const asunto = (datos.asunto ?? "").trim();
+  const largoAsunto = [...asunto].length;
+  if (largoAsunto < 3 || largoAsunto > 120) {
+    throw new ErrorApi(422, "DATOS_INVALIDOS", "El asunto debe tener entre 3 y 120 caracteres.", "asunto");
+  }
+  if (/\b(Juan|Pérez|María)\b/i.test(asunto) || /\b\d{7,8}\b/.test(asunto.replace(/\./g, ""))) {
+    throw new ErrorApi(
+      422,
+      "ASUNTO_CON_DATOS_PERSONALES",
+      "El asunto no debe incluir datos personales del afiliado (nombre, DNI, teléfono…). Describí el problema.",
+      "asunto",
+    );
+  }
   if (!codigo("canal", datos.canal_id)) {
     throw new ErrorApi(422, "CANAL_INVALIDO", "El canal indicado no existe o no está activo.", "canal_id");
   }
@@ -433,6 +449,7 @@ export async function registrarConsultaMock(datos: ConsultaCrear): Promise<Consu
   const nueva: ConsultaDetalle = {
     id: uuid(),
     numero: Math.max(0, ...consultas.map((c) => c.numero)) + 1,
+    asunto,
     fecha_registro: new Date().toISOString(),
     fecha_problema: datos.fecha_problema,
     canal_id: datos.canal_id,

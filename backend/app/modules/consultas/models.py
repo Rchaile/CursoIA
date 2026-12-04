@@ -22,6 +22,7 @@ from sqlalchemy import (
     Identity,
     Integer,
     SmallInteger,
+    String,
     Text,
     UniqueConstraint,
     Uuid,
@@ -77,6 +78,7 @@ class Consulta(ColumnasTrazabilidad, Base):
     solicitante: Mapped[str] = mapped_column(Text)
     area_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("catalogos.id"))
     modulo_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("modulos.id"))
+    asunto: Mapped[str | None] = mapped_column(String(120))  # título corto, solo anonimizado
     texto_original: Mapped[str] = mapped_column(Text)  # sensible: nunca a la IA ni a logs
     texto_anonimizado: Mapped[str | None] = mapped_column(Text)
     entidades_detectadas: Mapped[Any] = mapped_column(JSONB, nullable=True)

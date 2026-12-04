@@ -35,6 +35,7 @@ import type {
 /** Códigos de error de consultas y sugerencias que la UI trata en forma específica. */
 export const CODIGO_CONSULTA = {
   FECHA_PROBLEMA_FUTURA: "FECHA_PROBLEMA_FUTURA",
+  ASUNTO_CON_DATOS_PERSONALES: "ASUNTO_CON_DATOS_PERSONALES",
   CANAL_INVALIDO: "CANAL_INVALIDO",
   AREA_INVALIDA: "AREA_INVALIDA",
   MODULO_INVALIDO: "MODULO_INVALIDO",

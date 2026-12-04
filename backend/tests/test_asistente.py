@@ -430,6 +430,7 @@ def _consulta(
         area_id=mundo.area_id,
         modulo_id=modulo or mundo.modulo_id,
         solicitante=SOLICITANTE,
+        asunto="Error al autorizar",
         texto=texto,
     )
     return consultas.registrar_consulta(sesion, datos, mundo.operador.id, hoy=date(2026, 12, 4)).id

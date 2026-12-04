@@ -41,7 +41,11 @@ sugerencias se tocan por `asistente.service` y los casos de conocimiento por `co
 
 RESOLUCIÓN, DERIVACIÓN Y CIERRE (T-21): ver la sección "acciones del operador" al final.
 
-LOGS: nunca `texto_original`, `texto_anonimizado` ni `solicitante`; solo UUID, número y códigos.
+ASUNTO: título corto obligatorio. Se anonimiza con `anonimizar(asunto, "entrada")` y **solo se guarda la
+versión anonimizada**; si se detecta cualquier dato personal (`completo=False` o algo reemplazado) → 422 `ASUNTO_CON_DATOS_PERSONALES` y no se registra nada. No va
+a logs, auditoría ni al prompt de la IA.
+
+LOGS: nunca `texto_original`, `texto_anonimizado`, `asunto` ni `solicitante`; solo UUID, número y códigos.
 `solicitante` es dato personal (puede ser el nombre del afiliado): nunca va a prompts, embeddings ni logs
 (para T-18: a la IA solo llega `texto_anonimizado`).
 """
@@ -64,6 +68,7 @@ from app.modules.auditoria.service import AuditoriaInvalida, registrar, validar_
 from app.modules.conocimiento import service as conocimiento
 from app.modules.consultas.models import Consulta, Derivacion, EstadoConsulta, OrigenRespuesta, RespuestaFinal
 from app.modules.consultas.schemas import (
+    LARGO_MAX_ASUNTO,
     AccionSugerencia,
     AnonimizacionEntrada,
     CierreConsulta,
@@ -180,12 +185,24 @@ def registrar_consulta(
     """Registra la consulta (ver docstring del módulo). Hace commit; ante cualquier error, rollback."""
     codigo_modulo = _validar_alta(session, datos, hoy or hoy_argentina())
     resultado = anonimizar(datos.texto, "entrada")
+    asunto = anonimizar(datos.asunto, "entrada")
+    if not asunto.completo or sum(asunto.cantidades.values()) > 0:
+        # Regla estricta: cualquier dato personal detectado en el asunto (incompleto o reemplazado) lo
+        # rechaza; el asunto se guarda siempre sin marcadores (Ley 25.326). No se registra la consulta.
+        raise AppError(
+            "ASUNTO_CON_DATOS_PERSONALES",
+            "El asunto no debe incluir datos personales del afiliado (nombre, DNI, teléfono…). "
+            "Describí el problema.",
+            422,
+            campo="asunto",
+        )
     consulta = Consulta(
         fecha_problema=datos.fecha_problema,
         canal_id=datos.canal_id,
         area_id=datos.area_id,
         modulo_id=datos.modulo_id,
         solicitante=datos.solicitante,
+        asunto=asunto.texto[:LARGO_MAX_ASUNTO],
         texto_original=datos.texto,
         texto_anonimizado=resultado.texto,
         entidades_detectadas={
@@ -343,6 +360,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
         modulo_id=consulta.modulo_id,
         modulo_codigo=_codigo_modulo(session, consulta.modulo_id, solo_activos=False),
         solicitante=consulta.solicitante,
+        asunto=consulta.asunto,
         texto_original=consulta.texto_original,
         texto_anonimizado=consulta.texto_anonimizado,
         anonimizacion=AnonimizacionEntrada(
@@ -423,6 +441,7 @@ def listar_bandeja(
             Consulta.fecha_problema,
             Consulta.canal_id,
             Consulta.solicitante,
+            Consulta.asunto,
             Consulta.estado,
             Consulta.operador_id,
             RespuestaFinal.marca_id,
@@ -444,6 +463,7 @@ def listar_bandeja(
             canal_id=f.canal_id,
             canal_codigo=codigos.get(f.canal_id),
             solicitante=f.solicitante,
+            asunto=f.asunto,
             estado=f.estado,
             marca_codigo=codigos.get(f.marca_id) if f.marca_id is not None else None,
             operador_id=f.operador_id,

@@ -9,6 +9,7 @@ import {
   obtenerConsultaMock,
   registrarRespuestaMock,
   registrarRetornoMock,
+  registrarConsultaMock,
   reiniciarConsultasMock,
   revisarEntradaMock,
   revisarSugerenciaMock,
@@ -129,5 +130,27 @@ describe("mock de resolución", () => {
     const recargada = await obtenerConsultaMock(c.id);
     const r = await registrarRespuestaMock(c.id, { ...cuerpo, version_esperada: recargada.version });
     expect(r.estado).toBe("RESPONDIDA");
+  });
+});
+
+describe("Mock · asunto de la consulta", () => {
+  const base = { fecha_problema: "2025-08-10", canal_id: 1, area_id: 11, modulo_id: 1, solicitante: "Filial", texto: "Texto." };
+
+  it("rechaza nombres y números de 7-8 dígitos con 422 ASUNTO_CON_DATOS_PERSONALES", async () => {
+    for (const asunto of ["Problema de Juan", "Consulta de Pérez", "Madre María", "Afiliado 30123456", "DNI 28.555.111"]) {
+      expect(await codigoDe(registrarConsultaMock({ ...base, asunto }))).toBe("422 ASUNTO_CON_DATOS_PERSONALES");
+    }
+  });
+
+  it("valida el largo (3 a 120) y guarda el asunto recortado", async () => {
+    expect(await codigoDe(registrarConsultaMock({ ...base, asunto: "ab" }))).toBe("422 DATOS_INVALIDOS");
+    expect(await codigoDe(registrarConsultaMock({ ...base, asunto: "a".repeat(121) }))).toBe("422 DATOS_INVALIDOS");
+    const c = await registrarConsultaMock({ ...base, asunto: "  Cobertura de prótesis " });
+    expect(c.asunto).toBe("Cobertura de prótesis");
+  });
+
+  it("las consultas sembradas tienen asunto y alguna no", async () => {
+    expect((await obtenerConsultaMock(id(1025))).asunto).toBe("Error al cargar orden de práctica");
+    expect((await obtenerConsultaMock(id(1018))).asunto).toBeNull();
   });
 });

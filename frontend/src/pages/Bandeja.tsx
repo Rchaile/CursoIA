@@ -224,6 +224,7 @@ export function Bandeja() {
             <thead>
               <tr>
                 <th scope="col">Nº</th>
+                <th scope="col">Asunto</th>
                 <th scope="col">Fecha de registro</th>
                 <th scope="col">Fecha del problema</th>
                 <th scope="col">Canal</th>
@@ -239,6 +240,15 @@ export function Bandeja() {
                     <Link to={`/consultas/${c.id}`}>
                       <span className="visualmente-oculto">Consulta </span>#{c.numero}
                     </Link>
+                  </td>
+                  <td className="celda-asunto">
+                    {c.asunto ? (
+                      <span className="asunto-recortado" title={c.asunto}>
+                        {c.asunto}
+                      </span>
+                    ) : (
+                      <span className="atenuado">(sin asunto)</span>
+                    )}
                   </td>
                   <td>{formatearFechaHora(c.fecha_registro)}</td>
                   <td>{formatearFecha(c.fecha_problema)}</td>

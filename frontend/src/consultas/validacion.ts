@@ -4,8 +4,11 @@ import { esFechaValida } from "./formato";
 /** Topes de `ConsultaCrear` (backend/app/modules/consultas/schemas.py). */
 export const MAX_SOLICITANTE = 200;
 export const MAX_TEXTO = 10_000;
+export const MIN_ASUNTO = 3;
+export const MAX_ASUNTO = 120;
 
 export interface Valores {
+  asunto: string;
   canal_id: string;
   solicitante: string;
   area_id: string;
@@ -16,7 +19,7 @@ export interface Valores {
 export type Campo = keyof Valores;
 export type Errores = Partial<Record<Campo, string>>;
 
-export const ORDEN_CAMPOS: Campo[] = ["canal_id", "solicitante", "area_id", "modulo_id", "fecha_problema", "texto"];
+export const ORDEN_CAMPOS: Campo[] = ["asunto", "canal_id", "solicitante", "area_id", "modulo_id", "fecha_problema", "texto"];
 export const miles = (n: number) => n.toLocaleString("es-AR");
 
 /** Largo en code points, como lo cuenta el backend (Pydantic), no en unidades UTF-16. */
@@ -25,6 +28,10 @@ export const largo = (texto: string) => [...texto].length;
 /** Validación previa (heurística 5). El backend vuelve a validar todo. */
 export function validarConsulta(v: Valores, hoy: string): Errores {
   const e: Errores = {};
+  const asunto = v.asunto.trim();
+  if (!asunto) e.asunto = "Ingresá el asunto de la consulta.";
+  else if (largo(asunto) < MIN_ASUNTO) e.asunto = `El asunto debe tener al menos ${MIN_ASUNTO} caracteres.`;
+  else if (largo(asunto) > MAX_ASUNTO) e.asunto = `El asunto puede tener hasta ${MAX_ASUNTO} caracteres (tiene ${largo(asunto)}).`;
   if (!v.canal_id) e.canal_id = "Elegí el canal por el que llegó la consulta.";
   const solicitante = v.solicitante.trim();
   if (!solicitante) e.solicitante = "Ingresá quién hace la consulta.";

@@ -18,6 +18,7 @@ export function consultaDetalle(parcial: Partial<ConsultaDetalle> = {}): Consult
   return {
     id: ID_CONSULTA,
     numero: 1024,
+    asunto: null,
     fecha_registro: "2026-12-03T13:05:00+00:00",
     fecha_problema: "2025-08-10",
     canal_id: 1,
@@ -45,6 +46,7 @@ export function resumen(parcial: Partial<ConsultaResumen> = {}): ConsultaResumen
   return {
     id: ID_CONSULTA,
     numero: 1024,
+    asunto: null,
     fecha_registro: "2026-12-03T13:05:00+00:00",
     fecha_problema: "2025-08-10",
     canal_id: 1,

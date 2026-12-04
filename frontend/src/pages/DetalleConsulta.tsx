@@ -92,6 +92,11 @@ function dialogoAbierto(tipo: TipoDialogo | null, a: AccionesDisponibles, props:
  * Pantallas 3 · Consulta con sugerencia, 3b · Consulta sin sugerencia, 4 · Diálogos de resolución y
  * 5 · Confirmaciones (misma ruta, distinto estado).
  */
+/** "Consulta #1024 · Asunto"; sin asunto, solo el número. */
+function tituloConsulta(numero: number, asunto?: string | null): string {
+  return asunto ? `Consulta #${numero} · ${asunto}` : `Consulta #${numero}`;
+}
+
 export function DetalleConsulta() {
   const { id = "" } = useParams();
   if (!UUID.test(id)) return <NoEncontrada />;
@@ -213,9 +218,9 @@ function Detalle({ id }: { id: string }) {
     [cargar],
   );
 
-  const migas = (numero?: number) => (
+  const migas = (numero?: number, asunto?: string | null) => (
     <>
-      <Link to="/consultas">Consultas</Link> › {numero ? `Consulta #${numero}` : "Consulta"}
+      <Link to="/consultas">Consultas</Link> › {numero ? tituloConsulta(numero, asunto) : "Consulta"}
     </>
   );
 
@@ -262,7 +267,7 @@ function Detalle({ id }: { id: string }) {
   );
 
   return (
-    <Pagina titulo={`Consulta #${c.numero}`} migas={migas(c.numero)}>
+    <Pagina titulo={tituloConsulta(c.numero, c.asunto)} migas={migas(c.numero, c.asunto)}>
       <div className="detalle">
         <section className="panel" aria-labelledby="titulo-datos">
           <h2 id="titulo-datos">Datos de la consulta</h2>

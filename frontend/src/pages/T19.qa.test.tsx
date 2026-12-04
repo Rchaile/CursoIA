@@ -191,6 +191,7 @@ describe("T-19 QA · EX-08", () => {
 describe("T-19 QA · doble envío", () => {
   async function completar(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByLabelText("Canal");
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Error al cargar orden" } });
     await user.selectOptions(screen.getByLabelText("Canal"), "1");
     await user.type(screen.getByLabelText("Solicitante"), "Filial Sintética");
     await user.selectOptions(screen.getByLabelText("Área del solicitante"), "11");
@@ -324,6 +325,7 @@ describe("T-19 QA · validaciones de nueva consulta", () => {
   async function llenar(opc: { fecha?: string; texto?: string; solicitante?: string }) {
     await screen.findByLabelText("Canal");
     const user = userEvent.setup();
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Error al cargar orden" } });
     await user.selectOptions(screen.getByLabelText("Canal"), "1");
     await user.selectOptions(screen.getByLabelText("Área del solicitante"), "11");
     await user.selectOptions(screen.getByLabelText("Módulo"), "1");
@@ -494,6 +496,7 @@ describe("T-19 QA · respuestas inesperadas", () => {
     const { router } = renderApp("/consultas/nueva");
     const user = userEvent.setup();
     await screen.findByLabelText("Canal");
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Error al cargar orden" } });
     await user.selectOptions(screen.getByLabelText("Canal"), "1");
     await user.type(screen.getByLabelText("Solicitante"), "x");
     await user.selectOptions(screen.getByLabelText("Área del solicitante"), "11");

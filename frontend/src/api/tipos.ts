@@ -64,6 +64,8 @@ export interface ItemCatalogo {
 
 /** Cuerpo de `POST /consultas` (`ConsultaCrear`). */
 export interface ConsultaCrear {
+  /** 3–120 caracteres (code points) después de trim; sin datos personales. */
+  asunto: string;
   /** AAAA-MM-DD, no posterior a hoy (hora de Argentina). */
   fecha_problema: string;
   canal_id: number;
@@ -79,6 +81,8 @@ export interface ConsultaCrear {
 export interface ConsultaResumen {
   id: string;
   numero: number;
+  /** Anonimizado; `null` en consultas anteriores al campo. */
+  asunto: string | null;
   /** ISO 8601 con zona. */
   fecha_registro: string;
   /** AAAA-MM-DD. */
@@ -182,6 +186,8 @@ export interface SugerenciaDetalle {
 export interface ConsultaDetalle {
   id: string;
   numero: number;
+  /** Anonimizado; puede traer marcadores como `<DNI>`. `null` en consultas viejas. */
+  asunto: string | null;
   fecha_registro: string;
   fecha_problema: string;
   canal_id: number;

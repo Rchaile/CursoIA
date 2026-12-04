@@ -47,6 +47,15 @@ TextoConsulta = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=LARGO_MAX_TEXTO),
     AfterValidator(_sin_nul),
 ]
+# `asunto`: título corto para identificar la consulta en la bandeja. Se guarda **solo anonimizado** (nunca
+# con datos personales): el service lo pasa por el anonimizador y rechaza si no queda completo.
+LARGO_MIN_ASUNTO = 3
+LARGO_MAX_ASUNTO = 120
+Asunto = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=LARGO_MIN_ASUNTO, max_length=LARGO_MAX_ASUNTO),
+    AfterValidator(_sin_nul),
+]
 IdCatalogo = Annotated[int, Field(ge=1, le=ID_CATALOGO_MAX)]
 
 
@@ -58,6 +67,7 @@ class ConsultaCrear(BaseModel):
     area_id: IdCatalogo
     modulo_id: IdCatalogo
     solicitante: Solicitante
+    asunto: Asunto
     texto: TextoConsulta
 
 
@@ -71,6 +81,7 @@ class ConsultaResumen(BaseModel):
     canal_id: int
     canal_codigo: str | None
     solicitante: str
+    asunto: str | None  # NULL en las consultas anteriores a la migración 0006
     estado: EstadoConsulta
     marca_codigo: str | None
     operador_id: uuid.UUID
@@ -129,6 +140,7 @@ class ConsultaDetalle(BaseModel):
     modulo_id: int
     modulo_codigo: str | None
     solicitante: str
+    asunto: str | None  # solo anonimizado; NULL en las consultas anteriores a la migración 0006
     texto_original: str
     texto_anonimizado: str | None
     anonimizacion: AnonimizacionEntrada

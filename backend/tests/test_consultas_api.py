@@ -278,6 +278,7 @@ def _consulta(
         area_id=datos.area,
         modulo_id=datos.modulo,
         solicitante="Delegación 99 (ficticia)",
+        asunto="Error al autorizar",
         texto=texto or f"Error B-412 al autorizar para la afiliada con DNI {DNI_SINTETICO}.",
     )
     cid = service.registrar_consulta(sesion, alta, datos.operador1.id, hoy=date(2026, 12, 4)).id

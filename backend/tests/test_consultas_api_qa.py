@@ -989,6 +989,7 @@ def real(engine_aparte):
                     area_id=ids["area"],
                     modulo_id=ids["modulo"],
                     solicitante="Delegación 98 (ficticia)",
+                    asunto="Error al autorizar",
                     texto="Error B-412 al autorizar una práctica.",
                 ),
                 ids["op1"].id,

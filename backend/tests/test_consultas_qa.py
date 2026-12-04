@@ -116,6 +116,7 @@ def test_alta_invalida_es_422_nunca_500(cambios):
         "area_id": 2,
         "modulo_id": 1,
         "solicitante": "Delegación 99 (ficticia)",
+        "asunto": "Error al autorizar práctica",
         "texto": f"Error B-412, DNI {DNI_SINTETICO}.",
         **cambios,
     }
@@ -130,7 +131,7 @@ def test_surrogate_suelto_en_json_no_es_500():
 
     crudo = (
         '{"fecha_problema":"2026-01-10","canal_id":1,"area_id":2,"modulo_id":1,'
-        '"solicitante":"x","texto":"hola \\ud800 mundo"}'
+        '"solicitante":"x","asunto":"Asunto ok","texto":"hola \\ud800 mundo"}'
     ).encode()
     with TestClient(_app(_usuario("OPERADOR")), raise_server_exceptions=False) as c:
         r = c.post(URL, content=crudo, headers={**CSRF, "Content-Type": "application/json"})
@@ -573,6 +574,7 @@ def test_grep_dni_cuil_sinteticos_c01_c17_en_toda_la_salida(conn, http, sesion, 
                 "area_id": datos.areas[c["area"]],
                 "modulo_id": datos.modulos[c["modulo"]],
                 "solicitante": c["solicitante"],
+                "asunto": "Consulta sintética de prueba",
                 "texto": c["texto"],
             }
             r = http.c.post(URL, json=cuerpo, headers=CSRF)

@@ -9,6 +9,29 @@ const pedidosBandeja = (pedidos: { metodo: string; url: string }[]) =>
   pedidos.filter((p) => p.metodo === "GET" && p.url.startsWith("/api/v1/consultas") && !p.url.startsWith("/api/v1/consultas/"));
 
 describe("Pantalla 1 · Bandeja de consultas", () => {
+  it("columna Asunto después del número: texto plano completo, y '(sin asunto)' si es null", async () => {
+    const largo = "Error al cargar orden de práctica con rechazo B-412 del <DNI> en el SIA";
+    backend({
+      bandeja: () => ({
+        status: 200,
+        body: pagina([
+          resumen({ asunto: largo }),
+          resumen({ id: "0c5e2f10-0000-4000-8000-000000001021", numero: 1021, asunto: null }),
+          resumen({ id: "0c5e2f10-0000-4000-8000-000000001022", numero: 1022, asunto: "<b>x</b>" }),
+        ]),
+      }),
+    });
+    renderApp("/consultas");
+    const tabla = await screen.findByRole("table");
+    const cabeceras = within(tabla).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(cabeceras.slice(0, 2)).toEqual(["Nº", "Asunto"]);
+    const filas = within(tabla).getAllByRole("row");
+    const primera = within(filas[1] as HTMLElement);
+    expect(primera.getByText(largo)).toHaveAttribute("title", largo);
+    expect(within(filas[2] as HTMLElement).getByText("(sin asunto)")).toHaveClass("atenuado");
+    expect(within(filas[3] as HTMLElement).getByText("<b>x</b>")).toBeInTheDocument(); // texto, no HTML
+  });
+
   it("muestra la tabla con nº, fechas, canal, solicitante, estado (texto) y marca", async () => {
     backend({
       bandeja: () => ({

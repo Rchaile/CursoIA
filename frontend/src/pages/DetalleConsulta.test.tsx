@@ -36,6 +36,13 @@ const postsSugerencia = (pedidos: { metodo: string; url: string; init: RequestIn
   pedidos.filter((p) => p.metodo === "POST" && p.url.endsWith("/sugerencias"));
 
 describe("Pantalla 3 · Consulta con sugerencia", () => {
+  it("el asunto es el título y aparece en las migas; sin asunto, solo el número", async () => {
+    backend({ consulta: () => ({ status: 200, body: consultaDetalle({ asunto: "Rechazo B-412 con <DNI>" }) }) });
+    renderApp(`/consultas/${ID_CONSULTA}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Consulta #1024 · Rechazo B-412 con <DNI>" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /migas|ruta/i })).toHaveTextContent("Consulta #1024 · Rechazo B-412 con <DNI>");
+  });
+
   it("muestra los datos de la consulta, el texto anonimizado y el original plegado", async () => {
     backend();
     renderApp(RUTA);

@@ -860,3 +860,19 @@ h1:focus {
 .toast .boton {
   margin-left: auto;
 }
+
+.celda-asunto {
+  max-width: 22rem;
+}
+
+.asunto-recortado {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atenuado {
+  color: #4d5662;
+  font-style: italic;
+}

@@ -74,6 +74,7 @@ def _cuerpo(**cambios) -> dict:
         "area_id": 2,
         "modulo_id": 1,
         "solicitante": "Delegación 99 (ficticia)",
+        "asunto": "Error al autorizar práctica",
         "texto": "El sistema muestra el error B-412 al autorizar.",
     }
     base.update(cambios)
@@ -155,6 +156,11 @@ def test_router_montado_en_main_y_csrf(client):
         ({"texto": "a" * 10_001}, "texto"),
         ({"texto": "con nul \x00 " + DNI_SINTETICO}, "texto"),
         ({"solicitante": ""}, "solicitante"),
+        ({"asunto": "ab"}, "asunto"),
+        ({"asunto": "a" * 121}, "asunto"),
+        ({"asunto": "     "}, "asunto"),
+        ({"asunto": "con nul \x00 " + DNI_SINTETICO}, "asunto"),
+        ({"asunto": None}, "asunto"),
         ({"canal_id": 0}, "canal_id"),
         ({"area_id": 40000}, "area_id"),
         ({"fecha_problema": "10/08/2025"}, "fecha_problema"),
@@ -168,6 +174,15 @@ def test_cuerpo_invalido_es_422_sin_eco_del_valor(cambios, campo):
     assert r.status_code == 422
     assert r.json()["error"]["campo"] == campo
     assert DNI_SINTETICO not in r.text
+
+
+def test_asunto_faltante_es_422():
+    cuerpo = _cuerpo()
+    del cuerpo["asunto"]
+    with TestClient(_app(_usuario("OPERADOR")), raise_server_exceptions=False) as c:
+        r = c.post(URL, json=cuerpo, headers=CSRF)
+    assert r.status_code == 422
+    assert r.json()["error"]["campo"] == "asunto"
 
 
 def test_fecha_futura_es_422_antes_de_tocar_la_base():
@@ -339,6 +354,7 @@ def _crear(datos: SimpleNamespace, **cambios) -> ConsultaCrear:
         "area_id": datos.areas["FILIALES"],
         "modulo_id": datos.modulos["SIA"],
         "solicitante": "Delegación 99 (ficticia)",
+        "asunto": "Error al autorizar práctica",
         "texto": "El sistema muestra el error B-412 al autorizar.",
     }
     base.update(cambios)
@@ -583,6 +599,7 @@ def test_casos_sinteticos_c01_a_c17_registrables(conn, http, datos):
             "area_id": datos.areas[caso["area"]],
             "modulo_id": datos.modulos[caso["modulo"]],
             "solicitante": caso["solicitante"],
+            "asunto": "Consulta sintética de prueba",
             "texto": caso["texto"],
         }
         r = http.c.post(URL, json=cuerpo, headers=CSRF)
@@ -620,6 +637,7 @@ def test_bandeja_compartida_operador_ve_todas(http, sesion, datos):
         "canal_id",
         "canal_codigo",
         "solicitante",
+        "asunto",
         "estado",
         "marca_codigo",
         "operador_id",
@@ -954,3 +972,59 @@ def test_sin_dni_ni_cuil_en_bandeja_errores_ni_logs(http, sesion, datos):
     assert sesion.scalar(select(func.count()).select_from(Consulta).where(Consulta.id == consulta_id)) == 1
     acciones = sesion.scalars(select(Auditoria.accion).where(Auditoria.entidad_id == str(consulta_id))).all()
     assert acciones == ["CONSULTA_REGISTRADA"]
+
+
+# ---------------------------------------------------------------------------- asunto (migración 0006)
+def test_asunto_valido_se_guarda_y_aparece_en_bandeja_y_detalle(conn, http, datos):
+    r = http.c.post(URL, json=_json_alta(datos, asunto="  Error al autorizar tomografía  "), headers=CSRF)
+    assert r.status_code == 201, r.text
+    cuerpo = r.json()
+    assert cuerpo["asunto"] == "Error al autorizar tomografía"
+    assert http.c.get(f"{URL}/{cuerpo['id']}").json()["asunto"] == "Error al autorizar tomografía"
+    items = http.c.get(URL, params={"tamano": 100}).json()["items"]
+    assert {i["id"]: i["asunto"] for i in items}[cuerpo["id"]] == "Error al autorizar tomografía"
+
+
+@pytest.mark.parametrize("asunto", [f"Reclamo DNI {DNI_SINTETICO}", "paciente: Juan Pérez"])
+def test_asunto_con_datos_detectados_es_422_sin_fila(conn, http, datos, asunto):
+    antes = conn.scalar(text("SELECT count(*) FROM consultas"))
+    r = http.c.post(URL, json=_json_alta(datos, asunto=asunto), headers=CSRF)
+    assert r.status_code == 422
+    assert r.json()["error"]["codigo"] == "ASUNTO_CON_DATOS_PERSONALES"
+    assert r.json()["error"]["campo"] == "asunto"
+    assert DNI_SINTETICO not in r.text and "Juan" not in r.text
+    assert conn.scalar(text("SELECT count(*) FROM consultas")) == antes
+
+
+def test_asunto_con_anonimizacion_incompleta_es_422_y_no_crea_fila(conn, http, datos):
+    antes = conn.scalar(text("SELECT count(*) FROM consultas"))
+    auditorias = _cantidad_registradas(conn)
+    # CUIL con dígito verificador inválido: queda completo=False.
+    r = http.c.post(URL, json=_json_alta(datos, asunto="Mi CUIL es 20-30111222-5"), headers=CSRF)
+    assert r.status_code == 422
+    error = r.json()["error"]
+    assert error["codigo"] == "ASUNTO_CON_DATOS_PERSONALES" and error["campo"] == "asunto"
+    assert error["mensaje"].startswith("El asunto no debe incluir datos personales del afiliado")
+    assert "20-30111222-5" not in r.text
+    assert conn.scalar(text("SELECT count(*) FROM consultas")) == antes
+    assert _cantidad_registradas(conn) == auditorias
+
+
+def test_asunto_no_va_a_auditoria_ni_logs(conn, http, datos, caplog):
+    centinela = "Centinela-asunto-ZX9"
+    with caplog.at_level(logging.DEBUG):
+        r = http.c.post(URL, json=_json_alta(datos, asunto=centinela), headers=CSRF)
+        http.c.get(URL, params={"tamano": 100})
+        http.c.get(f"{URL}/{r.json()['id']}")
+    assert r.status_code == 201
+    assert centinela not in caplog.text
+    filas = conn.execute(text("SELECT row_to_json(a)::text AS fila FROM auditoria a")).all()
+    assert filas and all(centinela not in f.fila for f in filas)
+
+
+def test_consulta_previa_sin_asunto_se_devuelve_null(conn, http, datos):
+    d = _registrar(http.c.app.dependency_overrides[get_db](), datos)
+    conn.execute(text("UPDATE consultas SET asunto = NULL WHERE id = :i"), {"i": str(d.id)})
+    assert http.c.get(f"{URL}/{d.id}").json()["asunto"] is None
+    items = http.c.get(URL, params={"tamano": 100}).json()["items"]
+    assert {i["id"]: i["asunto"] for i in items}[str(d.id)] is None

@@ -8,9 +8,10 @@ import { validarConsulta } from "../consultas/validacion";
 import { backend, consultaDetalle, ID_CONSULTA, respuestaOk, SESION_SUPERVISOR, sinViolacionesAxe } from "../test/consultas";
 import { error, renderApp, ubicacion } from "../test/utilidades";
 
-async function completar(opciones: { fecha?: string; texto?: string } = {}) {
+async function completar(opciones: { fecha?: string; texto?: string; asunto?: string } = {}) {
   const user = userEvent.setup();
   await screen.findByLabelText("Canal");
+  fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: opciones.asunto ?? "  Error al cargar orden de práctica " } });
   await user.selectOptions(screen.getByLabelText("Canal"), "1");
   await user.type(screen.getByLabelText("Solicitante"), "  Filial Sintética Norte ");
   await user.selectOptions(screen.getByLabelText("Área del solicitante"), "11");
@@ -26,13 +27,52 @@ const posts = (pedidos: { metodo: string; url: string; init: RequestInit }[], su
   pedidos.filter((p) => p.metodo === "POST" && p.url.endsWith(sufijo));
 
 describe("Pantalla 2 · Nueva consulta", () => {
+  it("Asunto: ayuda visible, contador en code points y validación de 3 a 120", async () => {
+    const { pedidos } = backend();
+    renderApp("/consultas/nueva");
+    await screen.findByLabelText("Asunto");
+    expect(screen.getByLabelText("Asunto")).toBeRequired();
+    expect(screen.getByLabelText("Asunto")).toHaveAccessibleDescription(/Describí el problema en pocas palabras, sin datos del afiliado/);
+    expect(screen.getByText(/0 \/ 120 caracteres/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "😀😀😀" } });
+    expect(screen.getByText(/3 \/ 120 caracteres/)).toBeInTheDocument();
+    let user = await completar({ asunto: "ab" });
+    await user.click(screen.getByRole("button", { name: "Registrar" }));
+    expect(screen.getByLabelText("Asunto")).toHaveFocus();
+    expect(screen.getByText("El asunto debe tener al menos 3 caracteres.")).toBeInTheDocument();
+    user = await completar({ asunto: "a".repeat(121) });
+    await user.click(screen.getByRole("button", { name: "Registrar" }));
+    expect(screen.getByText("El asunto puede tener hasta 120 caracteres (tiene 121).")).toBeInTheDocument();
+    expect(posts(pedidos, "/consultas")).toHaveLength(0);
+  });
+
+  it("422 ASUNTO_CON_DATOS_PERSONALES se muestra junto al campo, con foco", async () => {
+    const msg = "El asunto no debe incluir datos personales del afiliado (nombre, DNI, teléfono…). Describí el problema.";
+    backend({ registrar: () => ({ status: 422, body: { error: { codigo: "ASUNTO_CON_DATOS_PERSONALES", mensaje: msg, campo: "asunto" } } }) });
+    renderApp("/consultas/nueva");
+    const user = await completar({ asunto: "Problema de Juan" });
+    await user.click(screen.getByRole("button", { name: "Registrar" }));
+    expect(await screen.findByText(msg)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Asunto")).toHaveFocus());
+    expect(screen.getByLabelText("Asunto")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Asunto")).toHaveAccessibleDescription(new RegExp(msg.slice(0, 40)));
+  });
+
+  it("axe: el formulario con el campo Asunto no tiene violaciones", async () => {
+    backend();
+    const { container } = renderApp("/consultas/nueva");
+    await screen.findByLabelText("Asunto");
+    await sinViolacionesAxe(container);
+  });
+
   it("valida obligatorios antes de enviar y lleva el foco al primer error", async () => {
     const { pedidos } = backend();
     renderApp("/consultas/nueva");
     await screen.findByLabelText("Canal");
     await userEvent.setup().click(screen.getByRole("button", { name: "Registrar" }));
-    expect(screen.getByLabelText("Canal")).toHaveFocus();
-    expect(screen.getByLabelText("Canal")).toHaveAccessibleDescription(/Elegí el canal/);
+    expect(screen.getByLabelText("Asunto")).toHaveFocus();
+    expect(screen.getByLabelText("Asunto")).toHaveAccessibleDescription(/Ingresá el asunto/);
+    expect(screen.getByText("Elegí el canal por el que llegó la consulta.")).toBeInTheDocument();
     expect(screen.getByLabelText("Solicitante")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Ingresá la fecha en que ocurrió el problema.")).toBeInTheDocument();
     expect(screen.getByText("Escribí el texto de la consulta.")).toBeInTheDocument();
@@ -64,7 +104,7 @@ describe("Pantalla 2 · Nueva consulta", () => {
   });
 
   it("validarConsulta: tope del solicitante y fecha inválida", () => {
-    const base = { canal_id: "1", solicitante: "x", area_id: "1", modulo_id: "1", fecha_problema: "2025-08-10", texto: "t" };
+    const base = { asunto: "Cobertura de prótesis", canal_id: "1", solicitante: "x", area_id: "1", modulo_id: "1", fecha_problema: "2025-08-10", texto: "t" };
     expect(validarConsulta(base, "2026-12-04")).toEqual({});
     expect(validarConsulta({ ...base, solicitante: "s".repeat(201) }, "2026-12-04").solicitante).toMatch(/hasta 200/);
     expect(validarConsulta({ ...base, fecha_problema: "2025-02-30" }, "2026-12-04").fecha_problema).toBe("Ingresá una fecha válida.");
@@ -84,6 +124,7 @@ describe("Pantalla 2 · Nueva consulta", () => {
     await user.click(screen.getByRole("button", { name: "Registrar" }));
     expect(await screen.findByText("Consulta #1024 registrada.")).toBeInTheDocument();
     expect(cuerpo).toEqual({
+      asunto: "Error al cargar orden de práctica",
       fecha_problema: "2025-08-10",
       canal_id: 1,
       area_id: 11,

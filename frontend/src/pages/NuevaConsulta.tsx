@@ -6,7 +6,7 @@ import type { ItemCatalogo } from "../api/tipos";
 import { EstadoCargando, EstadoError } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
 import { hoyArgentina } from "../consultas/formato";
-import { MAX_SOLICITANTE, MAX_TEXTO, largo, miles, ORDEN_CAMPOS as ORDEN, validarConsulta, type Campo, type Errores, type Valores } from "../consultas/validacion";
+import { MAX_ASUNTO, MAX_SOLICITANTE, MAX_TEXTO, largo, miles, ORDEN_CAMPOS as ORDEN, validarConsulta, type Campo, type Errores, type Valores } from "../consultas/validacion";
 import { useCatalogo } from "../consultas/useCatalogo";
 import { useSesion } from "../sesion/contexto";
 import type { EstadoNavegacionDetalle } from "./DetalleConsulta";
@@ -17,6 +17,7 @@ function campoDeError(campo: string | null): Campo | null {
 }
 
 const CODIGOS_DE_CAMPO: string[] = [
+  CODIGO_CONSULTA.ASUNTO_CON_DATOS_PERSONALES,
   CODIGO_CONSULTA.FECHA_PROBLEMA_FUTURA,
   CODIGO_CONSULTA.CANAL_INVALIDO,
   CODIGO_CONSULTA.AREA_INVALIDA,
@@ -83,6 +84,7 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
   const id = useId();
   const hoy = hoyArgentina();
   const [valores, setValores] = useState<Valores>({
+    asunto: "",
     canal_id: "",
     solicitante: "",
     area_id: "",
@@ -128,6 +130,7 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
     setEnviando(accion.current);
     try {
       const consulta = await registrarConsulta({
+        asunto: valores.asunto.trim(),
         fecha_problema: valores.fecha_problema,
         canal_id: Number(valores.canal_id),
         area_id: Number(valores.area_id),
@@ -188,6 +191,7 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
     </div>
   );
 
+  const largoAsunto = largo(valores.asunto.trim());
   const largoSolicitante = largo(valores.solicitante.trim());
   const largoTexto = largo(valores.texto.trim());
 
@@ -201,6 +205,25 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
             <span>{errorGeneral}</span>
           </div>
         ) : null}
+      </div>
+
+      <div className="campo">
+        <label htmlFor={ids("asunto").campo}>Asunto</label>
+        <input
+          id={ids("asunto").campo}
+          ref={ref("asunto")}
+          type="text"
+          value={valores.asunto}
+          onChange={cambiar("asunto")}
+          autoComplete="off"
+          required
+          aria-invalid={errores.asunto ? true : undefined}
+          aria-describedby={describe("asunto", ids("asunto").ayuda)}
+        />
+        <span id={ids("asunto").ayuda} className={`nota${largoAsunto > MAX_ASUNTO ? " campo__error" : ""}`}>
+          Describí el problema en pocas palabras, sin datos del afiliado. {largoAsunto} / {MAX_ASUNTO} caracteres
+        </span>
+        {mensajeError("asunto")}
       </div>
 
       <div className="formulario__grilla">
