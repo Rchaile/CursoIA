@@ -50,7 +50,7 @@ describe("Pantalla 3 · Consulta con sugerencia", () => {
     expect(within(datos).getByText("Rechazo B-412 para el afiliado <DNI>.")).toBeInTheDocument();
     expect(within(datos).getByText("Ver texto original")).toBeInTheDocument();
     expect(screen.getByText(MSJ.sinPedir)).toBeInTheDocument();
-    // T-21/T-22: todavía no se muestran.
+    // ABIERTA: las acciones de resolución (T-22) recién aparecen con una sugerencia o tras EX-03.
     for (const nombre of ["Usar", "Corregir", "Resolver a mano", "Derivar a Nivel 2"]) {
       expect(screen.queryByRole("button", { name: nombre })).not.toBeInTheDocument();
     }

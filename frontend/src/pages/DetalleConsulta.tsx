@@ -6,11 +6,27 @@ import type { ConsultaDetalle, SugerenciaRespuesta } from "../api/tipos";
 import { EstadoCargando, EstadoError } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
 import { TextoPlano } from "../components/TextoPlano";
+import { Toast } from "../components/Toast";
+import { accionesDisponibles, type AccionesDisponibles } from "../consultas/acciones";
+import {
+  DialogoCerrar,
+  DialogoCorregir,
+  DialogoDerivar,
+  DialogoDescartar,
+  DialogoManual,
+  DialogoNivel2,
+  DialogoRetorno,
+  DialogoRevision,
+  DialogoUsar,
+  type PropsDialogo,
+  type TipoDialogo,
+} from "../consultas/DialogosResolucion";
 import { EstadoInsignia } from "../consultas/EstadoInsignia";
 import { admiteSugerencia } from "../consultas/estados";
 import { formatearFecha, formatearFechaHora } from "../consultas/formato";
 import { MSJ } from "../consultas/mensajes";
 import { PanelSugerencia } from "../consultas/PanelSugerencia";
+import { SeccionResolucion } from "../consultas/SeccionResolucion";
 import { nombreEnCatalogo, useCatalogo } from "../consultas/useCatalogo";
 import { situacionDeConsulta, situacionDeRespuesta } from "../consultas/vista";
 import { useSesion } from "../sesion/contexto";
@@ -43,9 +59,38 @@ function AvisoAccion({ aviso, onCerrar }: { aviso: Aviso; onCerrar: () => void }
   );
 }
 
+/** El diálogo abierto, solo si la acción sigue disponible para el detalle actual. */
+function dialogoAbierto(tipo: TipoDialogo | null, a: AccionesDisponibles, props: PropsDialogo) {
+  const s = a.sugerencia;
+  switch (tipo) {
+    case "usar":
+      return a.usar && s ? <DialogoUsar {...props} sugerencia={s} /> : null;
+    case "corregir":
+      return a.corregir && s ? <DialogoCorregir {...props} sugerencia={s} /> : null;
+    case "descartar":
+      return a.descartar && s ? <DialogoDescartar {...props} sugerencia={s} /> : null;
+    case "manual":
+      return a.manual ? <DialogoManual {...props} /> : null;
+    case "derivar":
+      return a.derivar ? <DialogoDerivar {...props} /> : null;
+    case "retorno":
+      return a.retorno ? <DialogoRetorno {...props} derivacion={a.retorno} /> : null;
+    case "nivel2":
+      return a.nivel2 ? <DialogoNivel2 {...props} derivacion={a.nivel2} /> : null;
+    case "cerrar":
+      return a.cerrar ? <DialogoCerrar {...props} /> : null;
+    case "revisarSugerencia":
+      return a.revisarSugerencia && s ? <DialogoRevision {...props} sugerencia={s} /> : null;
+    case "revisarEntrada":
+      return a.revisarEntrada ? <DialogoRevision {...props} sugerencia={null} /> : null;
+    default:
+      return null;
+  }
+}
+
 /**
- * Pantallas 3 · Consulta con sugerencia y 3b · Consulta sin sugerencia (misma ruta, distinto estado).
- * Usar / Corregir / Resolver a mano / Derivar quedan para T-21/T-22.
+ * Pantallas 3 · Consulta con sugerencia, 3b · Consulta sin sugerencia, 4 · Diálogos de resolución y
+ * 5 · Confirmaciones (misma ruta, distinto estado).
  */
 export function DetalleConsulta() {
   const { id = "" } = useParams();
@@ -69,6 +114,11 @@ function Detalle({ id }: { id: string }) {
   const enCurso = useRef<AbortController | null>(null);
   const autoPedido = useRef(false);
   const tituloPanel = useRef<HTMLHeadingElement>(null);
+  const tituloResolucion = useRef<HTMLHeadingElement>(null);
+  const [dialogo, setDialogo] = useState<TipoDialogo | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [avisoResolucion, setAvisoResolucion] = useState<Aviso | null>(null);
+  const areasNivel2 = useCatalogo("area_nivel2");
   const canales = useCatalogo("canal");
   const areas = useCatalogo("area");
   const modulos = useCatalogo("modulo");
@@ -102,6 +152,8 @@ function Detalle({ id }: { id: string }) {
         const r = await pedirSugerencia(id, reintento, control.signal);
         setRespuesta(r);
         setCarga((c) => (c.tipo === "ok" ? { tipo: "ok", consulta: { ...c.consulta, estado: r.estado_consulta } } : c));
+        // T-22: la sugerencia guardada y la nueva `version` llegan con el detalle (las acciones las necesitan).
+        void cargar(true);
       } catch (e) {
         const codigo = e instanceof ErrorApi ? e.codigo : "";
         setRespuesta(null);
@@ -135,6 +187,32 @@ function Detalle({ id }: { id: string }) {
     if (esOperador && admiteSugerencia(carga.consulta.estado)) void pedir(false);
   }, [carga, esOperador, pedir, navigate, location.pathname]);
 
+  const cerrarDialogo = useCallback(() => setDialogo(null), []);
+  const cerrarToast = useCallback(() => setToast(null), []);
+
+  const alExito = useCallback((detalle: ConsultaDetalle, mensaje: string) => {
+    setCarga({ tipo: "ok", consulta: detalle });
+    setRespuesta(null); // desde ahora manda el detalle devuelto por el backend
+    setDialogo(null);
+    setAvisoResolucion(null);
+    setAviso(null);
+    setToast(mensaje);
+    // Los botones cambian con el estado: el foco va al título de la sección para no perderse.
+    setTimeout(() => tituloResolucion.current?.focus(), 0);
+  }, []);
+
+  const alConflicto = useCallback(
+    (e: ErrorApi) => {
+      setDialogo(null);
+      const generico = e.codigo === CODIGO_CONSULTA.TRANSICION_INVALIDA || e.codigo === CODIGO_CONSULTA.CONFLICTO_CONCURRENTE;
+      setAvisoResolucion({ tipo: "error", texto: generico ? MSJ.otroOperador : `${e.message} ${MSJ.recargado}` });
+      setRespuesta(null);
+      void cargar(true);
+      setTimeout(() => tituloResolucion.current?.focus(), 0);
+    },
+    [cargar],
+  );
+
   const migas = (numero?: number) => (
     <>
       <Link to="/consultas">Consultas</Link> › {numero ? `Consulta #${numero}` : "Consulta"}
@@ -162,6 +240,19 @@ function Detalle({ id }: { id: string }) {
   const puedePedir = esOperador && admiteSugerencia(c.estado);
   const nombreModulo = nombreEnCatalogo(modulos.estado, c.modulo_id, c.modulo_codigo);
   const entidades = Object.entries(c.anonimizacion.cantidades);
+  const acciones = accionesDisponibles(c, esOperador);
+  const botonAccion = (tipo: TipoDialogo, etiqueta: string, clase = "boton") => (
+    <button key={tipo} type="button" className={clase} onClick={() => setDialogo(tipo)}>
+      {etiqueta}
+    </button>
+  );
+  const accionesSugerencia = [
+    acciones.revisarSugerencia ? botonAccion("revisarSugerencia", "Revisar datos resaltados", "boton boton--primario") : null,
+    acciones.revisarEntrada ? botonAccion("revisarEntrada", "Revisar texto anonimizado", "boton boton--primario") : null,
+    acciones.usar ? botonAccion("usar", "Usar", "boton boton--primario") : null,
+    acciones.corregir ? botonAccion("corregir", "Corregir") : null,
+    acciones.descartar ? botonAccion("descartar", "Descartar sugerencia") : null,
+  ].filter(Boolean);
 
   const dato = (etiqueta: string, valor: ReactNode) => (
     <div className="datos__fila">
@@ -183,6 +274,7 @@ function Detalle({ id }: { id: string }) {
             {dato("Solicitante", c.solicitante)}
             {dato("Área", nombreEnCatalogo(areas.estado, c.area_id, c.area_codigo))}
             {dato("Módulo", nombreModulo)}
+            {c.fecha_cierre ? dato("Fecha de cierre", formatearFechaHora(c.fecha_cierre)) : null}
             {dato(
               "Anonimización",
               <>
@@ -208,12 +300,6 @@ function Detalle({ id }: { id: string }) {
             <summary>Ver texto original</summary>
             <TextoPlano texto={c.texto_original} className="caja-texto" />
           </details>
-          {c.respuesta ? (
-            <>
-              <h3>Respuesta enviada</h3>
-              <TextoPlano texto={c.respuesta.texto} className="caja-texto" />
-            </>
-          ) : null}
         </section>
 
         <PanelSugerencia
@@ -225,8 +311,22 @@ function Detalle({ id }: { id: string }) {
           onPedir={puedePedir ? (reintento) => void pedir(reintento) : null}
           onCancelar={() => enCurso.current?.abort()}
           aviso={aviso ? <AvisoAccion aviso={aviso} onCerrar={() => setAviso(null)} /> : null}
+          acciones={accionesSugerencia.length > 0 ? accionesSugerencia : null}
+        />
+
+        <SeccionResolucion
+          ref={tituloResolucion}
+          consulta={c}
+          acciones={acciones}
+          esOperador={esOperador}
+          usuario={{ id: sesion.usuario.id, nombre: sesion.usuario.nombre }}
+          areasNivel2={areasNivel2.estado}
+          onAbrir={setDialogo}
+          aviso={avisoResolucion ? <AvisoAccion aviso={avisoResolucion} onCerrar={() => setAvisoResolucion(null)} /> : null}
         />
       </div>
+      {dialogoAbierto(dialogo, acciones, { consulta: c, onCerrar: cerrarDialogo, onExito: alExito, onConflicto: alConflicto })}
+      <Toast mensaje={toast} onCerrar={cerrarToast} />
     </Pagina>
   );
 }

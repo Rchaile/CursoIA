@@ -2,6 +2,7 @@
 import axe from "axe-core";
 import { expect } from "vitest";
 import { CATALOGOS_MOCK } from "../api/mocks/catalogos";
+import { sugerenciaGuardada } from "../api/mocks/consultas";
 import type { ConsultaDetalle, ConsultaResumen, Pagina, SesionYo, SugerenciaRespuesta } from "../api/tipos";
 import { sesion, simularFetch, type RespuestaSimulada } from "./utilidades";
 
@@ -69,11 +70,31 @@ export interface OpcionesBackend {
   registrar?: (cuerpo: unknown) => Respuesta;
   sugerencia?: (cuerpo: unknown, init: RequestInit) => Respuesta;
   catalogo?: (tipo: string) => Respuesta;
+  /**
+   * T-22: acciones de resolución (PATCH/POST bajo `/consultas/{id}/...`). Recibe método, sub-ruta (p. ej.
+   * `/respuesta`, `/sugerencias/{sid}`, `/derivaciones/{did}`, `/anonimizacion`, `/cierre`) y cuerpo.
+   */
+  accion?: (metodo: string, subruta: string, cuerpo: unknown) => Respuesta;
+}
+
+/**
+ * Lo que guarda el backend tras `POST /sugerencias` y devuelve el próximo GET: estado, versión y la sugerencia
+ * (desde T-22 la pantalla recarga el detalle después de pedir una sugerencia).
+ */
+export function aplicarSugerencia(c: ConsultaDetalle, r: SugerenciaRespuesta): ConsultaDetalle {
+  const cambia = r.estado_consulta !== c.estado;
+  return {
+    ...c,
+    estado: r.estado_consulta,
+    version: cambia ? c.version + 1 : c.version,
+    sugerencias: r.sugerencia_id ? [sugerenciaGuardada(r), ...c.sugerencias] : c.sugerencias,
+  };
 }
 
 /** Backend simulado con sesión válida y catálogos de `CATALOGOS_MOCK`. */
 export function backend(o: OpcionesBackend = {}) {
-  return simularFetch((metodo, ruta, init, url) => {
+  let ultima: SugerenciaRespuesta | null = null;
+  return simularFetch(async (metodo, ruta, init, url) => {
     if (metodo === "GET" && ruta === "/sesion/yo") return { status: 200, body: o.sesion ?? sesion() };
     if (metodo === "DELETE" && ruta === "/sesion") return { status: 204 };
     const cat = /^\/catalogos\/(\w+)$/.exec(ruta);
@@ -86,9 +107,18 @@ export function backend(o: OpcionesBackend = {}) {
     if (metodo === "GET" && ruta === "/consultas") return o.bandeja ? o.bandeja(queryDe(url)) : { status: 200, body: pagina([]) };
     if (metodo === "POST" && ruta === "/consultas") return o.registrar ? o.registrar(cuerpo) : { status: 201, body: consultaDetalle() };
     if (metodo === "POST" && /^\/consultas\/[^/]+\/sugerencias$/.test(ruta)) {
-      return o.sugerencia ? o.sugerencia(cuerpo, init) : { status: 500, body: undefined };
+      if (!o.sugerencia) return { status: 500, body: undefined };
+      const r = await o.sugerencia(cuerpo, init);
+      if (r.status === 200) ultima = r.body as SugerenciaRespuesta;
+      return r;
     }
-    if (metodo === "GET" && /^\/consultas\/[^/]+$/.test(ruta)) return o.consulta ? o.consulta() : { status: 200, body: consultaDetalle() };
+    if (metodo === "GET" && /^\/consultas\/[^/]+$/.test(ruta)) {
+      const r = o.consulta ? await o.consulta() : { status: 200, body: consultaDetalle() };
+      if (r.status !== 200 || !ultima) return r;
+      return { status: 200, body: aplicarSugerencia(r.body as ConsultaDetalle, ultima) };
+    }
+    const accion = /^\/consultas\/[^/]+(\/.+)$/.exec(ruta);
+    if (accion?.[1] && (metodo === "POST" || metodo === "PATCH") && o.accion) return o.accion(metodo, accion[1], cuerpo);
     return { status: 404, body: { error: { codigo: "NO_ENCONTRADO", mensaje: "No existe." } } };
   });
 }

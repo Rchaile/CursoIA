@@ -171,11 +171,13 @@ export interface PropsPanel {
   onCancelar: () => void;
   /** Aviso de la última acción (cancelación, 409, error), dentro de una región viva. */
   aviso: ReactNode;
+  /** T-22: acciones sobre la sugerencia (Usar, Corregir, Descartar, Revisar datos resaltados). */
+  acciones?: ReactNode;
 }
 
 /** Panel derecho de las pantallas 3 / 3b. `aria-busy` mientras se espera a la IA. */
 export const PanelSugerencia = forwardRef<HTMLHeadingElement, PropsPanel>(function PanelSugerencia(
-  { situacion, fechaProblema, nombreModulo, generando, onPedir, onCancelar, aviso },
+  { situacion, fechaProblema, nombreModulo, generando, onPedir, onCancelar, aviso, acciones },
   tituloRef,
 ) {
   const idTitulo = useId();
@@ -208,19 +210,28 @@ export const PanelSugerencia = forwardRef<HTMLHeadingElement, PropsPanel>(functi
       contenido = (
         <Banner titulo="Sugerencia en revisión de datos personales" mensaje={MSJ.ex08SinTexto}>
           {boton("Pedir sugerencia de nuevo", true)}
+          {acciones}
         </Banner>
       );
       break;
     case "entrada_incompleta":
-      contenido = <Banner titulo="Consulta en revisión de anonimización" mensaje={MSJ.entradaIncompleta} />;
+      contenido = (
+        <Banner titulo="Consulta en revisión de anonimización" mensaje={MSJ.entradaIncompleta}>
+          {acciones}
+        </Banner>
+      );
       break;
     case "sin_sugerencia":
       contenido = <EstadoVacio mensaje={MSJ.sinSugerencia} accion={boton("Pedir sugerencia", false)} />;
+      break;
+    case "descartada":
+      contenido = <Banner titulo="Sugerencia descartada" mensaje={MSJ.descartada} icono="✕" variante="info" />;
       break;
     case "sugerencia":
       contenido = (
         <>
           <Sugerencia sugerencia={situacion.sugerencia} />
+          {acciones ? <div className="acciones acciones--sugerencia">{acciones}</div> : null}
           {onPedir ? <div className="acciones">{boton("Pedir otra sugerencia", true)}</div> : null}
         </>
       );

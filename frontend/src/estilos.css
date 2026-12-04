@@ -771,3 +771,92 @@ h1:focus {
   align-self: center;
   margin: 0;
 }
+
+/* ---------- T-22: resolución, diálogos y confirmaciones (pantallas 4 y 5) ---------- */
+.panel--resolucion {
+  grid-column: 1 / -1;
+}
+
+.dialogo {
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.dialogo--ancho {
+  width: min(48rem, calc(100vw - 2rem));
+}
+
+.dialogo h2 {
+  margin-top: 0;
+}
+
+.boton--peligro {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: #ffffff; /* blanco sobre error: 7.6:1 */
+}
+
+.boton--peligro:hover {
+  background: #7d1013;
+}
+
+.acciones--sugerencia {
+  padding-top: 0.75rem;
+  border-top: 1px solid #d5dae1;
+}
+
+.derivaciones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.derivacion {
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-left: 4px solid var(--color-borde);
+  background: var(--color-fondo-alt);
+}
+
+.datos--compactos {
+  margin-bottom: 1rem;
+}
+
+/* Fragmentos ⟦…⟧ de la revisión EX-08: fondo + subrayado + borde (no solo color). Texto sobre fondo ≥ 4.5:1. */
+.revision__marca {
+  padding: 0 0.15rem;
+  border: 2px solid var(--color-advertencia);
+  border-radius: 3px;
+  background: var(--color-advertencia-fondo);
+  color: var(--color-texto);
+  text-decoration: underline wavy var(--color-advertencia);
+}
+
+.revision__titulo {
+  font-size: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.toast-region {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  max-width: min(28rem, calc(100vw - 2rem));
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-left: 6px solid var(--color-ok);
+  border-radius: var(--radio);
+  background: #ffffff;
+  color: var(--color-texto);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+
+.toast .boton {
+  margin-left: auto;
+}

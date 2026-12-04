@@ -32,4 +32,45 @@ export const MSJ = {
   paginaFueraDeRango: "Esta página ya no tiene consultas (puede que la lista haya cambiado).",
   copiado: "Sugerencia copiada al portapapeles.",
   noCopiado: "No se pudo copiar. Seleccioná el texto y copialo a mano.",
+  // T-22: pantallas 4 y 5 (resolución, derivación, cierre y revisión de anonimización).
+  descartada: "La sugerencia del asistente se descartó.",
+  recargado: "Actualizamos la pantalla con los datos más recientes.",
+  otroOperador: "Otro operador modificó esta consulta. Actualizamos la pantalla con los datos más recientes; revisala antes de seguir.",
+  ex08: "Revisá los datos resaltados antes de usar la respuesta: no pudimos asegurar que no contenga datos de afiliados.",
+  revisionEntrada:
+    "Corregí el texto anonimizado: reemplazá o borrá los datos personales que hayan quedado (nombres, documentos, teléfonos, direcciones). El texto original no cambia.",
+  marcasSinResolver: "Todavía quedan fragmentos marcados con ⟦ ⟧. Reemplazalos o borralos antes de guardar.",
+  anonimizacionInsegura:
+    "El texto todavía puede contener datos de afiliados (por ejemplo, un nombre o un documento). Revisalo y volvé a intentar: no se guardó nada.",
+  confirmacionRequerida: "Marcá la casilla para confirmar que revisaste la respuesta.",
+  igualASugerencia: "El texto es igual al de la sugerencia. Cambialo, o usá la sugerencia con «Usar».",
+  respuestaCopiada: "Respuesta copiada al portapapeles.",
+  soloLectura: "Solo lectura: las acciones sobre la consulta las realiza un operador.",
+  sinAcciones: {
+    ABIERTA: "Pedí una sugerencia para empezar a resolver la consulta.",
+    CERRADA: "La consulta está cerrada.",
+  } as Partial<Record<string, string>>,
+  exito: {
+    usar: "Respuesta registrada con la sugerencia. La consulta quedó Respondida.",
+    corregir: "Respuesta corregida registrada. La consulta quedó Respondida.",
+    manual: "Respuesta manual registrada. La consulta quedó Respondida.",
+    nivel2: "Respuesta de Nivel 2 registrada. La consulta quedó Respondida.",
+    descartar: "Sugerencia descartada.",
+    derivar: (area: string) => `Consulta derivada a ${area}.`,
+    retorno: "Retorno de Nivel 2 registrado. La consulta volvió a En análisis.",
+    cerrar: (numero: number) => `Consulta #${numero} cerrada.`,
+    revisarSugerencia: "Revisión guardada. La sugerencia ya se puede usar.",
+    revisarEntrada: "Texto anonimizado corregido. La consulta pasó a En análisis.",
+    conocimiento: " Se propuso como caso para la base de conocimiento (queda pendiente de aprobación).",
+  },
+  obligatorio: {
+    texto: "Escribí la respuesta.",
+    motivo: "Escribí el motivo.",
+    marca: "Elegí la marca de resolución.",
+    area: "Elegí el área de Nivel 2.",
+    respuestaNivel2: "Escribí la respuesta de Nivel 2.",
+    textoRevisado: "Escribí el texto revisado.",
+  },
+  largo: (max: number, actual: number) =>
+    `Puede tener hasta ${max.toLocaleString("es-AR")} caracteres (tiene ${actual.toLocaleString("es-AR")}).`,
 } as const;

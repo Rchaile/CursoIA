@@ -51,8 +51,8 @@ export interface SesionYo {
 
 /* ---------------------------------------------------------------- Catálogos (T-19) */
 
-/** Tipos de catálogo que usan las pantallas 1 y 2 (`GET /catalogos/{tipo}` → `[{id, codigo, nombre}]`). */
-export type TipoCatalogo = "canal" | "area" | "modulo";
+/** Tipos de catálogo que usan las pantallas 1 a 4 (`GET /catalogos/{tipo}` → `[{id, codigo, nombre}]`). */
+export type TipoCatalogo = "canal" | "area" | "modulo" | "marca" | "area_nivel2";
 
 export interface ItemCatalogo {
   id: number;
@@ -126,11 +126,15 @@ export interface RespuestaDetalle {
   motivo: string | null;
   operador_id: string;
   fecha_envio: string;
+  /** T-21: estado del caso de conocimiento propuesto (`PENDIENTE_APROBACION`…); `null` si no se propuso. */
+  conocimiento_estado?: string | null;
 }
 
 export interface DerivacionDetalle {
   id: string;
   area_destino_id: number;
+  /** T-21: código del ítem de `area_nivel2`. */
+  area_destino_codigo?: string | null;
   motivo: string;
   fecha_envio: string;
   fecha_retorno: string | null;
@@ -241,4 +245,52 @@ export interface SugerenciaRespuesta {
   modelo: string | null;
   tokens: { entrada: number; salida: number } | null;
   tiempo_procesamiento_ms: number;
+}
+
+/* ---------------------------------------------------------------- Resolución (T-21, docs/05) */
+/* Cuerpos de los endpoints de resolución (`backend/app/modules/consultas/schemas.py`). Todos responden
+   `ConsultaDetalle`. `version_esperada` = `version` del detalle que tiene la pantalla (bloqueo optimista). */
+
+export interface AccionSugerenciaCuerpo {
+  accion: "ACEPTAR" | "DESCARTAR";
+  /** 1–2000; solo con DESCARTAR. */
+  motivo?: string;
+  version_esperada?: number;
+}
+
+export interface RevisionAnonimizacionCuerpo {
+  /** 1–10000, sin marcas ⟦ ⟧. */
+  texto_revisado: string;
+  version_esperada?: number;
+}
+
+export interface DerivacionCrear {
+  area_destino_id: number;
+  /** 1–2000. */
+  motivo: string;
+  version_esperada?: number;
+}
+
+export interface RetornoNivel2 {
+  /** 1–10000. */
+  respuesta_nivel_2: string;
+  /** 1–2000. */
+  observacion?: string;
+  version_esperada?: number;
+}
+
+export interface RespuestaCrear {
+  /** 1–10000. */
+  texto: string;
+  origen: OrigenRespuesta;
+  sugerencia_id?: string;
+  marca_codigo?: string;
+  /** 1–2000; obligatorio con MANUAL. */
+  motivo?: string;
+  confirmo_baja_confianza?: boolean;
+  version_esperada?: number;
+}
+
+export interface CierreConsulta {
+  version_esperada?: number;
 }

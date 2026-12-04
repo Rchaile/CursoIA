@@ -14,6 +14,8 @@ const RUTA_POR_TIPO: Record<TipoCatalogo, string> = {
   canal: "/catalogos/canal",
   area: "/catalogos/area",
   modulo: "/catalogos/modulo",
+  marca: "/catalogos/marca",
+  area_nivel2: "/catalogos/area_nivel2",
 };
 
 /** Acepta la lista directa o un envoltorio `{items}` por si el contrato final pagina. */

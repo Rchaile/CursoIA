@@ -23,6 +23,17 @@ export const CATALOGOS_MOCK: Record<TipoCatalogo, ItemCatalogo[]> = {
     { id: 2, codigo: "FAR", nombre: "Farmacia" },
     { id: 3, codigo: "PRE", nombre: "Prestadores" },
   ],
+  marca: [
+    { id: 23, codigo: "CONTROL_SUPERVISOR", nombre: "Control de supervisor" },
+    { id: 24, codigo: "FUERA_DE_ALCANCE", nombre: "Fuera de alcance" },
+    { id: 22, codigo: "RESOLUCION_MANUAL", nombre: "Resolución manual" },
+    { id: 25, codigo: "RESOLUCION_NIVEL_2", nombre: "Resolución de Nivel 2" },
+    { id: 21, codigo: "SIN_DOCUMENTACION", nombre: "Sin documentación" },
+  ],
+  area_nivel2: [
+    { id: 31, codigo: "SISTEMAS", nombre: "Área de Sistemas" },
+    { id: 32, codigo: "REFERENTE_FUNCIONAL_SIA", nombre: "Referente Funcional SIA" },
+  ],
 };
 
 export async function obtenerCatalogoMock(tipo: TipoCatalogo): Promise<ItemCatalogo[]> {

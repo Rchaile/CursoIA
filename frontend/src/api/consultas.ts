@@ -4,8 +4,33 @@
  */
 import { ErrorApi, pedir } from "./client";
 import { usarMocks } from "./config";
-import { listarConsultasMock, obtenerConsultaMock, pedirSugerenciaMock, registrarConsultaMock } from "./mocks/consultas";
-import type { ConsultaCrear, ConsultaDetalle, ConsultaResumen, FiltrosBandeja, Pagina, SugerenciaRespuesta } from "./tipos";
+import {
+  accionSugerenciaMock,
+  cerrarConsultaMock,
+  derivarConsultaMock,
+  listarConsultasMock,
+  obtenerConsultaMock,
+  pedirSugerenciaMock,
+  registrarConsultaMock,
+  registrarRespuestaMock,
+  registrarRetornoMock,
+  revisarEntradaMock,
+  revisarSugerenciaMock,
+} from "./mocks/consultas";
+import type {
+  AccionSugerenciaCuerpo,
+  CierreConsulta,
+  ConsultaCrear,
+  ConsultaDetalle,
+  ConsultaResumen,
+  DerivacionCrear,
+  FiltrosBandeja,
+  Pagina,
+  RespuestaCrear,
+  RetornoNivel2,
+  RevisionAnonimizacionCuerpo,
+  SugerenciaRespuesta,
+} from "./tipos";
 
 /** Códigos de error de consultas y sugerencias que la UI trata en forma específica. */
 export const CODIGO_CONSULTA = {
@@ -18,6 +43,18 @@ export const CODIGO_CONSULTA = {
   ESTADO_NO_ADMITE_SUGERENCIA: "ESTADO_NO_ADMITE_SUGERENCIA",
   TRANSICION_INVALIDA: "TRANSICION_INVALIDA",
   CANCELADO: "CANCELADO",
+  // T-21: resolución, derivación y cierre (docs/05).
+  SUGERENCIA_EN_REVISION: "SUGERENCIA_EN_REVISION",
+  SUGERENCIA_SIN_TEXTO: "SUGERENCIA_SIN_TEXTO",
+  SUGERENCIA_NO_DISPONIBLE: "SUGERENCIA_NO_DISPONIBLE",
+  DERIVACION_YA_RESPONDIDA: "DERIVACION_YA_RESPONDIDA",
+  AREA_DESTINO_INVALIDA: "AREA_DESTINO_INVALIDA",
+  ORIGEN_INCONSISTENTE: "ORIGEN_INCONSISTENTE",
+  MARCA_INVALIDA: "MARCA_INVALIDA",
+  MOTIVO_OBLIGATORIO: "MOTIVO_OBLIGATORIO",
+  CONFIRMACION_REQUERIDA: "CONFIRMACION_REQUERIDA",
+  MARCAS_SIN_RESOLVER: "MARCAS_SIN_RESOLVER",
+  ANONIMIZACION_INSEGURA: "ANONIMIZACION_INSEGURA",
 } as const;
 
 const MENSAJE_RESPUESTA_INVALIDA = "Ocurrió un problema inesperado. Intentá de nuevo en unos minutos.";
@@ -44,11 +81,19 @@ export async function listarConsultas(filtros: FiltrosBandeja, signal?: AbortSig
   return pagina;
 }
 
+/** Control de forma de un `ConsultaDetalle` (lo devuelven el GET y todas las acciones de T-21). */
+function normalizarDetalle(consulta: ConsultaDetalle): ConsultaDetalle {
+  exigir(typeof consulta?.id === "string" && typeof consulta.anonimizacion === "object" && consulta.anonimizacion !== null);
+  return {
+    ...consulta,
+    sugerencias: Array.isArray(consulta.sugerencias) ? consulta.sugerencias : [],
+    derivaciones: Array.isArray(consulta.derivaciones) ? consulta.derivaciones : [],
+  };
+}
+
 export async function obtenerConsulta(id: string, signal?: AbortSignal): Promise<ConsultaDetalle> {
   if (usarMocks()) return obtenerConsultaMock(id);
-  const consulta = await pedir<ConsultaDetalle>(`/consultas/${encodeURIComponent(id)}`, { signal });
-  exigir(typeof consulta?.id === "string" && typeof consulta.anonimizacion === "object" && consulta.anonimizacion !== null);
-  return { ...consulta, sugerencias: Array.isArray(consulta.sugerencias) ? consulta.sugerencias : [] };
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`/consultas/${encodeURIComponent(id)}`, { signal }));
 }
 
 export function registrarConsulta(datos: ConsultaCrear): Promise<ConsultaDetalle> {
@@ -70,4 +115,57 @@ export async function pedirSugerencia(id: string, reintento: boolean, signal?: A
   });
   exigir(Array.isArray(r?.avisos) && Array.isArray(r.fuentes) && typeof r.anonimizacion === "object" && r.anonimizacion !== null);
   return r;
+}
+
+/* ---------------------------------------------------------------- Resolución (T-21, docs/05) */
+/* Todas responden el `ConsultaDetalle` actualizado. 409 (`TRANSICION_INVALIDA`, `CONFLICTO_CONCURRENTE`, …)
+   y 422 (con `campo`) llegan como `ErrorApi`. */
+
+const base = (id: string) => `/consultas/${encodeURIComponent(id)}`;
+
+export async function accionSugerencia(id: string, sid: string, cuerpo: AccionSugerenciaCuerpo): Promise<ConsultaDetalle> {
+  if (usarMocks()) return accionSugerenciaMock(id, sid, cuerpo);
+  return normalizarDetalle(
+    await pedir<ConsultaDetalle>(`${base(id)}/sugerencias/${encodeURIComponent(sid)}`, { method: "PATCH", body: cuerpo }),
+  );
+}
+
+/** Revisión manual EX-08 de una sugerencia con datos resaltados. */
+export async function revisarAnonimizacionSugerencia(
+  id: string,
+  sid: string,
+  cuerpo: RevisionAnonimizacionCuerpo,
+): Promise<ConsultaDetalle> {
+  if (usarMocks()) return revisarSugerenciaMock(id, sid, cuerpo);
+  return normalizarDetalle(
+    await pedir<ConsultaDetalle>(`${base(id)}/sugerencias/${encodeURIComponent(sid)}/anonimizacion`, { method: "PATCH", body: cuerpo }),
+  );
+}
+
+/** Revisión manual del texto anonimizado de una entrada incompleta. */
+export async function revisarAnonimizacionEntrada(id: string, cuerpo: RevisionAnonimizacionCuerpo): Promise<ConsultaDetalle> {
+  if (usarMocks()) return revisarEntradaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/anonimizacion`, { method: "PATCH", body: cuerpo }));
+}
+
+export async function derivarConsulta(id: string, cuerpo: DerivacionCrear): Promise<ConsultaDetalle> {
+  if (usarMocks()) return derivarConsultaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/derivaciones`, { method: "POST", body: cuerpo }));
+}
+
+export async function registrarRetorno(id: string, did: string, cuerpo: RetornoNivel2): Promise<ConsultaDetalle> {
+  if (usarMocks()) return registrarRetornoMock(id, did, cuerpo);
+  return normalizarDetalle(
+    await pedir<ConsultaDetalle>(`${base(id)}/derivaciones/${encodeURIComponent(did)}`, { method: "PATCH", body: cuerpo }),
+  );
+}
+
+export async function registrarRespuesta(id: string, cuerpo: RespuestaCrear): Promise<ConsultaDetalle> {
+  if (usarMocks()) return registrarRespuestaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/respuesta`, { method: "POST", body: cuerpo }));
+}
+
+export async function cerrarConsulta(id: string, cuerpo: CierreConsulta): Promise<ConsultaDetalle> {
+  if (usarMocks()) return cerrarConsultaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/cierre`, { method: "POST", body: cuerpo }));
 }

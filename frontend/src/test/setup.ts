@@ -19,6 +19,29 @@ class RequestSinSenal extends RequestNativo {
 }
 globalThis.Request = RequestSinSenal as typeof Request;
 
+/**
+ * jsdom no implementa `<dialog>.showModal()`/`close()`. Polyfill mínimo, solo de tests: abre/cierra con el
+ * atributo `open`, emite `close`, y Escape emite `cancel` (cancelable) y cierra, como el navegador.
+ * El "foco atrapado" real (inert del resto de la página) lo da el navegador; acá se prueba foco inicial y retorno.
+ */
+if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute("open")) return;
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const abierto = [...document.querySelectorAll("dialog[open]")].pop() as HTMLDialogElement | undefined;
+    if (!abierto) return;
+    const cancel = new Event("cancel", { cancelable: true });
+    if (abierto.dispatchEvent(cancel)) abierto.close();
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

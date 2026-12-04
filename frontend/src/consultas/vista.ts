@@ -38,6 +38,7 @@ export type Situacion =
   | { tipo: "revision_anonimizacion" }
   | { tipo: "entrada_incompleta" }
   | { tipo: "sin_sugerencia" }
+  | { tipo: "descartada" }
   | { tipo: "sugerencia"; sugerencia: VistaSugerencia };
 
 function deFuentePedido(f: FuenteSugerencia): VistaFuente {
@@ -101,6 +102,8 @@ export function situacionDeConsulta(c: ConsultaDetalle): Situacion {
   if (c.estado === "REVISION_ANONIMIZACION") {
     return { tipo: c.anonimizacion.completa ? "revision_anonimizacion" : "entrada_incompleta" };
   }
+  // T-22: descartada (a mano, por resolución manual o al descartar una EX-08, que borra el texto marcado).
+  if (s && s.estado === "DESCARTADA" && c.estado !== "PENDIENTE_SUGERENCIA") return { tipo: "descartada" };
   if (s && !s.anonimizacion_ok) return { tipo: "revision_anonimizacion" };
   if (c.estado === "PENDIENTE_SUGERENCIA") return { tipo: "ia_no_disponible" };
   if (!s) return { tipo: c.estado === "ABIERTA" ? "sin_pedir" : "sin_sugerencia" };
