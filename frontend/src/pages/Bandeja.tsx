@@ -1,29 +1,294 @@
-import { Link } from "react-router";
-import { EstadoVacio } from "../components/Estado";
-import { Pagina, Pendiente } from "../components/Pagina";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
+import { mensajeDeError } from "../api/client";
+import { listarConsultas } from "../api/consultas";
+import type { ConsultaResumen, FiltrosBandeja, Pagina as PaginaApi } from "../api/tipos";
+import { EstadoCargando, EstadoError, EstadoVacio } from "../components/Estado";
+import { Pagina } from "../components/Pagina";
+import { EstadoInsignia } from "../consultas/EstadoInsignia";
+import { ESTADOS, esEstadoConsulta, etiquetaMarca } from "../consultas/estados";
+import { esFechaValida, formatearFecha, formatearFechaHora } from "../consultas/formato";
+import { MSJ } from "../consultas/mensajes";
+import { nombreEnCatalogo, useCatalogo, type EstadoCatalogo } from "../consultas/useCatalogo";
 import { useSesion } from "../sesion/contexto";
 
+export const TAMANO_BANDEJA = 20;
+
+type Carga = { tipo: "cargando" } | { tipo: "error"; mensaje: string } | { tipo: "ok"; datos: PaginaApi<ConsultaResumen> };
+
+/** Filtros desde la URL (así "Atrás" y recargar conservan la vista, heurística 3). Lo inválido se ignora. */
+function leerFiltros(params: URLSearchParams): FiltrosBandeja {
+  const estado = params.get("estado");
+  const canal = Number(params.get("canal"));
+  const pagina = Number(params.get("pagina"));
+  const desde = params.get("desde") ?? "";
+  const hasta = params.get("hasta") ?? "";
+  return {
+    estado: esEstadoConsulta(estado) ? estado : undefined,
+    canal: Number.isInteger(canal) && canal > 0 ? canal : undefined,
+    desde: esFechaValida(desde) ? desde : undefined,
+    hasta: esFechaValida(hasta) ? hasta : undefined,
+    pagina: Number.isInteger(pagina) && pagina > 1 ? pagina : 1,
+  };
+}
+
+function hayFiltros(f: FiltrosBandeja): boolean {
+  return Boolean(f.estado || f.canal || f.desde || f.hasta);
+}
+
+interface PropsFiltros {
+  filtros: FiltrosBandeja;
+  canales: EstadoCatalogo;
+  onAplicar: (f: FiltrosBandeja) => void;
+  onLimpiar: () => void;
+}
+
+function FormFiltros({ filtros, canales, onAplicar, onLimpiar }: PropsFiltros) {
+  const id = useId();
+  const [errorHasta, setErrorHasta] = useState<string | null>(null);
+  const hastaRef = useRef<HTMLInputElement>(null);
+
+  const enviar = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const datos = new FormData(e.currentTarget);
+    const texto = (k: string) => String(datos.get(k) ?? "");
+    const desde = texto("desde");
+    const hasta = texto("hasta");
+    if (desde && hasta && desde > hasta) {
+      setErrorHasta("La fecha «hasta» no puede ser anterior a «desde».");
+      hastaRef.current?.focus();
+      return;
+    }
+    setErrorHasta(null);
+    const estado = texto("estado");
+    const canal = Number(texto("canal"));
+    onAplicar({
+      estado: esEstadoConsulta(estado) ? estado : undefined,
+      canal: canal > 0 ? canal : undefined,
+      desde: desde || undefined,
+      hasta: hasta || undefined,
+    });
+  };
+
+  return (
+    <form className="filtros" onSubmit={enviar} aria-label="Filtros de la bandeja" noValidate>
+      <div className="campo">
+        <label htmlFor={`${id}-estado`}>Estado</label>
+        <select id={`${id}-estado`} name="estado" defaultValue={filtros.estado ?? ""}>
+          <option value="">Todos</option>
+          {ESTADOS.map((e) => (
+            <option key={e.codigo} value={e.codigo}>
+              {e.etiqueta}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="campo">
+        <label htmlFor={`${id}-canal`}>Canal</label>
+        <select id={`${id}-canal`} name="canal" defaultValue={filtros.canal ? String(filtros.canal) : ""}>
+          <option value="">Todos</option>
+          {canales.tipo === "ok"
+            ? canales.items.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))
+            : null}
+        </select>
+        {canales.tipo === "error" ? <span className="nota">No se pudo cargar la lista de canales.</span> : null}
+      </div>
+      <div className="campo">
+        <label htmlFor={`${id}-desde`}>Registrada desde</label>
+        <input id={`${id}-desde`} name="desde" type="date" defaultValue={filtros.desde ?? ""} />
+      </div>
+      <div className="campo">
+        <label htmlFor={`${id}-hasta`}>Registrada hasta</label>
+        <input
+          ref={hastaRef}
+          id={`${id}-hasta`}
+          name="hasta"
+          type="date"
+          defaultValue={filtros.hasta ?? ""}
+          aria-invalid={errorHasta ? true : undefined}
+          aria-describedby={errorHasta ? `${id}-hasta-error` : undefined}
+        />
+        {errorHasta ? (
+          <span id={`${id}-hasta-error`} className="campo__error">
+            {errorHasta}
+          </span>
+        ) : null}
+      </div>
+      <div className="filtros__acciones">
+        <button type="submit" className="boton boton--primario">
+          Filtrar
+        </button>
+        <button type="button" className="boton" onClick={onLimpiar}>
+          Limpiar filtros
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /**
- * Pantalla 1 · Bandeja de consultas (Operador, Supervisor).
- * Sin datos todavía: muestra el estado 1b · Bandeja vacía.
+ * Pantallas 1 · Bandeja de consultas y 1b · Bandeja vacía (Operador, Supervisor).
+ * Mesa compartida: se ven todas las consultas. El supervisor solo lee (sin "Registrar").
  */
 export function Bandeja() {
   const sesion = useSesion();
-  const esOperador = sesion.perfil.codigo === "OPERADOR";
-  return (
-    <Pagina titulo="Bandeja de consultas">
-      <Pendiente pantalla="1" />
-      {/* Pantalla 1b · Bandeja vacía */}
+  const puedeRegistrar = sesion.menu.includes("nueva_consulta");
+  const [params, setParams] = useSearchParams();
+  const clave = params.toString();
+  const filtros = leerFiltros(params);
+  const canales = useCatalogo("canal");
+  const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
+  const [intento, setIntento] = useState(0);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setCarga({ tipo: "cargando" });
+    listarConsultas({ ...leerFiltros(new URLSearchParams(clave)), tamano: TAMANO_BANDEJA }, control.signal).then(
+      (datos) => !control.signal.aborted && setCarga({ tipo: "ok", datos }),
+      (e: unknown) => !control.signal.aborted && setCarga({ tipo: "error", mensaje: mensajeDeError(e) }),
+    );
+    return () => control.abort();
+  }, [clave, intento]);
+
+  const aplicar = (f: FiltrosBandeja) => {
+    const nuevos = new URLSearchParams();
+    if (f.estado) nuevos.set("estado", f.estado);
+    if (f.canal) nuevos.set("canal", String(f.canal));
+    if (f.desde) nuevos.set("desde", f.desde);
+    if (f.hasta) nuevos.set("hasta", f.hasta);
+    if (f.pagina && f.pagina > 1) nuevos.set("pagina", String(f.pagina));
+    setParams(nuevos);
+  };
+
+  const botonRegistrar = puedeRegistrar ? (
+    <Link to="/consultas/nueva" className="boton boton--primario">
+      Registrar consulta
+    </Link>
+  ) : undefined;
+
+  // Página fuera de rango: el backend devuelve items=[] con total>0. No es una bandeja vacía.
+  const fueraDeRango = carga.tipo === "ok" && carga.datos.items.length === 0 && carga.datos.total > 0;
+  const vacia1b = carga.tipo === "ok" && carga.datos.total === 0 && !hayFiltros(filtros);
+  let contenido;
+  if (carga.tipo === "cargando") {
+    contenido = <EstadoCargando mensaje="Cargando consultas…" />;
+  } else if (carga.tipo === "error") {
+    contenido = (
+      <EstadoError titulo="No pudimos cargar la bandeja" mensaje={carga.mensaje} onReintentar={() => setIntento((n) => n + 1)} />
+    );
+  } else if (fueraDeRango) {
+    contenido = (
       <EstadoVacio
-        mensaje="No tenés consultas abiertas"
+        mensaje={MSJ.paginaFueraDeRango}
         accion={
-          esOperador ? (
-            <Link to="/consultas/nueva" className="boton boton--primario">
-              Registrar consulta
-            </Link>
-          ) : undefined
+          <button type="button" className="boton boton--primario" onClick={() => aplicar({ ...filtros, pagina: 1 })}>
+            Ir a la página 1
+          </button>
         }
       />
+    );
+  } else if (carga.datos.items.length === 0) {
+    // 1b · Bandeja vacía (mesa compartida: "No hay", no "No tenés").
+    contenido = hayFiltros(filtros) ? (
+      <EstadoVacio
+        mensaje={MSJ.bandejaSinResultados}
+        accion={
+          <button type="button" className="boton" onClick={() => setParams(new URLSearchParams())}>
+            Limpiar filtros
+          </button>
+        }
+      />
+    ) : (
+      <EstadoVacio mensaje={MSJ.bandejaVacia} accion={botonRegistrar} />
+    );
+  } else {
+    const { items, total, pagina, tamano } = carga.datos;
+    const porPagina = tamano > 0 ? tamano : TAMANO_BANDEJA; // un tamano 0 daría Infinity
+    const paginas = Math.max(1, Math.ceil(total / porPagina));
+    const primero = (pagina - 1) * porPagina + 1;
+    const ultimo = primero + items.length - 1;
+    contenido = (
+      <>
+        <p className="nota" role="status">
+          Mostrando {primero}–{ultimo} de {total} {total === 1 ? "consulta" : "consultas"}
+        </p>
+        <div className="tabla-contenedor">
+          <table className="tabla">
+            <caption className="visualmente-oculto">
+              Consultas de la mesa, página {pagina} de {paginas}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Nº</th>
+                <th scope="col">Fecha de registro</th>
+                <th scope="col">Fecha del problema</th>
+                <th scope="col">Canal</th>
+                <th scope="col">Solicitante</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Marca</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <Link to={`/consultas/${c.id}`}>
+                      <span className="visualmente-oculto">Consulta </span>#{c.numero}
+                    </Link>
+                  </td>
+                  <td>{formatearFechaHora(c.fecha_registro)}</td>
+                  <td>{formatearFecha(c.fecha_problema)}</td>
+                  <td>{nombreEnCatalogo(canales.estado, c.canal_id, c.canal_codigo)}</td>
+                  <td>{c.solicitante}</td>
+                  <td>
+                    <EstadoInsignia estado={c.estado} />
+                  </td>
+                  <td>{etiquetaMarca(c.marca_codigo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {paginas > 1 ? (
+          <nav className="paginacion" aria-label="Paginación">
+            <button type="button" className="boton" disabled={pagina <= 1} onClick={() => aplicar({ ...filtros, pagina: pagina - 1 })}>
+              Anterior
+            </button>
+            <span>
+              Página {pagina} de {paginas}
+            </span>
+            <button
+              type="button"
+              className="boton"
+              disabled={pagina >= paginas}
+              onClick={() => aplicar({ ...filtros, pagina: pagina + 1 })}
+            >
+              Siguiente
+            </button>
+          </nav>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Pagina titulo="Bandeja de consultas">
+      <div className="barra-pagina">
+        <p className="nota">Mesa compartida: se muestran las consultas de todos los operadores.</p>
+        {vacia1b ? null : botonRegistrar}
+      </div>
+      <FormFiltros
+        key={`${clave}-${canales.estado.tipo}`}
+        filtros={filtros}
+        canales={canales.estado}
+        onAplicar={aplicar}
+        onLimpiar={() => setParams(new URLSearchParams())}
+      />
+      {contenido}
     </Pagina>
   );
 }

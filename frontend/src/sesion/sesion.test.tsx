@@ -53,11 +53,14 @@ describe("Sesión en el front", () => {
   });
 
   it("un 503 LOGIN_NO_DISPONIBLE durante el uso muestra el banner EX-04 sin cerrar la sesión", async () => {
-    conSesion(sesion(), () => error(503, "LOGIN_NO_DISPONIBLE", MENSAJE_EX04));
+    // Solo el pedido disparado a mano devuelve EX-04 (la bandeja carga vacía y no repite el mensaje).
+    conSesion(sesion(), (_m, ruta) =>
+      ruta === "/otro-pedido" ? error(503, "LOGIN_NO_DISPONIBLE", MENSAJE_EX04) : { status: 200, body: { items: [], total: 0, pagina: 1, tamano: 20 } },
+    );
     renderApp("/consultas");
     await screen.findByRole("heading", { level: 1, name: "Bandeja de consultas" });
     await act(async () => {
-      await pedir("/consultas").catch(() => undefined);
+      await pedir("/otro-pedido").catch(() => undefined);
     });
     expect(await screen.findByText(MENSAJE_EX04)).toBeInTheDocument();
     expect(screen.getByText("Operador Uno")).toBeInTheDocument();

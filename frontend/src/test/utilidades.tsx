@@ -16,7 +16,12 @@ export interface PedidoRegistrado {
   init: RequestInit;
 }
 
-type Manejador = (metodo: string, ruta: string, init: RequestInit) => RespuestaSimulada | Promise<RespuestaSimulada>;
+type Manejador = (
+  metodo: string,
+  ruta: string,
+  init: RequestInit,
+  url: string,
+) => RespuestaSimulada | Promise<RespuestaSimulada>;
 
 /** Reemplaza `fetch` global; `ruta` llega sin el prefijo `/api/v1`. */
 export function simularFetch(manejador: Manejador) {
@@ -26,7 +31,7 @@ export function simularFetch(manejador: Manejador) {
     const metodo = (init.method ?? "GET").toUpperCase();
     pedidos.push({ metodo, url, init });
     const ruta = url.replace(/^\/api\/v1/, "").split("?")[0] ?? "";
-    const { status, body } = await manejador(metodo, ruta, init);
+    const { status, body } = await manejador(metodo, ruta, init, url);
     return new Response(status === 204 || body === undefined ? null : JSON.stringify(body), {
       status,
       headers: { "Content-Type": "application/json" },

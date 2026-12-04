@@ -1,47 +1,232 @@
-import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router";
-import { Dialogo } from "../components/Dialogo";
-import { Pagina, Pendiente } from "../components/Pagina";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ErrorApi, mensajeDeError } from "../api/client";
+import { CODIGO_CONSULTA, obtenerConsulta, pedirSugerencia } from "../api/consultas";
+import type { ConsultaDetalle, SugerenciaRespuesta } from "../api/tipos";
+import { EstadoCargando, EstadoError } from "../components/Estado";
+import { Pagina } from "../components/Pagina";
+import { TextoPlano } from "../components/TextoPlano";
+import { EstadoInsignia } from "../consultas/EstadoInsignia";
+import { admiteSugerencia } from "../consultas/estados";
+import { formatearFecha, formatearFechaHora } from "../consultas/formato";
+import { MSJ } from "../consultas/mensajes";
+import { PanelSugerencia } from "../consultas/PanelSugerencia";
+import { nombreEnCatalogo, useCatalogo } from "../consultas/useCatalogo";
+import { situacionDeConsulta, situacionDeRespuesta } from "../consultas/vista";
+import { useSesion } from "../sesion/contexto";
 import { NoEncontrada } from "./NoEncontrada";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Estado de navegación que deja la pantalla 2 al registrar. */
+export interface EstadoNavegacionDetalle {
+  registrada?: number;
+  pedirSugerencia?: boolean;
+}
+
+type Carga = { tipo: "cargando" } | { tipo: "error"; mensaje: string; noEncontrada: boolean } | { tipo: "ok"; consulta: ConsultaDetalle };
+
+interface Aviso {
+  tipo: "info" | "error";
+  texto: string;
+}
+
+function AvisoAccion({ aviso, onCerrar }: { aviso: Aviso; onCerrar: () => void }) {
+  return (
+    <div className={`aviso aviso--${aviso.tipo === "error" ? "error" : "info"} banner`}>
+      <span aria-hidden="true">{aviso.tipo === "error" ? "⚠ " : "ℹ "}</span>
+      <span>{aviso.texto}</span>
+      <button type="button" className="boton" onClick={onCerrar}>
+        Cerrar aviso
+      </button>
+    </div>
+  );
+}
+
 /**
  * Pantallas 3 · Consulta con sugerencia y 3b · Consulta sin sugerencia (misma ruta, distinto estado).
- * Los diálogos 4 (resolver/derivar) y 5 (confirmaciones / revisión EX-08) se abren desde acá.
+ * Usar / Corregir / Resolver a mano / Derivar quedan para T-21/T-22.
  */
 export function DetalleConsulta() {
   const { id = "" } = useParams();
-  const [dialogo, setDialogo] = useState<null | "resolver" | "derivar">(null);
-  const cerrar = useCallback(() => setDialogo(null), []);
-
   if (!UUID.test(id)) return <NoEncontrada />;
+  return <Detalle key={id} id={id} />;
+}
+
+function Detalle({ id }: { id: string }) {
+  const sesion = useSesion();
+  const esOperador = sesion.perfil.codigo === "OPERADOR";
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navegacion = useRef<EstadoNavegacionDetalle>((location.state as EstadoNavegacionDetalle | null) ?? {});
+
+  const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
+  const [respuesta, setRespuesta] = useState<SugerenciaRespuesta | null>(null);
+  const [generando, setGenerando] = useState(false);
+  const [aviso, setAviso] = useState<Aviso | null>(
+    navegacion.current.registrada ? { tipo: "info", texto: `Consulta #${navegacion.current.registrada} registrada.` } : null,
+  );
+  const enCurso = useRef<AbortController | null>(null);
+  const autoPedido = useRef(false);
+  const tituloPanel = useRef<HTMLHeadingElement>(null);
+  const canales = useCatalogo("canal");
+  const areas = useCatalogo("area");
+  const modulos = useCatalogo("modulo");
+
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) setCarga({ tipo: "cargando" });
+      try {
+        const consulta = await obtenerConsulta(id);
+        setCarga({ tipo: "ok", consulta });
+      } catch (e) {
+        setCarga({ tipo: "error", mensaje: mensajeDeError(e), noEncontrada: e instanceof ErrorApi && e.status === 404 });
+      }
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    void cargar();
+    return () => enCurso.current?.abort();
+  }, [cargar]);
+
+  const pedir = useCallback(
+    async (reintento: boolean) => {
+      if (enCurso.current) return; // sin doble envío
+      const control = new AbortController();
+      enCurso.current = control;
+      setAviso(null);
+      setGenerando(true);
+      try {
+        const r = await pedirSugerencia(id, reintento, control.signal);
+        setRespuesta(r);
+        setCarga((c) => (c.tipo === "ok" ? { tipo: "ok", consulta: { ...c.consulta, estado: r.estado_consulta } } : c));
+      } catch (e) {
+        const codigo = e instanceof ErrorApi ? e.codigo : "";
+        setRespuesta(null);
+        if (codigo === CODIGO_CONSULTA.CANCELADO) {
+          setAviso({ tipo: "info", texto: MSJ.cancelado });
+          void cargar(true);
+        } else if (codigo === CODIGO_CONSULTA.CONFLICTO_CONCURRENTE) {
+          setAviso({ tipo: "error", texto: MSJ.conflictoConcurrente });
+          void cargar(true);
+        } else if (codigo === CODIGO_CONSULTA.ESTADO_NO_ADMITE_SUGERENCIA) {
+          setAviso({ tipo: "error", texto: MSJ.estadoNoAdmite });
+          void cargar(true);
+        } else {
+          setAviso({ tipo: "error", texto: mensajeDeError(e) });
+        }
+      } finally {
+        enCurso.current = null;
+        setGenerando(false);
+        // Foco al resultado (o al aviso) para que el lector de pantalla lo lea.
+        setTimeout(() => tituloPanel.current?.focus(), 0);
+      }
+    },
+    [id, cargar],
+  );
+
+  // "Registrar y pedir sugerencia" (pantalla 2): se pide una sola vez y se limpia el estado de navegación.
+  useEffect(() => {
+    if (autoPedido.current || carga.tipo !== "ok" || !navegacion.current.pedirSugerencia) return;
+    autoPedido.current = true;
+    navigate(location.pathname, { replace: true, state: null });
+    if (esOperador && admiteSugerencia(carga.consulta.estado)) void pedir(false);
+  }, [carga, esOperador, pedir, navigate, location.pathname]);
+
+  const migas = (numero?: number) => (
+    <>
+      <Link to="/consultas">Consultas</Link> › {numero ? `Consulta #${numero}` : "Consulta"}
+    </>
+  );
+
+  if (carga.tipo === "cargando") {
+    return (
+      <Pagina titulo="Consulta" migas={migas()}>
+        <EstadoCargando mensaje="Cargando la consulta…" />
+      </Pagina>
+    );
+  }
+  if (carga.tipo === "error") {
+    if (carga.noEncontrada) return <NoEncontrada />;
+    return (
+      <Pagina titulo="Consulta" migas={migas()}>
+        <EstadoError titulo="No pudimos cargar la consulta" mensaje={carga.mensaje} onReintentar={() => void cargar()} />
+      </Pagina>
+    );
+  }
+
+  const c = carga.consulta;
+  const situacion = respuesta ? situacionDeRespuesta(respuesta) : situacionDeConsulta(c);
+  const puedePedir = esOperador && admiteSugerencia(c.estado);
+  const nombreModulo = nombreEnCatalogo(modulos.estado, c.modulo_id, c.modulo_codigo);
+  const entidades = Object.entries(c.anonimizacion.cantidades);
+
+  const dato = (etiqueta: string, valor: ReactNode) => (
+    <div className="datos__fila">
+      <dt>{etiqueta}</dt>
+      <dd>{valor}</dd>
+    </div>
+  );
 
   return (
-    <Pagina
-      titulo="Consulta"
-      migas={
-        <>
-          <Link to="/consultas">Consultas</Link> › Consulta
-        </>
-      }
-    >
-      <Pendiente pantalla="3 / 3b" />
-      <div className="acciones">
-        <button type="button" className="boton" onClick={() => setDialogo("resolver")}>
-          Resolver a mano
-        </button>
-        <button type="button" className="boton" onClick={() => setDialogo("derivar")}>
-          Derivar a Nivel 2
-        </button>
+    <Pagina titulo={`Consulta #${c.numero}`} migas={migas(c.numero)}>
+      <div className="detalle">
+        <section className="panel" aria-labelledby="titulo-datos">
+          <h2 id="titulo-datos">Datos de la consulta</h2>
+          <dl className="datos">
+            {dato("Estado", <EstadoInsignia estado={c.estado} />)}
+            {dato("Fecha del problema", formatearFecha(c.fecha_problema))}
+            {dato("Fecha de registro", formatearFechaHora(c.fecha_registro))}
+            {dato("Canal", nombreEnCatalogo(canales.estado, c.canal_id, c.canal_codigo))}
+            {dato("Solicitante", c.solicitante)}
+            {dato("Área", nombreEnCatalogo(areas.estado, c.area_id, c.area_codigo))}
+            {dato("Módulo", nombreModulo)}
+            {dato(
+              "Anonimización",
+              <>
+                {c.anonimizacion.completa ? (
+                  <span>
+                    <span aria-hidden="true">✓ </span>Completa
+                  </span>
+                ) : (
+                  <span>
+                    <span aria-hidden="true">⚠ </span>Incompleta: requiere revisión
+                  </span>
+                )}
+                {entidades.length > 0 ? (
+                  <span className="nota"> · Datos ocultados: {entidades.map(([t, n]) => `${t} (${n})`).join(", ")}</span>
+                ) : null}
+              </>,
+            )}
+          </dl>
+          <h3>Texto anonimizado</h3>
+          <p className="nota">Es el único texto que recibe el asistente.</p>
+          {c.texto_anonimizado ? <TextoPlano texto={c.texto_anonimizado} className="caja-texto" /> : <p>Sin texto anonimizado.</p>}
+          <details className="texto-original">
+            <summary>Ver texto original</summary>
+            <TextoPlano texto={c.texto_original} className="caja-texto" />
+          </details>
+          {c.respuesta ? (
+            <>
+              <h3>Respuesta enviada</h3>
+              <TextoPlano texto={c.respuesta.texto} className="caja-texto" />
+            </>
+          ) : null}
+        </section>
+
+        <PanelSugerencia
+          ref={tituloPanel}
+          situacion={situacion}
+          fechaProblema={c.fecha_problema}
+          nombreModulo={nombreModulo}
+          generando={generando}
+          onPedir={puedePedir ? (reintento) => void pedir(reintento) : null}
+          onCancelar={() => enCurso.current?.abort()}
+          aviso={aviso ? <AvisoAccion aviso={aviso} onCerrar={() => setAviso(null)} /> : null}
+        />
       </div>
-      <Dialogo
-        abierto={dialogo !== null}
-        titulo={dialogo === "derivar" ? "Derivar a Nivel 2" : "Resolver a mano"}
-        onCerrar={cerrar}
-      >
-        <Pendiente pantalla="4" />
-      </Dialogo>
     </Pagina>
   );
 }

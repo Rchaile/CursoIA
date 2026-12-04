@@ -48,3 +48,197 @@ export interface SesionYo {
   /** Contadores de pendientes por entrada de menú (heurística 1 de Nielsen). Vacío hasta T-16. */
   pendientes: Partial<Record<ClaveMenu, number>>;
 }
+
+/* ---------------------------------------------------------------- Catálogos (T-19) */
+
+/** Tipos de catálogo que usan las pantallas 1 y 2 (`GET /catalogos/{tipo}` → `[{id, codigo, nombre}]`). */
+export type TipoCatalogo = "canal" | "area" | "modulo";
+
+export interface ItemCatalogo {
+  id: number;
+  codigo: string;
+  nombre: string;
+}
+
+/* ---------------------------------------------------------------- Consultas (T-16, docs/05) */
+
+/** Cuerpo de `POST /consultas` (`ConsultaCrear`). */
+export interface ConsultaCrear {
+  /** AAAA-MM-DD, no posterior a hoy (hora de Argentina). */
+  fecha_problema: string;
+  canal_id: number;
+  area_id: number;
+  modulo_id: number;
+  /** 1–200 caracteres. */
+  solicitante: string;
+  /** 1–10000 caracteres. */
+  texto: string;
+}
+
+/** Fila de la bandeja (`ConsultaResumen`): sin textos de la consulta. */
+export interface ConsultaResumen {
+  id: string;
+  numero: number;
+  /** ISO 8601 con zona. */
+  fecha_registro: string;
+  /** AAAA-MM-DD. */
+  fecha_problema: string;
+  canal_id: number;
+  canal_codigo: string | null;
+  solicitante: string;
+  estado: EstadoConsulta;
+  marca_codigo: string | null;
+  operador_id: string;
+}
+
+export interface Pagina<T> {
+  items: T[];
+  total: number;
+  pagina: number;
+  tamano: number;
+}
+
+/** Filtros de `GET /consultas` (`desde`/`hasta` filtran por fecha de registro). */
+export interface FiltrosBandeja {
+  estado?: EstadoConsulta;
+  canal?: number;
+  desde?: string;
+  hasta?: string;
+  pagina?: number;
+  tamano?: number;
+}
+
+export interface AnonimizacionEntrada {
+  completa: boolean;
+  entidades: string[];
+  cantidades: Record<string, number>;
+  motivos: string[];
+}
+
+export type OrigenRespuesta = "ACEPTADA" | "CORREGIDA" | "MANUAL" | "NIVEL_2";
+
+export interface RespuestaDetalle {
+  id: string;
+  sugerencia_id: string | null;
+  texto: string;
+  origen: OrigenRespuesta;
+  marca_codigo: string | null;
+  motivo: string | null;
+  operador_id: string;
+  fecha_envio: string;
+}
+
+export interface DerivacionDetalle {
+  id: string;
+  area_destino_id: number;
+  motivo: string;
+  fecha_envio: string;
+  fecha_retorno: string | null;
+  respuesta_nivel_2: string | null;
+  observacion: string | null;
+}
+
+/** Enum `estado_sugerencia` (docs/04). */
+export type EstadoSugerencia = "GENERADA" | "ACEPTADA" | "CORREGIDA" | "DESCARTADA";
+
+/** Fuente guardada de una sugerencia, tal como la devuelve `GET /consultas/{id}`. */
+export interface FuenteCitadaDetalle {
+  /** F1, C1… como se envió en el prompt. */
+  ref?: string | null;
+  tipo: "FRAGMENTO" | "CONOCIMIENTO";
+  fragmento_id: string | null;
+  conocimiento_id: string | null;
+  relevancia: number | null;
+  citada_por_modelo: boolean;
+  documento?: string | null;
+  version?: number | null;
+  version_id?: string | null;
+  vigencia_desde?: string | null;
+  vigencia_hasta?: string | null;
+  seccion?: string | null;
+  version_actual?: number | null;
+  vigente_a_la_fecha?: boolean | null;
+}
+
+export interface SugerenciaDetalle {
+  id: string;
+  creado_en: string;
+  texto: string | null;
+  sin_informacion: boolean;
+  confianza: number | null;
+  requiere_confirmacion: boolean;
+  anonimizacion_ok: boolean;
+  avisos: string[];
+  estado: EstadoSugerencia;
+  version_modelo: string | null;
+  fuentes: FuenteCitadaDetalle[];
+}
+
+/** `GET /consultas/{id}` y 201 de `POST /consultas` (`ConsultaDetalle`). */
+export interface ConsultaDetalle {
+  id: string;
+  numero: number;
+  fecha_registro: string;
+  fecha_problema: string;
+  canal_id: number;
+  canal_codigo: string | null;
+  area_id: number;
+  area_codigo: string | null;
+  modulo_id: number;
+  modulo_codigo: string | null;
+  solicitante: string;
+  texto_original: string;
+  texto_anonimizado: string | null;
+  anonimizacion: AnonimizacionEntrada;
+  estado: EstadoConsulta;
+  operador_id: string;
+  fecha_cierre: string | null;
+  version: number;
+  derivaciones: DerivacionDetalle[];
+  respuesta: RespuestaDetalle | null;
+  /** Más reciente primero. */
+  sugerencias: SugerenciaDetalle[];
+}
+
+/* ---------------------------------------------------------------- Sugerencias (T-18, contrato central) */
+
+/** Avisos posibles de `SugerenciaRespuesta.avisos` (docs/05). */
+export type AvisoSugerencia =
+  | "IA_NO_DISPONIBLE"
+  | "FUERA_DE_ALCANCE"
+  | "BAJA_CONFIANZA"
+  | "CONFLICTO_FUENTES"
+  | "VERSION_NO_VIGENTE_A_LA_FECHA";
+
+export interface FuenteSugerencia {
+  /** F1, F2… (fragmentos) o C1, C2… (casos aprobados). */
+  ref: string;
+  tipo: "FRAGMENTO" | "CONOCIMIENTO";
+  documento?: string | null;
+  seccion?: string | null;
+  version?: number | null;
+  /** "AAAA-MM-DD/AAAA-MM-DD"; el hasta puede faltar si la versión sigue abierta. */
+  vigencia?: string | null;
+  version_actual?: number | null;
+  version_id?: string | null;
+  vigente_a_la_fecha?: boolean | null;
+  consulta_origen_numero?: number | null;
+}
+
+/** Salida 200 de `POST /consultas/{id}/sugerencias` (`SugerenciaRespuesta`). */
+export interface SugerenciaRespuesta {
+  sugerencia_id: string | null;
+  estado_consulta: EstadoConsulta;
+  texto_sugerido: string | null;
+  sin_informacion: boolean;
+  confianza: number | null;
+  requiere_confirmacion: boolean;
+  anonimizacion: { ok: boolean; entidades: string[] };
+  avisos: string[];
+  fuentes: FuenteSugerencia[];
+  similares: Record<string, unknown>[];
+  clasificacion_sugerida: Record<string, string> | null;
+  modelo: string | null;
+  tokens: { entrada: number; salida: number } | null;
+  tiempo_procesamiento_ms: number;
+}
