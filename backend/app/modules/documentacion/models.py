@@ -131,6 +131,8 @@ class Fragmento(ColumnasTrazabilidad, Base):
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
         Index("ix_fragmentos_texto_tsv_gin", "texto_tsv", postgresql_using="gin"),
+        # T-17: filtro del recuperador por versiones vigentes y baja/ingesta por versión.
+        Index("ix_fragmentos_version_id", "version_id"),
     )
 
     id: Mapped[uuid.UUID] = pk_uuid()
