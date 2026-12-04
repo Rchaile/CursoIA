@@ -93,16 +93,18 @@ Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa com
 | `fecha_problema` | Fecha; no puede ser posterior a hoy en hora de Argentina |
 | `canal_id`, `area_id`, `modulo_id` | Enteros 1–32767, deben existir y estar activos en su catálogo |
 | `solicitante` | 1–200 caracteres (se recortan espacios); NUL rechazado |
+| `asunto` | Obligatorio. 3–120 caracteres (se recortan espacios); NUL rechazado. Título corto para identificar la consulta en la bandeja |
 | `texto` | 1–10000 caracteres (se recortan espacios); NUL rechazado |
-El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio anonimiza la entrada y guarda `texto_anonimizado` y el resultado (`anonimizacion`: `completa`, `entidades`, `cantidades`, `motivos`; tipos y cantidades, nunca valores). La consulta nace en el estado inicial y queda auditada (`CONSULTA_REGISTRADA`, docs/07).
+El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio anonimiza la entrada y guarda `texto_anonimizado` y el resultado (`anonimizacion`: `completa`, `entidades`, `cantidades`, `motivos`; tipos y cantidades, nunca valores). El `asunto` se anonimiza con el mismo servicio (modo entrada) y **solo se guarda la versión anonimizada** (minimización, Ley 25.326): regla estricta: si se detecta **cualquier** dato personal (anonimización incompleta o algo reemplazado: `<DNI>`, `<NOMBRE>`…) → 422 `ASUNTO_CON_DATOS_PERSONALES` (`campo: "asunto"`) y la consulta no se registra, así el asunto se guarda siempre sin marcadores. Limitación: la red es de regex (ADR-014) y un nombre sin contexto ("Juan Pérez no puede entrar") puede no detectarse; por eso la ayuda del formulario le pide al operador que no incluya datos del afiliado. El asunto no va a logs, auditoría ni al prompt de la IA. Las consultas anteriores a la migración 0006 devuelven `asunto: null`. La consulta nace en el estado inicial y queda auditada (`CONSULTA_REGISTRADA`, docs/07).
 
-**`GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=`** → 200 `{items, total, pagina, tamano}`, más reciente primero (`numero` descendente). `tamano` 1–100 (default 50). Los ítems (`ConsultaResumen`) no traen `texto_original` ni `texto_anonimizado`. `desde` y `hasta` (AAAA-MM-DD, inclusive) filtran por **fecha de registro** en hora de Argentina; con `hasta=9999-12-31` no se aplica cota superior. `desde > hasta` → 422 `DATOS_INVALIDOS`.
+**`GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=`** → 200 `{items, total, pagina, tamano}`, más reciente primero (`numero` descendente). `tamano` 1–100 (default 50). Los ítems (`ConsultaResumen`) traen `asunto` y no traen `texto_original` ni `texto_anonimizado`. `desde` y `hasta` (AAAA-MM-DD, inclusive) filtran por **fecha de registro** en hora de Argentina; con `hasta=9999-12-31` no se aplica cota superior. `desde > hasta` → 422 `DATOS_INVALIDOS`.
 
-**`GET /consultas/{id}`** → 200 `ConsultaDetalle` (incluye `texto_original`, `texto_anonimizado`, `anonimizacion`, `version`, derivaciones, respuesta y `sugerencias`, ver "Contrato central"). UUID inexistente → 404; no hay 404 por "recurso ajeno" (mesa compartida).
+**`GET /consultas/{id}`** → 200 `ConsultaDetalle` (incluye `asunto`, `texto_original`, `texto_anonimizado`, `anonimizacion`, `version`, derivaciones, respuesta y `sugerencias`, ver "Contrato central"). UUID inexistente → 404; no hay 404 por "recurso ajeno" (mesa compartida).
 
 | Código | HTTP | Cuándo |
 |---|---|---|
 | `FECHA_PROBLEMA_FUTURA` | 422 | `fecha_problema` posterior a hoy (hora Argentina); también si lo frena el CHECK de la base |
+| `ASUNTO_CON_DATOS_PERSONALES` | 422 | Se detectó algún dato personal en el asunto; no se registra la consulta |
 | `CANAL_INVALIDO` | 422 | Canal inexistente o inactivo |
 | `AREA_INVALIDA` | 422 | Área inexistente o inactiva |
 | `MODULO_INVALIDO` | 422 | Módulo inexistente o inactivo |

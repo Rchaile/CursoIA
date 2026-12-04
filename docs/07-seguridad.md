@@ -55,6 +55,8 @@ Implementación: `backend/app/modules/anonimizacion/service.py` (T-15). Reglas p
 
 **Respuesta final y conocimiento (T-21).** La respuesta final que escribe el operador puede tener datos del afiliado: se guarda tal cual (como `texto_original`), solo la ven OPERADOR y SUPERVISOR, y nunca va a logs ni auditoría. Lo que pasa a `conocimiento` (que después va a prompts y embeddings) se re-anonimiza en `conocimiento.service.proponer`; si no queda completo, el caso no se crea.
 
+**Asunto de la consulta.** Título corto que se muestra en la bandeja. Regla estricta: si el anonimizador detecta cualquier dato personal en el asunto (`completo=False` o algo reemplazado), `POST /consultas` responde 422 `ASUNTO_CON_DATOS_PERSONALES` y no registra la consulta; así el asunto se guarda siempre sin datos ni marcadores y nunca va a logs, auditoría ni al prompt. Limitación: la red es de regex (ADR-014) y un nombre sin contexto puede no detectarse; por eso la ayuda del formulario le pide al operador que no incluya datos del afiliado.
+
 Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportaciones.
 
 ## Autenticación y sesión

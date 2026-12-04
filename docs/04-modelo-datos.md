@@ -155,6 +155,7 @@ CREATE TABLE consultas (
   fecha_problema date NOT NULL CHECK (fecha_problema <= current_date),
   canal_id smallint NOT NULL REFERENCES catalogos(id),
   solicitante text NOT NULL, area_id smallint NOT NULL REFERENCES catalogos(id),
+  asunto varchar(120),                       -- título corto, SOLO anonimizado (migración 0006); NULL en filas previas
   modulo_id smallint NOT NULL REFERENCES modulos(id),
   texto_original text NOT NULL,              -- sensible; nunca a la IA ni a logs
   texto_anonimizado text,
