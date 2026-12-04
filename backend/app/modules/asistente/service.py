@@ -51,6 +51,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -58,6 +59,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflicto
+from app.modules.documentacion.service import versiones_actuales
 from app.gateway_ia import Generacion, IAError, Mensaje, obtener_gateway
 from app.modules.anonimizacion.service import anonimizar, marcar_sospechosos
 from app.modules.asistente import prompt as P
@@ -528,6 +530,7 @@ def _persistir(session: Session, consulta_id: uuid.UUID, r: _Resultado, usuario_
                 conocimiento_id=None if es_fragmento else f.hallazgo.id,
                 relevancia=_decimal(min(max(f.hallazgo.score, 0.0), 1.0)),
                 citada_por_modelo=f.ref in citadas,
+                ref=f.ref,
                 creado_por=usuario_id,
             )
         )
@@ -608,8 +611,20 @@ def _respuesta(
 
 
 # ---------------------------------------------------------------------------- detalle de la consulta
-def sugerencias_de_consulta(session: Session, consulta_id: uuid.UUID) -> list[SugerenciaDetalle]:
-    """Para `GET /consultas/{id}` (lo llama `consultas.service`). Más reciente primero."""
+def _vigente_en(md: dict[str, Any], fecha: date | None) -> bool | None:
+    """Determinístico (SQL/Python, sin LLM): la vigencia de la versión contiene la fecha del problema."""
+    desde, hasta = md.get("vigencia_desde"), md.get("vigencia_hasta")
+    if fecha is None or desde is None:
+        return None
+    return desde <= fecha and (hasta is None or fecha <= hasta)
+
+
+def sugerencias_de_consulta(
+    session: Session, consulta_id: uuid.UUID, fecha_problema: date | None = None
+) -> list[SugerenciaDetalle]:
+    """Para `GET /consultas/{id}` (lo llama `consultas.service`). Más reciente primero.
+
+    `ref` sale de la columna `fuentes_citadas.ref` (NULL en filas previas a la migración 0005)."""
     sugerencias = session.scalars(
         select(Sugerencia)
         .where(Sugerencia.consulta_id == consulta_id)
@@ -623,17 +638,26 @@ def sugerencias_de_consulta(session: Session, consulta_id: uuid.UUID) -> list[Su
         .order_by(FuenteCitada.relevancia.desc().nulls_last(), FuenteCitada.id)
     ).all()
     metadatos = _metadatos_fragmentos(session, {f.fragmento_id for f in fuentes if f.fragmento_id})
+    actuales = versiones_actuales(session, {m["version_id"] for m in metadatos.values()})
     por_sugerencia: dict[uuid.UUID, list[FuenteCitadaDetalle]] = {}
     for f in fuentes:
         md = metadatos.get(f.fragmento_id) if f.fragmento_id else None
+        extra: dict[str, Any] = {}
+        if md:
+            extra = {
+                "version_actual": actuales.get(md["version_id"]),
+                "vigente_a_la_fecha": _vigente_en(md, fecha_problema),
+            }
         por_sugerencia.setdefault(f.sugerencia_id, []).append(
             FuenteCitadaDetalle(
+                ref=f.ref,
                 tipo="FRAGMENTO" if f.fragmento_id else "CONOCIMIENTO",
                 fragmento_id=f.fragmento_id,
                 conocimiento_id=f.conocimiento_id,
                 relevancia=float(f.relevancia) if f.relevancia is not None else None,
                 citada_por_modelo=f.citada_por_modelo,
                 **(md or {}),
+                **extra,
             )
         )
     return [
@@ -660,12 +684,13 @@ def _metadatos_fragmentos(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UU
     Fragmentos, versiones y documentos son de `documentacion` (sin función de servicio)."""
     if not ids:
         return {}
-    from app.modules.documentacion.models import Documento, DocumentoVersion, Fragmento
+    from app.modules.documentacion.models import Documento, DocumentoVersion, Fragmento, Seccion
 
     filas = session.execute(
         select(
             Fragmento.id,
             Documento.titulo,
+            Seccion.nombre.label("seccion"),
             DocumentoVersion.id.label("version_id"),
             DocumentoVersion.numero,
             DocumentoVersion.vigencia_desde,
@@ -673,11 +698,13 @@ def _metadatos_fragmentos(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UU
         )
         .join(DocumentoVersion, DocumentoVersion.id == Fragmento.version_id)
         .join(Documento, Documento.id == DocumentoVersion.documento_id)
+        .join(Seccion, Seccion.id == Documento.seccion_id)
         .where(Fragmento.id.in_(ids))
     ).all()
     return {
         f.id: {
             "documento": f.titulo,
+            "seccion": f.seccion,
             "version": f.numero,
             "version_id": f.version_id,
             "vigencia_desde": f.vigencia_desde,

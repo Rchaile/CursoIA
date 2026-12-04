@@ -8,7 +8,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, Enum, ForeignKey, Integer, Numeric, Text, Uuid, text
+from sqlalchemy import Boolean, CheckConstraint, Enum, ForeignKey, Integer, Numeric, String, Text, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,11 +59,13 @@ class FuenteCitada(ColumnasTrazabilidad, Base):
             "(fragmento_id IS NULL) <> (conocimiento_id IS NULL)",
             name="fragmento_xor_conocimiento",
         ),
+        CheckConstraint("ref IS NULL OR ref ~ '^[FC][0-9]+$'", name="ref_formato"),
     )
 
     id: Mapped[uuid.UUID] = pk_uuid()
     sugerencia_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("sugerencias.id"))
     fragmento_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("fragmentos.id"))
     conocimiento_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("conocimiento.id"))
+    ref: Mapped[str | None] = mapped_column(String(8))  # F1.. / C1.. del prompt; NULL en filas previas a 0005
     relevancia: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
     citada_por_modelo: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))

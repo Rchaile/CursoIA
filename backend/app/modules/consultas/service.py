@@ -381,7 +381,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             operador_id=respuesta.operador_id,
             fecha_envio=respuesta.fecha_envio,
         ),
-        sugerencias=sugerencias_de_consulta(session, consulta.id),
+        sugerencias=sugerencias_de_consulta(session, consulta.id, consulta.fecha_problema),
     )
 
 

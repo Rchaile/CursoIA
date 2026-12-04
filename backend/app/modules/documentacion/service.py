@@ -556,3 +556,40 @@ def dar_de_baja_version(
         raise
     session.refresh(version)
     return VersionResumen.model_validate(version)
+
+
+def listar_modulos_activos(session: Session) -> list[tuple[int, str, str]]:
+    """Módulos activos `(id, codigo, nombre)` ordenados por nombre (catálogo para formularios)."""
+    from app.modules.documentacion.models import Modulo
+
+    filas = session.execute(
+        select(Modulo.id, Modulo.codigo, Modulo.nombre)
+        .where(Modulo.activo.is_not(False))
+        .order_by(Modulo.nombre, Modulo.id)
+    ).all()
+    return [(f.id, f.codigo, f.nombre) for f in filas]
+
+
+def versiones_actuales(session: Session, version_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Por cada versión, el número de la versión más nueva indexada de su documento (RF-11).
+
+    Misma definición que el recuperador: estados `INDEXADA` o `VIGENCIA_CERRADA`."""
+    if not version_ids:
+        return {}
+    from sqlalchemy.orm import aliased
+
+    from app.modules.documentacion.models import DocumentoVersion
+
+    otra = aliased(DocumentoVersion)
+    actual = (
+        select(func.max(otra.numero))
+        .where(
+            otra.documento_id == DocumentoVersion.documento_id,
+            otra.estado.in_([EstadoVersion.INDEXADA, EstadoVersion.VIGENCIA_CERRADA]),
+        )
+        .scalar_subquery()
+    )
+    filas = session.execute(
+        select(DocumentoVersion.id, actual).where(DocumentoVersion.id.in_(version_ids))
+    ).all()
+    return {f[0]: f[1] for f in filas if f[1] is not None}

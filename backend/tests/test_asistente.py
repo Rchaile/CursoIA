@@ -904,6 +904,18 @@ def test_http_post_y_detalle_con_sugerencias(conn, sesion, mundo, monkeypatch, c
         sugerencias[0]["fuentes"][0]["documento"] == "Manual de Circuitos SIA"
         and sugerencias[0]["fuentes"][0]["version"] == 1
     )
+    # Al reabrir: misma semántica que el POST (ref, sección, versión actual, vigencia a la fecha).
+    f0 = sugerencias[0]["fuentes"][0]
+    assert f0["ref"] == cuerpo["fuentes"][0]["ref"] == "F1"
+    assert f0["seccion"] == cuerpo["fuentes"][0]["seccion"]
+    assert f0["version_actual"] == cuerpo["fuentes"][0]["version_actual"] == 2
+    assert f0["vigente_a_la_fecha"] is True  # 2025-08-10 dentro de 2025-01-01/2025-12-31
+    assert conn.scalar(text("SELECT ref FROM fuentes_citadas WHERE fragmento_id = :f"), {"f": m.f1}) == "F1"
+    # Fila previa a la migración 0005: ref NULL -> el detalle devuelve ref null.
+    conn.execute(text("UPDATE fuentes_citadas SET ref = NULL WHERE fragmento_id = :f"), {"f": m.f1})
+    with TestClient(_app(mundo.operador, sesion)) as c2:
+        viejo = c2.get(f"/api/v1/consultas/{cid}").json()["sugerencias"][0]["fuentes"][0]
+    assert viejo["ref"] is None and viejo["version_actual"] == 2
     _sin_sensibles(r1.text, r2.text, r3.text, caplog.text)
 
 
@@ -911,3 +923,11 @@ def test_validar_citas_compuestas_y_sin_tope_de_digitos():
     r = P.validar_citas("Adjuntá F-60 [F1, F9]. Ver [F1000] y [c2 y F1].", ["F1", "C2"])
     assert r.texto == "Adjuntá F-60 [F1]. Ver y [C2] [F1]."
     assert r.validas == ("F1", "C2") and (r.total, r.invalidas) == (5, 2)
+
+
+def test_vigente_en_determinístico_y_refs_por_orden(sesion):
+    md = {"vigencia_desde": date(2025, 1, 1), "vigencia_hasta": date(2025, 12, 31)}
+    assert service._vigente_en(md, date(2025, 8, 10)) is True
+    assert service._vigente_en(md, date(2026, 1, 1)) is False
+    assert service._vigente_en({"vigencia_desde": date(2025, 1, 1)}, date(2030, 1, 1)) is True
+    assert service._vigente_en(md, None) is None

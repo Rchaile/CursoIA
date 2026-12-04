@@ -14,6 +14,7 @@ from app.core.errors import registrar_manejadores
 from app.core.logging import RequestIdMiddleware, configurar_logging
 from app.core.salud import router as salud_router
 from app.gateway_ia import cerrar_gateway
+from app.modules.administracion.router import router as administracion_router
 from app.modules.asistente.router import router as asistente_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.consultas.router import router as consultas_router
@@ -62,3 +63,4 @@ app.include_router(documentacion_router, prefix=PREFIJO_API)
 app.include_router(auditoria_router, prefix=PREFIJO_API)
 app.include_router(consultas_router, prefix=PREFIJO_API)
 app.include_router(asistente_router, prefix=PREFIJO_API)
+app.include_router(administracion_router, prefix=PREFIJO_API)

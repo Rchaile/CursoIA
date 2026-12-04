@@ -63,6 +63,7 @@ class SugerenciaRespuesta(BaseModel):
 
 
 class FuenteCitadaDetalle(BaseModel):
+    ref: str | None = None
     tipo: Literal["FRAGMENTO", "CONOCIMIENTO"]
     fragmento_id: uuid.UUID | None
     conocimiento_id: uuid.UUID | None
@@ -73,6 +74,9 @@ class FuenteCitadaDetalle(BaseModel):
     version_id: uuid.UUID | None = None
     vigencia_desde: date | None = None
     vigencia_hasta: date | None = None
+    seccion: str | None = None
+    version_actual: int | None = None
+    vigente_a_la_fecha: bool | None = None
 
 
 class SugerenciaDetalle(BaseModel):
