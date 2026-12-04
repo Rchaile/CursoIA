@@ -17,12 +17,13 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador, Supervisor (todas, mesa compartida) | Bandeja paginada. Ver "Consultas" | ✅ |
 | `GET /consultas/{id}` | Operador, Supervisor | Detalle con sugerencias, derivaciones y respuesta | ✅ |
 | `POST /consultas/{id}/sugerencias` | Operador | Generar sugerencia (RAG). Rate limit 10/min | ✅ |
-| `PATCH /consultas/{id}/sugerencias/{sid}` | Operador | `{accion: ACEPTAR\|DESCARTAR, motivo?}` | ✅ |
-| `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` | Operador | Revisión manual EX-08: `{texto_revisado}` | ✅ |
-| `POST /consultas/{id}/derivaciones` | Operador | `{area_destino_id, motivo}` → `DERIVADA` | ✅ |
-| `PATCH /consultas/{id}/derivaciones/{did}` | Operador | `{respuesta_nivel_2, observacion?}` → `EN_ANALISIS` | ✅ |
-| `POST /consultas/{id}/respuesta` | Operador | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?}` → `RESPONDIDA` | ✅ |
-| `POST /consultas/{id}/cierre` | Operador | → `CERRADA` | ✅ |
+| `PATCH /consultas/{id}/sugerencias/{sid}` | Operador | `{accion: ACEPTAR\|DESCARTAR, motivo?, version_esperada?}`. Ver "Resolución" | ✅ |
+| `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` | Operador | Revisión manual EX-08: `{texto_revisado, version_esperada?}` | ✅ |
+| `PATCH /consultas/{id}/anonimizacion` | Operador | Revisión manual de la entrada incompleta: `{texto_revisado, version_esperada?}` → `EN_ANALISIS` | ✅ |
+| `POST /consultas/{id}/derivaciones` | Operador | `{area_destino_id, motivo, version_esperada?}` → `DERIVADA` | ✅ |
+| `PATCH /consultas/{id}/derivaciones/{did}` | Operador | `{respuesta_nivel_2, observacion?, version_esperada?}` → `EN_ANALISIS` | ✅ |
+| `POST /consultas/{id}/respuesta` | Operador | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?, version_esperada?}` → `RESPONDIDA` | ✅ |
+| `POST /consultas/{id}/cierre` | Operador | Cuerpo opcional `{version_esperada?}` → `CERRADA` | ✅ |
 | `PATCH /consultas/{id}/clasificacion` | Supervisor | `{tipo_id, categoria_id}` | ◐ |
 | `POST /documentos` | Referente | JSON `{seccion_id, tipo_documento_id, titulo}` → 201. Ver "Documentación" | ✅ |
 | `POST /documentos/{id}/versiones` | Referente | multipart: `archivo` + `vigencia_desde`, `vigencia_hasta?` → 201 con `version_cerrada_id` | ✅ |
@@ -46,7 +47,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `canal`, `area`, `marca`, `area_nivel2` | `catalogos` con `tipo` = `CANAL`, `AREA`, `MARCA_RESOLUCION`, `AREA_NIVEL2` |
 | `modulo` | `modulos` |
 
-Respuesta 200: solo activos, ordenados por `nombre`: `[{ "id": 1, "codigo": "TELEFONO", "nombre": "Teléfono" }]`. Son los `canal_id`, `area_id` y `modulo_id` de `POST /consultas` (y `area_destino_id` de derivaciones = `area`). Tipo desconocido (el segmento es sensible a mayúsculas) → 404 `NO_ENCONTRADO` con mensaje en español que lista los tipos válidos.
+Respuesta 200: solo activos, ordenados por `nombre`: `[{ "id": 1, "codigo": "TELEFONO", "nombre": "Teléfono" }]`. Son los `canal_id`, `area_id` y `modulo_id` de `POST /consultas` (y `area_destino_id` de derivaciones = `area_nivel2`, docs/04; corregido en T-21). Tipo desconocido (el segmento es sensible a mayúsculas) → 404 `NO_ENCONTRADO` con mensaje en español que lista los tipos válidos.
 
 ## Sesión (T-08, HU-01)
 Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `require_sesion` y `require_perfil`). Cookie y reglas de sesión en docs/07.
@@ -84,7 +85,7 @@ Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `requi
 | `LOGIN_NO_DISPONIBLE` | 503 | EX-04: el login institucional no responde (timeout `LOGIN_TIMEOUT_S`, default 3 s) al ingresar, o al revalidar una vez vencida la gracia (docs/07) |
 
 ## Consultas (T-16, HU-02)
-Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa compartida** (docs/07): cualquier OPERADOR ve la bandeja completa y cualquier detalle; el SUPERVISOR solo lee; el resto de los perfiles recibe 403 `SIN_PERMISO`. Las escrituras exigen `X-Requested-With`. Las sugerencias están implementadas (T-18, ver "Contrato central"); derivaciones, respuesta y cierre siguen pendientes.
+Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa compartida** (docs/07): cualquier OPERADOR ve la bandeja completa y cualquier detalle; el SUPERVISOR solo lee; el resto de los perfiles recibe 403 `SIN_PERMISO`. Las escrituras exigen `X-Requested-With`. Las sugerencias están implementadas (T-18, ver "Contrato central"); la resolución, la derivación y el cierre, en T-21 (ver "Resolución, derivación y cierre").
 
 **`POST /consultas`** (solo OPERADOR) → 201 `ConsultaDetalle`. Sin campos extra.
 | Campo | Regla |
@@ -163,6 +164,59 @@ Notas del contrato:
 | (429) | 429 | Rate limit: pendiente (T-25) |
 
 **`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `ref` (`F1..` fragmentos / `C1..` casos; igual que en el prompt y en el POST, guardado en `fuentes_citadas.ref`; `null` en sugerencias anteriores a la migración 0005), `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `seccion`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`, `version_actual` (número de la versión más nueva indexada del documento, RF-11; el front avisa si difiere de `version`) y `vigente_a_la_fecha` (determinístico: la vigencia de la versión contiene la `fecha_problema` de la consulta). Para casos de conocimiento esos campos van `null`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
+
+## Resolución, derivación y cierre (T-21; CP-06, HU-05, HU-15, HU-17..19, EX-07, EX-08)
+Implementado en `app/modules/consultas/` (router y servicio). Usa `asistente.service` para la tabla `sugerencias`, `conocimiento.service.proponer` para el caso de conocimiento y `administracion.service` para los catálogos.
+
+**Reglas comunes.** Solo OPERADOR (mesa compartida; SUPERVISOR, REFERENTE, ADMIN y AUDITOR → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`), `X-Requested-With` obligatorio, cuerpo sin campos extra (un 422 nunca devuelve el texto recibido). **`version_esperada`** (entero ≥ 1, opcional, en el cuerpo): la `version` del detalle que tiene la pantalla; si no coincide → 409 `CONFLICTO_CONCURRENTE` y no cambia nada. Se recomienda que el front la mande siempre; sin ella, la transición igual se protege con `UPDATE ... WHERE estado AND version` leídos en el mismo pedido. Todas responden **`ConsultaDetalle`** actualizado (201 en los `POST` que crean fila: derivación y respuesta; 200 en el resto). UUID de consulta, sugerencia o derivación inexistente o que no es de esa consulta → 404. Textos libres (`motivo`, `observacion`, `respuesta_nivel_2`, `texto`): 1–2000 caracteres los motivos y la observación, 1–10000 los textos; se recortan espacios; NUL rechazado.
+
+| Endpoint | Estado de la consulta | Efecto |
+|---|---|---|
+| `PATCH .../sugerencias/{sid}` `ACEPTAR` | `EN_ANALISIS` | Sugerencia `GENERADA` → `ACEPTADA`. Debe tener texto, no ser EX-01 y estar revisada (EX-08). `motivo` no se admite (422 `DATOS_INVALIDOS`). La consulta no cambia de estado |
+| `PATCH .../sugerencias/{sid}` `DESCARTAR` | `EN_ANALISIS`, `PENDIENTE_SUGERENCIA` (sugerencia sin texto, ADR-016) o `REVISION_ANONIMIZACION` | Sugerencia `GENERADA`/`ACEPTADA` → `DESCARTADA`; `motivo` opcional (se guarda en `motivo_descarte`). En `REVISION_ANONIMIZACION` solo se puede descartar la sugerencia EX-08 sin revisar (otra → 409 `SUGERENCIA_NO_DISPONIBLE`): cuenta como "operador revisa" (decisión de la desarrolladora, 2026-12-04), la consulta pasa a `EN_ANALISIS` y el texto marcado se borra (`texto = null`), sin liberarse |
+| `PATCH .../sugerencias/{sid}/anonimizacion` | `REVISION_ANONIMIZACION` (por EX-08) | Ver "Revisión EX-08" |
+| `PATCH .../anonimizacion` | `REVISION_ANONIMIZACION` por entrada incompleta (`anonimizacion.completa = false`) | Ver "Revisión de la entrada" |
+| `POST .../derivaciones` | `EN_ANALISIS`, `PENDIENTE_SUGERENCIA` | → `DERIVADA`. `area_destino_id` = ítem activo de `area_nivel2` |
+| `PATCH .../derivaciones/{did}` | `DERIVADA` | Registra `respuesta_nivel_2`, `observacion` y `fecha_retorno` → `EN_ANALISIS` |
+| `POST .../respuesta` | `EN_ANALISIS`; desde `PENDIENTE_SUGERENCIA` solo `origen = MANUAL` | → `RESPONDIDA`. Ver "Respuesta final" |
+| `POST .../cierre` | `RESPONDIDA` | → `CERRADA` y `fecha_cierre` |
+
+**Revisión EX-08.** `texto_revisado` no puede conservar marcas `⟦` `⟧` (422 `MARCAS_SIN_RESOLVER`). Se re-anonimiza (modo salida, contra el texto original de la consulta): si sigue sin ser seguro → 422 `ANONIMIZACION_INSEGURA` y no se guarda ni se libera nada. Si es seguro, se guarda el texto **re-anonimizado** en lugar del marcado (el marcado no se conserva en ningún lado), `anonimizacion_ok = true` y la consulta pasa a `EN_ANALISIS`. La sugerencia debe estar `GENERADA`, sin revisar y con texto (si no, 409 `SUGERENCIA_NO_DISPONIBLE` o `SUGERENCIA_SIN_TEXTO`).
+
+**Revisión de la entrada (decisión de la desarrolladora, 2026-12-04).** Destraba la consulta que quedó en `REVISION_ANONIMIZACION` porque la anonimización de entrada fue incompleta (sin sugerencia, docs/07). El operador corrige el texto anonimizado; mismas reglas que la revisión EX-08 (`MARCAS_SIN_RESOLVER`, re-anonimización en modo salida contra `texto_original`, 422 `ANONIMIZACION_INSEGURA` sin cambios). Si queda seguro: `texto_anonimizado` = texto re-anonimizado (el anterior no se conserva), `anonimizacion.completa = true`, `motivos = []` y la consulta pasa a `EN_ANALISIS` (transición existente). Desde ahí se resuelve a mano (`MANUAL`) o se deriva; no se pide sugerencia (la IA solo se admite desde `ABIERTA`/`PENDIENTE_SUGERENCIA`). Si la consulta no está en ese caso (otro estado, o `REVISION_ANONIMIZACION` por EX-08) → 409 `TRANSICION_INVALIDA`. Auditoría `ANONIMIZACION_REVISADA` con entidad `consulta`.
+
+**Respuesta final.** El `texto` es el que el operador envía al solicitante (HU-15: se guarda y se puede copiar); puede tener datos del afiliado, por eso se guarda tal cual en `respuestas_finales.texto` (como `texto_original`), lo ven solo OPERADOR y SUPERVISOR y nunca va a logs, auditoría, prompts ni embeddings.
+
+| `origen` | `sugerencia_id` | Marca | `motivo` | Otros efectos |
+|---|---|---|---|---|
+| `ACEPTADA` | Obligatoria; utilizable (con texto, no EX-01, revisada, `GENERADA`/`ACEPTADA`). `texto` igual al de la sugerencia (sin espacios de los bordes) | Ninguna; `CONTROL_SUPERVISOR` automática si la sugerencia tuvo `BAJA_CONFIANZA` | Opcional | Sugerencia → `ACEPTADA`. No propone conocimiento (docs/06) |
+| `CORREGIDA` | Ídem; `texto` distinto del de la sugerencia | Ídem | Opcional | Sugerencia → `CORREGIDA`. Propone conocimiento |
+| `MANUAL` | No se admite | Obligatoria: `SIN_DOCUMENTACION` (HU-17), `RESOLUCION_MANUAL` (HU-18) o `FUERA_DE_ALCANCE` | **Obligatorio** | Las sugerencias `GENERADA`/`ACEPTADA` de la consulta → `DESCARTADA`. Propone conocimiento |
+| `NIVEL_2` | No se admite | `RESOLUCION_NIVEL_2`, automática (HU-19) | Opcional (el motivo está en la derivación) | Exige un retorno de Nivel 2 registrado. Propone conocimiento |
+
+- **EX-07 (CP-05):** si la sugerencia usada tiene el aviso `BAJA_CONFIANZA`, hace falta `confirmo_baja_confianza: true` (si no, 422 `CONFIRMACION_REQUERIDA`, campo `confirmo_baja_confianza`) y la respuesta queda con la marca `CONTROL_SUPERVISOR`.
+- `marca_codigo` se puede omitir cuando es automática; si se manda, debe coincidir con la que corresponde (si no, 422 `MARCA_INVALIDA`). Se valida contra el catálogo `marca` activo.
+- **Conocimiento (CP-06, docs/06 "Aprendizaje"):** con `CORREGIDA`, `MANUAL` y `NIVEL_2` se crea un caso en `PENDIENTE_APROBACION` (autor = el operador que registra la respuesta) con `consultas.texto_anonimizado` y el texto de la respuesta, **ambos re-anonimizados** por `conocimiento.service.proponer`. Si alguno no queda seguro, el caso **no se crea** (falla cerrada), la respuesta se registra igual y la auditoría lo indica (`conocimiento: ANONIMIZACION_INCOMPLETA`). La aprobación y la indexación son de T-23.
+
+**En `ConsultaDetalle` (T-21):** cada derivación suma `area_destino_codigo`; `respuesta` suma `conocimiento_estado` (estado del caso propuesto, `null` si no se propuso). `sugerencias[].estado` refleja la acción del operador.
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `TRANSICION_INVALIDA` | 409 | El estado de la consulta no admite la acción (incluye responder desde `PENDIENTE_SUGERENCIA` con un origen distinto de `MANUAL`, o una segunda respuesta) |
+| `CONFLICTO_CONCURRENTE` | 409 | `version_esperada` distinta o la consulta/sugerencia/derivación cambió en el medio |
+| `SUGERENCIA_EN_REVISION` | 409 | Usar o aceptar una sugerencia EX-08 sin revisar |
+| `SUGERENCIA_SIN_TEXTO` | 409 | Sugerencia sin texto (ADR-016) o EX-01 |
+| `SUGERENCIA_NO_DISPONIBLE` | 409 | La sugerencia ya fue aceptada/descartada/corregida o ya revisada |
+| `DERIVACION_YA_RESPONDIDA` | 409 | La derivación ya tiene retorno |
+| `AREA_DESTINO_INVALIDA` | 422 | `area_destino_id` no es un ítem activo de `area_nivel2` |
+| `ORIGEN_INCONSISTENTE` | 422 | Falta o sobra `sugerencia_id`, el texto no corresponde al origen, o `NIVEL_2` sin retorno |
+| `MARCA_INVALIDA` | 422 | Marca faltante (manual), que no corresponde al origen, o inexistente/inactiva |
+| `MOTIVO_OBLIGATORIO` | 422 | Resolución manual sin motivo |
+| `CONFIRMACION_REQUERIDA` | 422 | EX-07 sin `confirmo_baja_confianza: true` |
+| `MARCAS_SIN_RESOLVER` | 422 | El texto revisado (EX-08 o entrada) conserva `⟦…⟧` |
+| `ANONIMIZACION_INSEGURA` | 422 | El texto revisado sigue sin ser seguro tras re-anonimizar |
+
+Auditoría (misma transacción, solo códigos; docs/07): `SUGERENCIA_ACEPTADA`, `SUGERENCIA_DESCARTADA`, `ANONIMIZACION_REVISADA`, `CONSULTA_DERIVADA`, `RETORNO_NIVEL2_REGISTRADO`, `RESPUESTA_REGISTRADA`, `CONOCIMIENTO_PROPUESTO`, `CONSULTA_CERRADA`, más `CONSULTA_ESTADO_CAMBIADO` en cada transición (salvo el cierre, que usa una sola fila `CONSULTA_CERRADA`).
 
 ## Paginación
 Los listados paginados reciben `pagina` (≥ 1, default 1) y `tamano` (1–100, default 50) y devuelven `{ "items": [...], "total": n, "pagina": p, "tamano": t }`. Un `tamano` fuera de rango → 422 (no se recorta en silencio ni da 500). Implementado en `GET /auditoria` (T-09) y `GET /documentos` (T-12).

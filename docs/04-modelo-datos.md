@@ -62,6 +62,12 @@ stateDiagram-v2
 
 Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consultas/service.py`; toda transición inválida → HTTP 409.
 
+**Disparadores de las transiciones de resolución (T-21, contrato en docs/05 "Resolución, derivación y cierre").** `REVISION_ANONIMIZACION → EN_ANALISIS`: el operador guarda una revisión segura de la sugerencia EX-08, **o** la descarta (el texto marcado se borra, `texto = NULL`, y no se libera), **o** —si el estado vino de la entrada incompleta— guarda una revisión segura del texto anonimizado de la consulta (`texto_anonimizado` reemplazado, `entidades_detectadas.completo = true` y `revisada_manualmente = true`). `EN_ANALISIS`/`PENDIENTE_SUGERENCIA → DERIVADA`: derivación a un área `AREA_NIVEL2`. `DERIVADA → EN_ANALISIS`: retorno de Nivel 2. `EN_ANALISIS → RESPONDIDA`: respuesta final con cualquier origen; `PENDIENTE_SUGERENCIA → RESPONDIDA`: solo origen `MANUAL`. `RESPONDIDA → CERRADA`: cierre (fija `fecha_cierre`).
+
+**Estado de la sugerencia (T-21):** `GENERADA → ACEPTADA` (aceptar, o responder con origen `ACEPTADA`); `GENERADA`/`ACEPTADA → CORREGIDA` (responder con origen `CORREGIDA`); `GENERADA`/`ACEPTADA → DESCARTADA` (descartar, o resolución `MANUAL`, que descarta las pendientes de la consulta). `CORREGIDA` y `DESCARTADA` son finales. Cada cambio usa `UPDATE ... WHERE estado IN (esperados)` (0 filas → 409).
+
+**Marcas por origen (T-21):** `MANUAL` → `SIN_DOCUMENTACION`, `RESOLUCION_MANUAL` o `FUERA_DE_ALCANCE` (elegida, con motivo obligatorio); `NIVEL_2` → `RESOLUCION_NIVEL_2` (automática); `ACEPTADA`/`CORREGIDA` → ninguna, salvo `CONTROL_SUPERVISOR` automática si la sugerencia tuvo `BAJA_CONFIANZA` (EX-07). `respuestas_finales` no tiene versión anonimizada del texto: lo anonimizado vive en `conocimiento` (`pregunta_anonimizada`, `respuesta`), que se crea con origen `CORREGIDA`, `MANUAL` o `NIVEL_2` (docs/06).
+
 ## Tablas
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;

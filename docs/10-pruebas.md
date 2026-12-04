@@ -33,8 +33,8 @@ Usuarios del login mock (contraseña única de demo en `.env`, no en el repo):
 | CP-02 | Funcional | Fecha 2025-08-10 sobre manual con v1 y v2 | Cita v1 y advierte versión actual v2 | pytest (recuperador) | ✅ |
 | CP-03 | Funcional | Consulta sin documentación relacionada | `sin_informacion=true`; habilita manual/derivar | pytest (mock gateway) | ✅ |
 | CP-04 | Funcional | Ollama apagado o lento | `PENDIENTE_SUGERENCIA`; circuito abre tras 3 fallos | pytest (mock timeout) | ✅ |
-| CP-05 | Funcional | Confianza bajo umbral | Aviso + `requiere_confirmacion`; marca Control de supervisor | pytest | ◐ |
-| CP-06 | Funcional | Derivar a Nivel 2 y registrar retorno | `DERIVADA` → `EN_ANALISIS` → respuesta `NIVEL_2` → conocimiento pendiente | pytest | ✅ |
+| CP-05 | Funcional | Confianza bajo umbral | Aviso + `requiere_confirmacion`; marca Control de supervisor | pytest (`test_asistente`, `test_consultas_api`: confirmación y marca en T-21; la bandeja de control posterior sigue ◐) | ✅ |
+| CP-06 | Funcional | Derivar a Nivel 2 y registrar retorno | `DERIVADA` → `EN_ANALISIS` → respuesta `NIVEL_2` → conocimiento pendiente | pytest (`test_consultas_api.py`, T-21) | ✅ |
 | CP-07 | Funcional | Aprobar y rechazar | Aprobado se indexa y aparece como `[C1]`; rechazado no | pytest + manual | ✅ |
 | CP-08 | Funcional | Vigencia superpuesta / escaneo ilegible | 409 por solapamiento; `PARA_REVISION` | pytest | ✅ |
 | CP-09 | Permisos | Control de acceso por perfil sobre consultas (mesa compartida): REFERENTE, ADMIN y AUDITOR; supervisor que intenta actuar; detalle de otra consulta; consulta inexistente | REFERENTE, ADMIN y AUDITOR → 403 + auditoría `ACCESO_DENEGADO`; supervisor que actúa → 403; detalle de otra consulta → 200; inexistente → 404 | pytest | ✅ |
