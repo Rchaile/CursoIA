@@ -181,6 +181,7 @@ CREATE TABLE fuentes_citadas (
   sugerencia_id uuid NOT NULL REFERENCES sugerencias(id),
   fragmento_id uuid REFERENCES fragmentos(id),
   conocimiento_id uuid REFERENCES conocimiento(id),
+  ref varchar(8),  -- T-19 (migración 0005): F1.. / C1.. del prompt; NULL en filas previas. CHECK ref ~ '^[FC][0-9]+$'
   relevancia numeric(4,3), citada_por_modelo boolean NOT NULL DEFAULT false,
   CHECK ((fragmento_id IS NULL) <> (conocimiento_id IS NULL))
 );

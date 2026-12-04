@@ -3,7 +3,7 @@
 **Hoy:** miércoles 2/12/2026 · **Entrega:** domingo 6/12/2026.
 Cuatro días y medio: la prioridad es tener el **flujo central desplegado temprano** (día 2) y después sumar. Lo que no entre se documenta como pendiente.
 
-> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-13 salvo T-14, y T-15 a T-18). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
+> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-13 salvo T-14, y T-15 a T-19). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
 
 > Regla de corte: al final de cada día la rama `main` debe estar desplegable y desplegada. Commits pequeños durante todo el día (la cátedra desaprueba un repo con un solo commit).
 
@@ -26,9 +26,9 @@ Cuatro días y medio: la prioridad es tener el **flujo central desplegado tempra
 
 ## Día 2 · Vie 4/12 — Flujo central (lo más importante)
 - [x] `anonimizacion` con regex (DNI, CUIL, afiliado, matrícula, teléfono, email, nombre por disparadores). Tests CP-11. → `feat(anonimizacion): reglas de entrada y salida`
-- [ ] (parcial: backend hecho, T-16; Pantallas 1, 1b y 2 pendientes, T-19) `consultas`: registrar, bandeja, detalle, máquina de estados. Pantallas 1, 1b, 2. → `feat(consultas): registro y bandeja`
+- [x] `consultas`: registrar, bandeja, detalle, máquina de estados. Pantallas 1, 1b, 2. → `feat(consultas): registro y bandeja`
 - [x] `recuperador` pgvector con filtro de vigencia + RRF; EX-06 y RF-11. Test CP-02. → `feat(recuperador): búsqueda híbrida con vigencia`
-- [ ] (parcial: backend hecho, T-18; Pantallas 3 y 3b pendientes, T-19) `asistente`: prompt, validación de citas, confianza, avisos, EX-01/03/08/10. Pantallas 3 y 3b. → `feat(asistente): sugerencia RAG con citas`
+- [x] `asistente`: prompt, validación de citas, confianza, avisos, EX-01/03/08/10. Pantallas 3 y 3b. → `feat(asistente): sugerencia RAG con citas`
 - [ ] **Desplegar en el VPS** y probar el recorrido con datos sintéticos. → `infra: despliegue en VPS`
 
 ## Día 3 · Sáb 5/12 — Resolución, aprendizaje y pulido

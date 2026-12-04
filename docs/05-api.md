@@ -12,7 +12,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `POST /sesion` | Público | `{usuario, password}` → delega en API login → 200 `SesionYo` + cookie. Ver "Sesión" | ✅ |
 | `GET /sesion/yo` | Todos | Usuario, perfil, menú permitido (`SesionYo`) | ✅ |
 | `DELETE /sesion` | Todos | Logout, idempotente (204) | ✅ |
-| `GET /catalogos/{tipo}` | Todos | Catálogos activos (canal, área, marca, área Nivel 2…) | ✅ |
+| `GET /catalogos/{tipo}` | Todos | Catálogos activos. `tipo` ∈ `canal`, `area`, `marca`, `area_nivel2`, `modulo`. Ver "Catálogos" | ✅ |
 | `POST /consultas` | Operador | Registrar consulta. Ver "Consultas" | ✅ |
 | `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador, Supervisor (todas, mesa compartida) | Bandeja paginada. Ver "Consultas" | ✅ |
 | `GET /consultas/{id}` | Operador, Supervisor | Detalle con sugerencias, derivaciones y respuesta | ✅ |
@@ -37,6 +37,16 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /indicadores/faltantes` | Supervisor | Sin respuesta / baja confianza | ◐ |
 | `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`. Ver "Auditoría" | ✅ |
 | `GET /salud` | Público | DB, Ollama, circuito (sin datos sensibles). Ver "Salud" | ✅ |
+
+## Catálogos (T-19)
+`GET /catalogos/{tipo}` · cualquier perfil autenticado (sin sesión → 401) · sin auditoría (lectura). Implementado en `app/modules/administracion/` (`modulo` lo resuelve `documentacion.service.listar_modulos_activos`).
+
+| `tipo` | Origen |
+|---|---|
+| `canal`, `area`, `marca`, `area_nivel2` | `catalogos` con `tipo` = `CANAL`, `AREA`, `MARCA_RESOLUCION`, `AREA_NIVEL2` |
+| `modulo` | `modulos` |
+
+Respuesta 200: solo activos, ordenados por `nombre`: `[{ "id": 1, "codigo": "TELEFONO", "nombre": "Teléfono" }]`. Son los `canal_id`, `area_id` y `modulo_id` de `POST /consultas` (y `area_destino_id` de derivaciones = `area`). Tipo desconocido (el segmento es sensible a mayúsculas) → 404 `NO_ENCONTRADO` con mensaje en español que lista los tipos válidos.
 
 ## Sesión (T-08, HU-01)
 Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `require_sesion` y `require_perfil`). Cookie y reglas de sesión en docs/07.
@@ -152,7 +162,7 @@ Notas del contrato:
 | `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta mientras se generaba (bloqueo optimista por `version`) |
 | (429) | 429 | Rate limit: pendiente (T-25) |
 
-**`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
+**`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `ref` (`F1..` fragmentos / `C1..` casos; igual que en el prompt y en el POST, guardado en `fuentes_citadas.ref`; `null` en sugerencias anteriores a la migración 0005), `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `seccion`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`, `version_actual` (número de la versión más nueva indexada del documento, RF-11; el front avisa si difiere de `version`) y `vigente_a_la_fecha` (determinístico: la vigencia de la versión contiene la `fecha_problema` de la consulta). Para casos de conocimiento esos campos van `null`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
 
 ## Paginación
 Los listados paginados reciben `pagina` (≥ 1, default 1) y `tamano` (1–100, default 50) y devuelven `{ "items": [...], "total": n, "pagina": p, "tamano": t }`. Un `tamano` fuera de rango → 422 (no se recorta en silencio ni da 500). Implementado en `GET /auditoria` (T-09) y `GET /documentos` (T-12).
