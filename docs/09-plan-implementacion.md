@@ -3,7 +3,7 @@
 **Hoy:** miércoles 2/12/2026 · **Entrega:** domingo 6/12/2026.
 Cuatro días y medio: la prioridad es tener el **flujo central desplegado temprano** (día 2) y después sumar. Lo que no entre se documenta como pendiente.
 
-> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-13 salvo T-14, y T-15 a T-19). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
+> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-13 salvo T-14; T-15 a T-19, T-21 y T-22). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
 
 > Regla de corte: al final de cada día la rama `main` debe estar desplegable y desplegada. Commits pequeños durante todo el día (la cátedra desaprueba un repo con un solo commit).
 
@@ -32,7 +32,7 @@ Cuatro días y medio: la prioridad es tener el **flujo central desplegado tempra
 - [ ] **Desplegar en el VPS** y probar el recorrido con datos sintéticos. → `infra: despliegue en VPS`
 
 ## Día 3 · Sáb 5/12 — Resolución, aprendizaje y pulido
-- [ ] Respuesta final (aceptar/corregir/manual con marca), copiar, cierre; derivación a Nivel 2 y retorno. Pantallas 4 y 5 (incl. revisión EX-08). (parcial: backend hecho en T-21; pantallas 4 y 5 en T-22) → `feat(consultas): resolución, derivación y cierre`
+- [x] Respuesta final (aceptar/corregir/manual con marca), copiar, cierre; derivación a Nivel 2 y retorno. Pantallas 4 y 5 (incl. revisión EX-08). → `feat(consultas): resolución, derivación y cierre`
 - [ ] `conocimiento`: creación en pendiente, bandeja, aprobar/rechazar con autor ≠ aprobador, indexación en worker; recuperación de casos aprobados `[C1]`. Pantalla 6. Tests CP-07, CP-10. → `feat(conocimiento): aprobación e indexación`
 - [ ] Rate limit + cabeceras de seguridad + test XSS/inyección (CP-12). → `feat(seguridad): rate limit y cabeceras`
 - [ ] Si queda tiempo: tablero (pantalla 8) y visor de auditoría (pantalla 9); clasificación automática con catálogo cerrado.
