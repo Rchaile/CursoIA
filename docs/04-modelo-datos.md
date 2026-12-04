@@ -78,7 +78,7 @@ CREATE TABLE catalogos (
 );
 
 CREATE TABLE parametros (clave text PRIMARY KEY, valor jsonb NOT NULL, descripcion text);
--- umbral_confianza=0.55, umbral_recuperacion=0.45, k_fragmentos=4, k_conocimiento=2, ia_timeout_s=8.5
+-- umbral_confianza=0.55, umbral_recuperacion=0.45, k_fragmentos=3 (ADR-003), k_conocimiento=2, ia_timeout_s=8.5
 
 CREATE TABLE perfiles (id smallserial PRIMARY KEY, codigo text UNIQUE NOT NULL, nombre text NOT NULL, permisos jsonb NOT NULL DEFAULT '[]');
 CREATE TABLE usuarios (
@@ -233,8 +233,8 @@ Creados por la migración inicial (`0001`):
 **Pendientes** (se crean en la migración de la tarea que introduce la consulta que los usa):
 | Índice | Tarea |
 |---|---|
-| `trabajos (disponible_desde) WHERE estado = 'PENDIENTE'` (parcial, para el `SKIP LOCKED` del worker) | T-13 |
-| `fragmentos (version_id)` | T-13 / T-17 |
+| `trabajos (disponible_desde) WHERE estado = 'PENDIENTE'` (parcial, para el `SKIP LOCKED` del worker) | T-13: creado por la migración `0002` (`ix_trabajos_disponible_desde_pendientes`) |
+| `fragmentos (version_id)` | T-17: creado por la migración `0003` (`ix_fragmentos_version_id`) |
 | `sugerencias (consulta_id)` | T-16 / T-18 |
 | `fuentes_citadas (sugerencia_id)` | T-16 / T-18 |
 | `derivaciones (consulta_id)` | T-16 / T-18 |

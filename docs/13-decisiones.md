@@ -72,6 +72,12 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
   - **Anonimizador:** el worker lo detecta al arrancar; hasta que T-15 esté lista no toma trabajos de ingesta, y cuando lo esté hay que reiniciar el worker.
 - **Consecuencias:** sin dependencias nativas nuevas. Los documentos escaneados o en imagen no son consultables hasta que se carguen con texto o se implemente el OCR. La ingesta queda bloqueada hasta T-15.
 
+## ADR-012 · Búsqueda léxica por palabras con contexto de varias palabras
+- **Fecha:** 2026-12-03 (decisión de la desarrolladora, T-17; en revisión, sin commit).
+- **Contexto:** docs/06 preveía `websearch_to_tsquery('spanish', :texto)`, que exige todos los términos (AND): una pregunta en lenguaje natural casi nunca encuentra un fragmento. La IA propuso un OR puro de lexemas, pero así cualquier palabra genérica en común alcanza para entrar al ranking.
+- **Decisión:** buscar por palabras teniendo en cuenta el contexto de varias palabras. Candidatos por OR de los lexemas de `to_tsvector('spanish')`; cobertura mínima de `ceil(n/2)` lexemas (mínimo 2 si n ≥ 2); puntaje `ts_rank_cd` + 0.2 por cada par de lexemas consecutivos de la consulta que aparece a 1–3 posiciones. Todo con parámetros enlazados. Detalle en docs/06.
+- **Consecuencias:** el ranking léxico aporta candidatos útiles a la RRF sin depender de que estén todas las palabras. El umbral se sigue aplicando sobre el coseno, así que un hallazgo solo léxico no pasa si no se parece semánticamente. El peso 0.2 y la cobertura se calibran con el set de evaluación (T-26).
+
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).
 - Contrato real de la API del login.

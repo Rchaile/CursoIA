@@ -53,35 +53,28 @@ sequenceDiagram
 ```
 
 ## Recuperación con vigencia (pgvector, Etapa 1)
-Búsqueda híbrida: vectorial + texto completo, fusionadas con **Reciprocal Rank Fusion**. El filtro de vigencia va **antes** del ordenamiento.
+Implementada en `backend/app/recuperador/pgvector.py` (T-17, en revisión). Contrato en docs/05. Búsqueda híbrida: vectorial + texto completo, fusionadas con **Reciprocal Rank Fusion**. El filtro de vigencia va en el `WHERE` de cada ranking, **antes** del ordenamiento por similitud. Todo es determinístico y en SQL; el texto y el embedding viajan siempre como parámetros enlazados.
 
-```sql
-WITH vigentes AS (
-  SELECT f.id, f.texto, f.embedding, f.texto_tsv, v.id AS version_id, v.numero,
-         v.vigencia_desde, v.vigencia_hasta, d.titulo, s.nombre AS seccion
-  FROM fragmentos f
-  JOIN documento_versiones v ON v.id = f.version_id AND v.estado IN ('INDEXADA','VIGENCIA_CERRADA')
-  JOIN documentos d ON d.id = v.documento_id AND d.activo
-  JOIN secciones s ON s.id = d.seccion_id
-  WHERE f.activo AND s.modulo_id = :modulo_id
-    AND :fecha_problema >= v.vigencia_desde
-    AND (v.vigencia_hasta IS NULL OR :fecha_problema <= v.vigencia_hasta)
-),
-sem AS (SELECT id, row_number() OVER (ORDER BY embedding <=> :emb) AS r,
-               1 - (embedding <=> :emb) AS sim FROM vigentes ORDER BY embedding <=> :emb LIMIT 20),
-lex AS (SELECT id, row_number() OVER (ORDER BY ts_rank(texto_tsv, q) DESC) AS r
-        FROM vigentes, websearch_to_tsquery('spanish', :texto) q WHERE texto_tsv @@ q LIMIT 20)
-SELECT v.*, sem.sim,
-       COALESCE(1.0/(60+sem.r),0) + COALESCE(1.0/(60+lex.r),0) AS rrf
-FROM vigentes v LEFT JOIN sem USING (id) LEFT JOIN lex USING (id)
-WHERE sem.id IS NOT NULL OR lex.id IS NOT NULL
-ORDER BY rrf DESC LIMIT :k;
-```
+1. **Versiones elegibles:** `estado IN ('INDEXADA','VIGENCIA_CERRADA')` (una `ARCHIVADA` nunca se recupera), documento activo, sección del módulo, y
+   `CAST(:fecha AS date) >= vigencia_desde AND (vigencia_hasta IS NULL OR CAST(:fecha AS date) <= vigencia_hasta)`.
+2. **Ranking vectorial:** distancia coseno (`<=>`, índice HNSW) sobre fragmentos activos con embedding de esas versiones, **20 candidatos** (`candidatos`).
+3. **Ranking léxico** (misma vigencia, 20 candidatos). **Decisión de la desarrolladora (ADR-012): buscar por palabras teniendo en cuenta el contexto de varias palabras.** Reemplaza al `websearch_to_tsquery('spanish', :texto)` del diseño original, que exige todos los términos (AND) y con una pregunta en lenguaje natural casi nunca encuentra nada.
+   - *Candidatos:* OR de los lexemas de `to_tsvector('spanish', :texto)` (sin stopwords, con stemming).
+   - *Cobertura mínima:* el fragmento debe contener al menos `ceil(n/2)` de los `n` lexemas de la consulta, con un mínimo de 2 si `n ≥ 2` (1 si `n = 1`). Una sola palabra genérica en común no alcanza.
+   - *Puntaje:* `ts_rank_cd` + **0.2** por cada par de lexemas consecutivos de la consulta que aparece a 1–3 posiciones en el fragmento (`tsquery_phrase`).
+4. **RRF:** `1/(60 + rango_vectorial) + 1/(60 + rango_lexico)` (`k_rrf = 60`; el rango que falta suma 0).
+5. **Umbral:** se descarta todo hallazgo con similitud coseno `< umbral` (parámetro `umbral_recuperacion`, inicial 0.45; calibrar con el set de evaluación). Se aplica también a los que llegan **solo por la vía léxica** (se les calcula el coseno igual). Se devuelven los `k` mejores por RRF. Sin hallazgos → lista vacía → EX-01.
+6. **HNSW:** con un filtro selectivo, el índice puede devolver menos filas de las pedidas. Por eso se fija `hnsw.iterative_scan = relaxed_order` (pgvector ≥ 0.8) y el resultado se reordena por distancia exacta; `hnsw.ef_search = máx(40, candidatos, k)` y `hnsw.scan_mem_multiplier = 4`. Se fijan con `SET LOCAL` (`set_config(..., true)`), que **dura hasta el fin de la transacción del llamador** (commit o rollback) y solo afecta a escaneos HNSW. Con `iterative_scan=False` queda en `off`.
+
 - **k = 3** fragmentos en VPS sin GPU (ADR-003, actualización 2026-12-03): cada fragmento suma ~350 tokens de prompt y en CPU el prompt se procesa a ~600 tok/s.
-- **EX-06**: si `vigentes` queda vacío para el módulo, repetir sin filtro de fecha tomando la versión con `vigencia` más cercana y agregar aviso `VERSION_NO_VIGENTE_A_LA_FECHA`.
-- **RF-11**: si la versión citada no es la de mayor `numero` del documento → informar `version_actual` en la fuente (CP-02).
-- Conocimiento: misma lógica sobre `conocimiento` con `estado='APROBADA' AND indexado`, y vigencia heredada si existe.
-- Umbral: descartar hallazgos con `sim < umbral_recuperacion` (parámetro, inicial 0.45; calibrar con el set de evaluación).
+- **EX-06:** si el módulo no tiene **ningún fragmento activo con embedding vigente** a la fecha, se repite la búsqueda tomando, por documento, la versión de vigencia más cercana a la fecha (en días) **que tenga fragmentos** recuperables. En empate, la más antigua (la última que estuvo en vigor). Nunca una `ARCHIVADA`. Esos hallazgos llevan el aviso `VERSION_NO_VIGENTE_A_LA_FECHA` y `vigente_a_la_fecha = false`. Con `permitir_no_vigente=False` se devuelve lista vacía.
+- **RF-11 (CP-02):** cada fragmento informa `version_actual` = el `numero` más alto entre las versiones del documento en estado `INDEXADA` o `VIGENCIA_CERRADA`, y `es_version_actual` si coincide con la citada.
+- **Conocimiento:** solo vectorial, porque la tabla no tiene tsvector. Filtra `estado = 'APROBADA' AND indexado`, el módulo y la vigencia heredada si existe (`vigencia_desde`/`vigencia_hasta` nulos = sin límite). Mismo umbral.
+
+**Notas para T-18 (asistente):**
+- `conocimiento.respuesta` puede contener datos personales (el recuperador la devuelve tal cual en `Hallazgo.texto`). Hay que anonimizarla antes de armar el prompt, o garantizar que se guarde ya anonimizada al crear el conocimiento.
+- `buscar` es `async` (puede esperar el embedding del gateway), pero las consultas SQL usan la `Session` **sincrónica** del llamador y bloquean el event loop mientras corren.
+- Los `SET LOCAL` de HNSW quedan activos en la transacción del llamador hasta que termine.
 
 ## Prompt (plantilla)
 ```text
