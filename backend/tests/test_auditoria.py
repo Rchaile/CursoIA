@@ -55,6 +55,8 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "LOGIN_OK",
         "LOGIN_FALLIDO",
         "LOGOUT",
+        "CONSULTA_REGISTRADA",
+        "CONSULTA_ESTADO_CAMBIADO",
     }
 
 

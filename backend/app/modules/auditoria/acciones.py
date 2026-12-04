@@ -15,6 +15,12 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   (2026-12-03); falta sumarlas a docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
   contraseña: solo `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`).
 
+- `CONSULTA_REGISTRADA`, `CONSULTA_ESTADO_CAMBIADO`: T-16 (HU-02, `POST /consultas` y
+  `consultas.service.transicionar`). Aprobadas por la desarrolladora (2026-12-04); falta sumarlas a
+  docs/07. Detalle del registro: `estado`, `codigo` (módulo), `cantidad` (entidades reemplazadas) y
+  `motivo_codigo=ANONIMIZACION_INCOMPLETA` si corresponde. Del cambio de estado: `estado_anterior`,
+  `estado_nuevo` y, opcionalmente, `motivo_codigo`.
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
 - intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-21;
@@ -36,3 +42,5 @@ class Accion(StrEnum):
     LOGIN_OK = "LOGIN_OK"
     LOGIN_FALLIDO = "LOGIN_FALLIDO"
     LOGOUT = "LOGOUT"
+    CONSULTA_REGISTRADA = "CONSULTA_REGISTRADA"
+    CONSULTA_ESTADO_CAMBIADO = "CONSULTA_ESTADO_CAMBIADO"
