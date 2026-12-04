@@ -126,7 +126,7 @@ Otros códigos presentes en el código de T-12 (en revisión): `ARCHIVO_VACIO` 4
 | Contrato | Firma (Python) |
 |---|---|
 | Login | `LoginInstitucionalClient.autenticar(usuario, password) -> IdentidadExterna(id_login, nombre, rol?)` · `esta_activo(id_login) -> bool` |
-| Anonimizador | `anonimizar(texto: str, modo: Literal["entrada","salida"]) -> ResultadoAnon(texto, entidades: list[str], completo: bool)` |
+| Anonimizador (`app/modules/anonimizacion/service.py`, T-15 en revisión) | `anonimizar(texto: str, modo: Literal["entrada","salida"], *, texto_original: str \| None = None) -> ResultadoAnonimizacion(texto, entidades: list[str], completo: bool, cantidades: dict[str, int], motivos: tuple[str, ...])`. `ResultadoAnon` es un alias. `entidades`: tipos detectados, sin repetir, en el orden de docs/07. `cantidades`: tipo → cantidad de reemplazos (nunca valores). `motivos`: códigos de por qué `completo=False` (vacío si es `True`; lista en docs/07). `texto_original` solo se usa en modo salida · `marcar_sospechosos(texto) -> str`: envuelve en `⟦…⟧` los tramos sospechosos que quedaron sin marcar, para la revisión manual de EX-08. Recibe `r.texto` del resultado, que ya viene normalizado (los tramos se calculan sobre ese texto) |
 | Recuperador | `buscar(q: ConsultaRecuperacion(texto, embedding, modulo_id, fecha_problema, k_frag, k_con)) -> list[Hallazgo(tipo, id, texto, score, metadatos)]` |
 | Gateway generar | `generar(mensajes: Sequence[Mensaje], temperatura=0.1, max_tokens=400, *, seed: int \| None = None) -> Generacion(texto, modelo, tokens_in, tokens_out, ms)` |
 | Gateway embeddings | `embeddings(textos: list[str]) -> list[list[float]]` (dim 1024) |

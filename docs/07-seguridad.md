@@ -3,22 +3,52 @@
 ## Anonimización (Ley 25.326)
 Doble pasada: **entrada** (consulta y fragmentos antes de embeddings/prompt) y **salida** (sugerencia antes de mostrarla).
 
-| Entidad | Detección | Marcador |
+Implementación: `backend/app/modules/anonimizacion/service.py` (T-15, en revisión, sin commit). Reglas propias (regex + disparadores de contexto), **sin NER ni LLM**: se aplicó el fallback de docs/09 ("Presidio pesado → solo regex + disparadores"). Es determinístico e idempotente. Contrato en docs/05.
+
+| Entidad | Detección (implementada) | Marcador |
 |---|---|---|
-| DNI | `\b\d{1,2}\.?\d{3}\.?\d{3}\b` con contexto ("DNI", "documento") o 7–8 dígitos aislados | `<DNI>` |
-| CUIL/CUIT | `\b(20\|23\|24\|27\|30\|33\|34)-?\d{8}-?\d\b` + validación de dígito verificador | `<CUIL>` |
-| N.º de afiliado | Formato institucional (sintético: `\b\d{6,10}/\d{2}\b`) + contexto "afiliado" | `<AFILIADO>` |
-| Matrícula profesional | `\b(M\.?P\.?\|M\.?N\.?\|matr[ií]cula)\s*\d{3,6}\b` | `<MATRICULA>` |
-| Teléfono | `\b(\+?54)?\s?(0?\d{2,4})?[\s-]?(15)?\d{6,8}\b` | `<TELEFONO>` |
-| Email | regex estándar | `<EMAIL>` |
-| Nombre de persona | Presidio + spaCy `es_core_news_md` (PERSON) — si no da el tiempo: lista de disparadores ("afiliado/a", "sr./sra.", "paciente") + palabra capitalizada siguiente | `<NOMBRE>` |
-| Domicilio | Presidio LOCATION + patrón "calle/av./barrio + número" | `<DOMICILIO>` |
-| Datos de salud / diagnóstico | Lista de términos clínicos (sintética, configurable) tras "diagnóstico", "patología", "dx" | `<DATO_SALUD>` |
+| Email | Forma `usuario@dominio.tld` | `<EMAIL>` |
+| CUIL/CUIT | Prefijo `20\|23\|24\|27\|30\|33\|34` + 8 dígitos + verificador, con o sin separadores (`-`, `.`, `/`, espacio). Se valida el dígito verificador | `<CUIL>` |
+| N.º de afiliado | Formato sintético `\d{6,10}/\d{2}`, o número tras "afiliado/a" o "credencial" (con "N°"/"nro."/"número" opcional) | `<AFILIADO>` |
+| Matrícula profesional | "matrícula" (profesional/provincial/nacional), "M.P.", "M.N." o "Mat." + 3 a 6 dígitos | `<MATRICULA>` |
+| Teléfono | Con disparador ("teléfono", "tel.", "cel./celular", "WhatsApp", "wsp", "móvil") o con estructura de teléfono (prefijo `+54`/`9`, característica, `15`, bloques de 3-4 + 4 dígitos) | `<TELEFONO>` |
+| DNI | Con disparador ("DNI", "D.N.I.", "documento", "doc.") o, sin disparador, 7–8 dígitos sueltos o con puntos/espacios (`12.345.678`). Se excluyen montos (`$`, `,dd`) | `<DNI>` |
+| Nombre de persona | Disparador + palabras con mayúscula inicial o todo en mayúsculas (ver abajo) | `<NOMBRE>` |
+| Domicilio | "calle/av./avda./pasaje/bv./diagonal/barrio" + hasta 4 palabras + número; "domicilio en", "domiciliado/a en", "vive en", "reside en" + dirección con número; "domicilio:"/"dirección:" + cláusula | `<DOMICILIO>` |
+| Datos de salud / diagnóstico | **Solo con disparador**: "diagnóstico", "patología", "dx", "afección", "enfermedad" seguidos de `:` (se reemplaza la cláusula) o, junto con "padece", "sufre", "cuadro", seguidos de un término de la lista clínica sintética y configurable (`TERMINOS_SALUD`) | `<DATO_SALUD>` |
 
-**Orden de aplicación de las regex** (obligatorio, lo exigen los datos sintéticos de T-05): `EMAIL` → `CUIL` → `AFILIADO` → `MATRICULA` → `TELEFONO` → `DNI` → resto (nombre, domicilio, salud). Los patrones más específicos van primero: si `DNI` corriera antes, se comería los 8 dígitos centrales del CUIL o partes de un teléfono y dejaría restos sin marcar. El anonimizador se implementa en T-15 (pendiente).
+**Orden de aplicación** (obligatorio, lo exigen los datos sintéticos de T-05): `EMAIL` → `CUIL` → `AFILIADO` → `MATRICULA` → `TELEFONO` → `DNI` → `NOMBRE` → `DOMICILIO` → `DATO_SALUD`. Los patrones más específicos van primero: si `DNI` corriera antes, se comería los 8 dígitos centrales del CUIL o partes de un teléfono y dejaría restos sin marcar. `entidades` y `cantidades` se informan en este mismo orden.
 
-**Completo = false** (dispara EX-08) si en modo salida: queda algún patrón numérico de 7+ dígitos fuera de códigos de error conocidos (`[A-Z]-\d{3}`), o NER detecta PERSON con score > 0.6, o el texto original contenía una entidad que reaparece literal en la salida.
-**Nota para T-15:** `completo` también tiene que informarse en modo **entrada**. La ingesta (T-13) depende de eso: un fragmento o título de sección que no quedó anonimizado del todo no se indexa (la versión va a `PARA_REVISION`).
+**Normalización Unicode previa** (idempotente; el texto devuelto ya está normalizado): espacios Unicode (NBSP, espacio fino, ideográfico, etc.) → espacio; guiones Unicode (guion largo, signo menos, guion de ancho completo, etc.) → `-`; caracteres invisibles (guion blando, ancho cero, BOM, etc.) → se eliminan; `@`, `.` y `/` de ancho completo → su versión ASCII (los dígitos de ancho completo `０-９` no se convierten, pero las reglas los detectan igual porque `\d` los incluye). Así un NBSP o un guion largo no evaden las reglas.
+
+**Teléfono más estricto que la regex original.** La regex del diseño inicial (`(\+?54)?\s?(0?\d{2,4})?[\s-]?(15)?\d{6,8}`) aceptaba cualquier número de 6–8 dígitos. Ahora hace falta estructura de teléfono o un disparador; un número suelto de 7 u 8 dígitos se toma como `<DNI>`.
+
+**Nombres.** Disparadores: "afiliado/a(s)", "paciente(s)", y los que se sumaron: "titular", "beneficiario/a(s)", "señor/a", "señorita", "Sr./Sra./Srta.", "Dr./Dra.", "Lic.". Separador `:`, `,` o espacio. Se reconocen nombres compuestos (hasta 5 palabras, con conectores "de", "del", "la", "y"…), con apóstrofo (`D'Angelo`), con guion, todo en mayúsculas ("AFILIADO: GOMEZ MARIA") y en formato "Apellido, Nombre". Se excluyen artículos y siglas frecuentes ("El", "DNI", "CUIL"…) como primera palabra.
+
+**Motivos de `completo=False`** (aplican en los **dos modos**; en salida disparan EX-08, en la ingesta la versión va a `PARA_REVISION`, ver T-13). Se informan en `motivos` como códigos:
+
+| Código | Cuándo |
+|---|---|
+| `NUMERO_RESIDUAL` | Queda sin marcar un número de 7 o más dígitos, con hasta 2 separadores no alfanuméricos entre dígitos (incluido el salto de línea, la coma o `_`) |
+| `CONTEXTO_SIN_MARCAR` | Un disparador ("DNI", "CUIL", "CUIT", "documento", "afiliado/a", "teléfono", "tel", "cel", "matrícula") seguido de cualquier dígito sin marcar. `O`/`o` (y `З` cirílica) cuentan como dígito cuando van seguidas de otro dígito u otra `O` |
+| `EMAIL_RESIDUAL` | Queda algo con forma de email (`x@dominio`) |
+| `CUIL_DV_INVALIDO` | Un CUIL con dígito verificador inválido. Se marca igual como `<CUIL>` |
+| `TEXTO_EXCEDIDO` | El texto supera 100.000 caracteres (`MAX_CARACTERES`): no se procesa y se devuelve texto vacío |
+| `REAPARECE_ORIGINAL` | Solo modo salida, con `texto_original`: una entidad del texto original reaparece en la salida. Se compara sin tildes ni mayúsculas y con espacios normalizados; en nombres, también palabra por palabra ("la Sra. Gómez" → "Gómez"), y en domicilios, también sin el prefijo de calle. Tope: 200 entidades buscadas. La reaparición se reemplaza por el marcador y además baja `completo` |
+
+**Lo que no dispara sospecha** (se excluye antes de buscar números largos): fechas (`dd/mm/aaaa`, `aaaa-mm-dd`, con `/`, `.` o `-`), horas (`hh:mm[:ss]`), montos con parte entera `\d{1,3}(.\d{3})*` (con `$` o con `,dd`), UUID, expedientes GDE `EX-AAAA-N-ORG`, `N/AAAA` después de "Expte.", "Res."/"Resolución", "Disp."/"Disposición" o "Decreto", y versiones (`v1.2.3`, "versión 2.0").
+
+**Falla cerrada deliberada.** Ante la duda, el anonimizador marca sospecha en lugar de liberar: por ejemplo, un rango horario compuesto como `10:30-11:45:20` da `NUMERO_RESIDUAL`. Es preferible una revisión manual de más que una fuga.
+
+**Limitaciones conocidas** (consecuencia de no tener NER):
+- Nombres en minúscula o sin disparador ("hablé con juan pérez", "Juan Pérez llamó") no se detectan.
+- Un DNI escrito con letras ("treinta millones…") no se detecta.
+- Una matrícula repetida sin prefijo ("la 4521") no se detecta.
+
+**Logs:** cuando `completo=False`, se registra el evento `anonimizacion.incompleta` con el modo y **solo los códigos de motivo**; nunca el texto ni los valores. El resultado lleva tipos y cantidades, no valores; no hay mapeo reversible.
+
+**Nota para T-18:** llamar `anonimizar(sugerencia, "salida", texto_original=<texto original de la consulta>)` y auditar `cantidades` y `motivos` en la **misma transacción** que la sugerencia. Si `completo=False` → `REVISION_ANONIMIZACION` (EX-08) y `marcar_sospechosos(r.texto)` para la vista de revisión.
+
 Nunca: loguear `texto_original`, enviarlo a Ollama, ni incluirlo en exportaciones.
 
 ## Autenticación y sesión
