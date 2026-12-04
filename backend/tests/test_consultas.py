@@ -510,7 +510,8 @@ def test_numero_correlativo_creciente(sesion, datos):
 @pytest.fixture
 def datos_confirmados(engine: Engine) -> Iterator[SimpleNamespace]:
     """Datos confirmados (visibles desde otras conexiones) para el test de concurrencia; se borran al final."""
-    sufijo = uuid.uuid4().hex[:6]
+    # Solo letras: el código del módulo se audita y 7+ dígitos seguidos parecerían un DNI.
+    sufijo = uuid.uuid4().hex[:6].translate(str.maketrans("0123456789", "ghijklmnop"))
     with engine.begin() as c:
         perfil_existia = c.scalar(text("SELECT id FROM perfiles WHERE codigo = 'OPERADOR'")) is not None
         canal = _catalogo(c, "CANAL", f"T16_CANAL_{sufijo}")

@@ -256,7 +256,7 @@ def test_post_sesion_json_invalido_no_es_500_ni_ecoa_credenciales(contenido, tip
 # Fila de la matriz de docs/07 que habilita cada entrada de menú.
 FILA_POR_MENU = {
     "nueva_consulta": "Registrar y atender consultas",
-    "consultas": "Ver consultas y texto original",
+    "consultas": "Ver bandeja, detalle y texto original",
     "aprobaciones": "Aprobar / rechazar conocimiento",
     "documentos": "Documentos",
     "tablero": "Indicadores",
@@ -278,7 +278,11 @@ def _matriz_docs07() -> dict[str, dict[str, bool]]:
     matriz: dict[str, dict[str, bool]] = {}
     for linea in filas[2:]:
         celdas = [c.strip() for c in linea.strip("|").split("|")]
-        matriz[celdas[0]] = {p: celdas[i] not in ("—", "-", "") for i, p in enumerate(cabecera) if i > 0}
+        matriz[celdas[0]] = {
+            p: not celdas[i].startswith(("—", "-")) and celdas[i] != ""
+            for i, p in enumerate(cabecera)
+            if i > 0
+        }
     return matriz
 
 
