@@ -1,7 +1,7 @@
 """QA de T-09 (auditoría + cableado de core): casos adversariales escritos por qa-pruebas.
 
 - Sin base: validación del detalle (intentos de burlar la regla "sin datos personales"),
-  mensajes sin el valor rechazado, router montado con dependencia placeholder (403), /salud con
+  mensajes sin el valor rechazado, router montado con require_perfil (401 sin sesión), /salud con
   circuito real abierto y lifespan.
 - Con base (`AIMA_TEST_DATABASE_URL`, nombre con "test"): misma transacción con una acción de
   negocio simulada (tabla TEMP), commit intermedio, bordes de `listar`.
@@ -149,18 +149,19 @@ def _app_auditoria() -> FastAPI:
         {"desde": "2026-12-03", "hasta": "2026-01-01"},
     ],
 )
-def test_router_montado_sin_perfil_siempre_403(params):
+def test_router_montado_sin_sesion_siempre_401(params):
     # La dependencia del router corre antes que la validación de query: nunca filtra un 422.
     with TestClient(_app_auditoria(), raise_server_exceptions=False) as c:
         r = c.get("/api/v1/auditoria", params=params)
-        assert r.status_code == 403
+        assert r.status_code == 401
         for metodo in ("post", "put", "delete"):
-            assert getattr(c, metodo)("/api/v1/auditoria").status_code in (403, 405)
+            assert getattr(c, metodo)("/api/v1/auditoria").status_code in (401, 405)
 
 
-def test_main_no_expone_auditoria_ni_en_openapi(client):
-    assert client.get("/api/v1/auditoria").status_code == 404
-    assert "/api/v1/auditoria" not in client.get("/api/openapi.json").json()["paths"]
+def test_main_expone_auditoria_protegida(client):
+    # T-08: montada con require_perfil("AUDITOR").
+    assert client.get("/api/v1/auditoria").status_code == 401
+    assert "/api/v1/auditoria" in client.get("/api/openapi.json").json()["paths"]
 
 
 def _app_con_auditor(sesion: Session) -> FastAPI:

@@ -1,9 +1,26 @@
-"""Tablas del módulo `seguridad`: perfiles y usuarios (docs/04)."""
+"""Tablas del módulo `seguridad`: perfiles, usuarios (docs/04) y sesiones (T-08).
+
+`sesiones` hace persistente la revocación de la cookie `aima_session` (logout, baja en el login
+institucional, usuario desactivado o perfil inválido en AIMA). La inactividad se sigue controlando
+con la marca firmada de la cookie; la tabla solo dice si el `sid` existe y no fue revocado.
+Depuración de sesiones viejas: pendiente (tarea posterior, p. ej. junto con la depuración del worker).
+"""
 
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, SmallInteger, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,3 +48,28 @@ class Usuario(ColumnasTrazabilidad, Base):
     perfil_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("perfiles.id"))
     activo: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     ultimo_ingreso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+MOTIVOS_REVOCACION = ("LOGOUT", "INACTIVO_INSTITUCIONAL", "USUARIO_DESACTIVADO", "PERFIL_INVALIDO")
+
+
+class Sesion(Base):
+    """Sesión emitida en un login. Sin columnas de trazabilidad: `creada_en`/`revocada_en` ya lo son."""
+
+    __tablename__ = "sesiones"
+    __table_args__ = (
+        CheckConstraint(
+            "motivo_revocacion IS NULL OR motivo_revocacion IN "
+            "('LOGOUT', 'INACTIVO_INSTITUCIONAL', 'USUARIO_DESACTIVADO', 'PERFIL_INVALIDO')",
+            name="motivo_revocacion",
+        ),
+        CheckConstraint("(revocada_en IS NULL) = (motivo_revocacion IS NULL)", name="revocacion_completa"),
+        # Revocar todas las sesiones de un usuario (baja) y, a futuro, depurar por usuario.
+        Index("ix_sesiones_usuario_id", "usuario_id"),
+    )
+
+    sid: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("usuarios.id"))
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revocada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motivo_revocacion: Mapped[str | None] = mapped_column(Text)

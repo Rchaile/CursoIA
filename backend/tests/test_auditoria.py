@@ -52,6 +52,9 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "VERSION_CARGADA",
         "VERSION_DADA_DE_BAJA",
         "VERSION_PROCESADA",
+        "LOGIN_OK",
+        "LOGIN_FALLIDO",
+        "LOGOUT",
     }
 
 
@@ -247,17 +250,17 @@ def _app_auditoria() -> FastAPI:
     return app
 
 
-def test_get_auditoria_sin_perfil_es_403():
+def test_get_auditoria_sin_sesion_es_401():
     with TestClient(_app_auditoria(), raise_server_exceptions=False) as c:
         r = c.get("/api/v1/auditoria")
-    assert r.status_code == 403
-    assert r.json()["error"]["codigo"] == "SIN_PERMISO"
+    assert r.status_code == 401
+    assert r.json()["error"]["codigo"] == "NO_AUTENTICADO"
 
 
-def test_router_de_auditoria_no_esta_montado_en_main(client):
-    # Hasta T-08 (require_perfil) el endpoint no se expone.
+def test_router_de_auditoria_montado_en_main_exige_sesion(client):
+    # T-08: montado con require_perfil("AUDITOR"); sin sesión → 401 (antes, 404 por no estar montado).
     r = client.get("/api/v1/auditoria")
-    assert r.status_code == 404
+    assert r.status_code == 401
 
 
 # ============================================================================ con base
@@ -408,7 +411,7 @@ def test_get_auditoria_con_perfil_auditor_camino_feliz(sesion):
     def _db() -> Iterator[Session]:
         yield sesion
 
-    # Simula el require_perfil("AUDITOR") de T-08.
+    # Sesión de auditor simulada (el flujo real con cookie está en tests/test_seguridad.py).
     app.dependency_overrides[modulo_router.requerir_auditor] = lambda: None
     app.dependency_overrides[get_db] = _db
     with TestClient(app, raise_server_exceptions=False) as c:

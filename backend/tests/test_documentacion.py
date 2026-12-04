@@ -1,7 +1,8 @@
 """Tests del módulo documentación (T-12, HU-07, CP-08).
 
 - Sin base: validación de archivo y vigencia, plan de vigencias (solapamiento, cierre automático),
-  parseo del multipart, placeholder 403, router no montado y ARCHIVOS_DIR.
+  parseo del multipart, permisos (401 sin sesión, 403 con otro perfil), router montado y
+  ARCHIVOS_DIR.
 - Con base (`AIMA_TEST_DATABASE_URL`, nombre con "test"; si no, se saltean): alta de documento y
   versión, hash duplicado, solapamiento (incluido `vigencia_hasta` NULL), cierre automático,
   catálogo inexistente, rollback sin auditoría ni trabajo y traducción de 23P01 a 409.
@@ -221,30 +222,64 @@ def _app(overrides: bool) -> FastAPI:
     return app
 
 
-def test_placeholder_de_permisos_responde_403_en_todos_los_endpoints():
+def _pedidos_a_todos_los_endpoints(c: TestClient, headers: dict[str, str] | None = None) -> list:
     doc, version = uuid.uuid4(), uuid.uuid4()
+    return [
+        c.post(
+            "/api/v1/documentos",
+            json={"seccion_id": 1, "tipo_documento_id": 1, "titulo": "X"},
+            headers=headers,
+        ),
+        c.get("/api/v1/documentos", headers=headers),
+        c.get(f"/api/v1/documentos/{doc}/versiones", headers=headers),
+        c.post(
+            f"/api/v1/documentos/{doc}/versiones",
+            files={"archivo": ("manual.pdf", PDF, "application/pdf")},
+            data={"vigencia_desde": "2026-01-01"},
+            headers=headers,
+        ),
+        c.post(f"/api/v1/versiones/{version}/baja", headers=headers),
+    ]
+
+
+def test_sin_sesion_responde_401_en_todos_los_endpoints():
+    # T-08: require_perfil("REFERENTE") reemplazó al placeholder 403.
     with TestClient(_app(overrides=False), raise_server_exceptions=False) as c:
-        respuestas = [
-            c.post("/api/v1/documentos", json={"seccion_id": 1, "tipo_documento_id": 1, "titulo": "X"}),
-            c.get("/api/v1/documentos"),
-            c.get(f"/api/v1/documentos/{doc}/versiones"),
-            c.post(
-                f"/api/v1/documentos/{doc}/versiones",
-                files={"archivo": ("manual.pdf", PDF, "application/pdf")},
-                data={"vigencia_desde": "2026-01-01"},
-            ),
-            c.post(f"/api/v1/versiones/{version}/baja"),
-        ]
+        respuestas = _pedidos_a_todos_los_endpoints(c)
     for r in respuestas:
-        assert r.status_code == 403
-        assert r.json()["error"]["codigo"] == "SIN_PERMISO"
+        assert r.status_code == 401
+        assert r.json()["error"]["codigo"] == "NO_AUTENTICADO"
 
 
-def test_router_de_documentacion_no_esta_montado_en_main(client):
+def test_otro_perfil_responde_403_y_audita_acceso_denegado(monkeypatch):
+    from app.modules.seguridad import deps
+    from app.modules.seguridad.schemas import UsuarioAutenticado
+
+    operador = UsuarioAutenticado(uuid.uuid4(), "operador_t", "Operador ficticio", "OPERADOR", "Operador")
+    auditados: list[dict] = []
+    monkeypatch.setattr(
+        deps.service,
+        "registrar_acceso_denegado",
+        lambda session, usuario, perfiles, metodo, ruta, ip=None: auditados.append(
+            {"perfil": usuario.perfil_codigo, "requerido": sorted(perfiles), "metodo": metodo}
+        ),
+    )
+    app = _app(overrides=False)
+    app.dependency_overrides[deps.require_sesion] = lambda: operador
+    app.dependency_overrides[get_db] = lambda: None
+    with TestClient(app, raise_server_exceptions=False) as c:
+        respuestas = _pedidos_a_todos_los_endpoints(c, {"X-Requested-With": "XMLHttpRequest"})
+    assert [r.status_code for r in respuestas] == [403] * 5
+    assert all(r.json()["error"]["codigo"] == "SIN_PERMISO" for r in respuestas)
+    assert len(auditados) == 5
+    assert all(a["perfil"] == "OPERADOR" and a["requerido"] == ["REFERENTE"] for a in auditados)
+
+
+def test_router_de_documentacion_montado_en_main_exige_sesion(client):
     r = client.post("/api/v1/documentos", json={"seccion_id": 1, "tipo_documento_id": 1, "titulo": "X"})
-    assert r.status_code == 404
-    assert client.get("/api/v1/documentos").status_code == 404
-    assert client.post(f"/api/v1/versiones/{uuid.uuid4()}/baja").status_code == 404
+    assert r.status_code == 401
+    assert client.get("/api/v1/documentos").status_code == 401
+    assert client.post(f"/api/v1/versiones/{uuid.uuid4()}/baja").status_code == 401
 
 
 @pytest.fixture

@@ -46,6 +46,17 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Login institucional (docs/05 "API del login institucional") y sesión (docs/07, T-08).
+    login_api_url: str = "http://login-mock:8001"
+    login_timeout_s: float = Field(default=3.0, gt=0, le=10)
+    # Secure=false solo para desarrollo local en http://localhost; en producción siempre true.
+    sesion_cookie_secure: bool = True
+    sesion_inactividad_min: int = Field(default=30, ge=1, le=480)
+    sesion_revalidacion_min: int = Field(default=15, ge=1, le=120)
+    # Si el login institucional no responde al revalidar, la sesión sigue hasta este margen extra
+    # (sin revalidación exitosa durante revalidación + gracia → 503 EX-04).
+    sesion_revalidacion_gracia_min: int = Field(default=15, ge=0, le=120)
+
     # Originales de documentación (docs/06: ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}).
     # Volumen `archivos` en docker-compose; nunca dentro del repo.
     archivos_dir: Path = Path("/data/archivos")
@@ -94,6 +105,13 @@ class Settings(BaseSettings):
                 "ARCHIVOS_DIR no puede estar dentro del repositorio (usar el volumen /data/archivos)."
             )
         return v
+
+    @field_validator("login_api_url")
+    @classmethod
+    def _validar_login_api_url(cls, v: str) -> str:
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("LOGIN_API_URL debe ser una URL http(s) (p. ej. http://login-mock:8001).")
+        return v.rstrip("/")
 
     @field_validator("log_level")
     @classmethod

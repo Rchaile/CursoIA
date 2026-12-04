@@ -1,8 +1,6 @@
 """Punto de entrada FastAPI. Los routers de cada módulo se incluyen bajo `PREFIJO_API`.
 
-El router de auditoría (`app.modules.auditoria.router`) NO se monta todavía: depende de
-`require_perfil("AUDITOR")`, que llega con T-08. Hasta entonces el endpoint no existe (ver el
-docstring de ese router).
+Cada router protege sus endpoints con `require_sesion` / `require_perfil` (app/modules/seguridad/deps.py).
 """
 
 import logging
@@ -16,6 +14,9 @@ from app.core.errors import registrar_manejadores
 from app.core.logging import RequestIdMiddleware, configurar_logging
 from app.core.salud import router as salud_router
 from app.gateway_ia import cerrar_gateway
+from app.modules.auditoria.router import router as auditoria_router
+from app.modules.documentacion.router import router as documentacion_router
+from app.modules.seguridad.router import router as sesion_router
 
 PREFIJO_API = "/api/v1"
 
@@ -54,3 +55,6 @@ app = FastAPI(
 app.add_middleware(RequestIdMiddleware)
 registrar_manejadores(app)
 app.include_router(salud_router, prefix=PREFIJO_API)
+app.include_router(sesion_router, prefix=PREFIJO_API)
+app.include_router(documentacion_router, prefix=PREFIJO_API)
+app.include_router(auditoria_router, prefix=PREFIJO_API)

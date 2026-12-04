@@ -1,22 +1,20 @@
 """`GET /api/v1/auditoria` (perfil Auditor, HU-14, docs/05-api.md).
 
-ESTADO HASTA T-08 (decisión de seguridad): el chequeo de perfil depende de `require_perfil`, que
-todavía no existe. Se aplican **dos** barreras para que el endpoint nunca quede expuesto sin control:
-1. El router **no se monta** en `app/main.py`: hoy la ruta no existe (404).
-2. Si alguien lo monta antes de tiempo, la dependencia placeholder `requerir_auditor` responde
-   **403 siempre** (falla cerrada).
-En T-08: reemplazar `requerir_auditor` por `require_perfil("AUDITOR")` e incluir el router en main.py.
+Protegido con `require_perfil("AUDITOR")` (T-08): sin sesión → 401; otro perfil → 403 + auditoría
+`ACCESO_DENEGADO`. La dependencia es del router, así corre antes que la validación de la query
+(nunca filtra un 422 a quien no tiene permiso). Montado en `app/main.py`.
 """
 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.modules.auditoria import service
 from app.modules.auditoria.acciones import Accion
+from app.modules.seguridad.deps import require_perfil
 from app.modules.auditoria.schemas import (
     TAMANO_PAGINA_DEFECTO,
     TAMANO_PAGINA_MAX,
@@ -27,9 +25,8 @@ from app.modules.auditoria.schemas import (
 )
 
 
-def requerir_auditor() -> None:
-    """Placeholder de `require_perfil("AUDITOR")` (T-08): deniega siempre."""
-    raise HTTPException(status_code=403)
+# Nombre estable: los tests lo reemplazan con `dependency_overrides`.
+requerir_auditor = require_perfil("AUDITOR")
 
 
 router = APIRouter(prefix="/auditoria", tags=["auditoria"], dependencies=[Depends(requerir_auditor)])

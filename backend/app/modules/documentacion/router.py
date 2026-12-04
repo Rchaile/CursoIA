@@ -4,12 +4,9 @@
 - `POST /documentos/{id}/versiones` (multipart) · `GET /documentos/{id}/versiones`
 - `POST /versiones/{id}/baja`
 
-ESTADO HASTA T-08 (mismo patrón que `auditoria/router.py`): `require_perfil` todavía no existe.
-1. El router **no se monta** en `app/main.py`: hoy las rutas no existen (404).
-2. Si se monta antes de tiempo, la dependencia placeholder `requerir_referente` responde **403
-   siempre** (falla cerrada).
-En T-08: reemplazar `requerir_referente` por `require_perfil("REFERENTE")` (que debe devolver el id del
-usuario) e incluir el router en main.py.
+PERMISOS (T-08): `requerir_referente` usa `require_perfil("REFERENTE")` y devuelve el `usuario_id`.
+Sin sesión → 401; otro perfil → 403 + auditoría `ACCESO_DENEGADO`; escritura sin `X-Requested-With`
+→ 403 (CSRF, docs/07). Montado en `app/main.py`.
 
 TOPE DE TAMAÑO: FastAPI parsea el multipart **antes** de resolver dependencias, así que el tope no
 puede ser una dependencia. `_RutaConTope` corta la lectura del cuerpo a `TAMANO_MAX_CUERPO` (por
@@ -33,6 +30,8 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.modules.documentacion import service
+from app.modules.seguridad.deps import require_perfil
+from app.modules.seguridad.schemas import UsuarioAutenticado
 from app.modules.documentacion.schemas import (
     TAMANO_PAGINA_DEFECTO,
     TAMANO_PAGINA_MAX,
@@ -51,12 +50,14 @@ MENSAJE_DEMASIADO_GRANDE = "El archivo supera el tamaño máximo de 20 MB."
 PAGINA_MAX = (2**63 - 1) // TAMANO_PAGINA_MAX
 
 
-def requerir_referente() -> uuid.UUID:
-    """Placeholder de `require_perfil("REFERENTE")` (T-08): deniega siempre.
+_perfil_referente = require_perfil("REFERENTE")
 
-    El reemplazo debe devolver el `usuario_id` del referente autenticado.
-    """
-    raise HTTPException(status_code=403)
+
+def requerir_referente(
+    usuario: Annotated[UsuarioAutenticado, Depends(_perfil_referente)],
+) -> uuid.UUID:
+    """`require_perfil("REFERENTE")` que devuelve el `usuario_id` del referente autenticado."""
+    return usuario.id
 
 
 def _demasiado_grande() -> AppError:

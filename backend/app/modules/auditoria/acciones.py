@@ -11,9 +11,12 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   versión `INDEXADA` o `PARA_REVISION`; detalle: `estado`, `motivo_codigo`, `cantidad`. Aprobada por la
   desarrolladora (2026-12-03); falta sumarla a docs/07.
 
+- `LOGIN_OK`, `LOGIN_FALLIDO`, `LOGOUT`: T-08 (HU-01, RF-23 "accesos"). Aprobadas por la desarrolladora
+  (2026-12-03); falta sumarlas a docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
+  contraseña: solo `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`).
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
-- login exitoso / fallido (RF-23 "accesos", docs/09 "su uso en login") — T-08;
 - intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-21;
 - cambios de catálogos y perfiles (HU-13) — post-MVP.
 
@@ -30,3 +33,6 @@ class Accion(StrEnum):
     VERSION_CARGADA = "VERSION_CARGADA"
     VERSION_DADA_DE_BAJA = "VERSION_DADA_DE_BAJA"
     VERSION_PROCESADA = "VERSION_PROCESADA"
+    LOGIN_OK = "LOGIN_OK"
+    LOGIN_FALLIDO = "LOGIN_FALLIDO"
+    LOGOUT = "LOGOUT"
