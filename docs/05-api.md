@@ -13,16 +13,16 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /sesion/yo` | Todos | Usuario, perfil, menú permitido (`SesionYo`) | ✅ |
 | `DELETE /sesion` | Todos | Logout, idempotente (204) | ✅ |
 | `GET /catalogos/{tipo}` | Todos | Catálogos activos (canal, área, marca, área Nivel 2…) | ✅ |
-| `POST /consultas` | Operador | Registrar consulta | ✅ |
-| `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador (propias), Supervisor | Bandeja | ✅ |
-| `GET /consultas/{id}` | Operador dueño, Supervisor | Detalle con sugerencias, derivaciones y respuesta | ✅ |
-| `POST /consultas/{id}/sugerencias` | Operador dueño | Generar sugerencia (RAG). Rate limit 10/min | ✅ |
-| `PATCH /consultas/{id}/sugerencias/{sid}` | Operador dueño | `{accion: ACEPTAR\|DESCARTAR, motivo?}` | ✅ |
-| `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` | Operador dueño | Revisión manual EX-08: `{texto_revisado}` | ✅ |
-| `POST /consultas/{id}/derivaciones` | Operador dueño | `{area_destino_id, motivo}` → `DERIVADA` | ✅ |
-| `PATCH /consultas/{id}/derivaciones/{did}` | Operador dueño | `{respuesta_nivel_2, observacion?}` → `EN_ANALISIS` | ✅ |
-| `POST /consultas/{id}/respuesta` | Operador dueño | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?}` → `RESPONDIDA` | ✅ |
-| `POST /consultas/{id}/cierre` | Operador dueño | → `CERRADA` | ✅ |
+| `POST /consultas` | Operador | Registrar consulta. Ver "Consultas" | ✅ |
+| `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` | Operador, Supervisor (todas, mesa compartida) | Bandeja paginada. Ver "Consultas" | ✅ |
+| `GET /consultas/{id}` | Operador, Supervisor | Detalle con sugerencias, derivaciones y respuesta | ✅ |
+| `POST /consultas/{id}/sugerencias` | Operador | Generar sugerencia (RAG). Rate limit 10/min | ✅ |
+| `PATCH /consultas/{id}/sugerencias/{sid}` | Operador | `{accion: ACEPTAR\|DESCARTAR, motivo?}` | ✅ |
+| `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` | Operador | Revisión manual EX-08: `{texto_revisado}` | ✅ |
+| `POST /consultas/{id}/derivaciones` | Operador | `{area_destino_id, motivo}` → `DERIVADA` | ✅ |
+| `PATCH /consultas/{id}/derivaciones/{did}` | Operador | `{respuesta_nivel_2, observacion?}` → `EN_ANALISIS` | ✅ |
+| `POST /consultas/{id}/respuesta` | Operador | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?}` → `RESPONDIDA` | ✅ |
+| `POST /consultas/{id}/cierre` | Operador | → `CERRADA` | ✅ |
 | `PATCH /consultas/{id}/clasificacion` | Supervisor | `{tipo_id, categoria_id}` | ◐ |
 | `POST /documentos` | Referente | JSON `{seccion_id, tipo_documento_id, titulo}` → 201. Ver "Documentación" | ✅ |
 | `POST /documentos/{id}/versiones` | Referente | multipart: `archivo` + `vigencia_desde`, `vigencia_hasta?` → 201 con `version_cerrada_id` | ✅ |
@@ -72,6 +72,31 @@ Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `requi
 | `SIN_PERMISO` | 403 | Sesión válida pero perfil fuera de los permitidos por `require_perfil` · auditoría `ACCESO_DENEGADO` |
 | `CSRF_INVALIDO` | 403 | Escritura (`POST`, `PATCH`, `PUT`, `DELETE`), incluido el login, sin `X-Requested-With: XMLHttpRequest` |
 | `LOGIN_NO_DISPONIBLE` | 503 | EX-04: el login institucional no responde (timeout `LOGIN_TIMEOUT_S`, default 3 s) al ingresar, o al revalidar una vez vencida la gracia (docs/07) |
+
+## Consultas (T-16, HU-02, en revisión)
+Implementado en `app/modules/consultas/` (router, servicio, schemas). **Mesa compartida** (docs/07): cualquier OPERADOR ve la bandeja completa y cualquier detalle; el SUPERVISOR solo lee; el resto de los perfiles recibe 403 `SIN_PERMISO`. Las escrituras exigen `X-Requested-With`. Los endpoints de atención (sugerencias, derivaciones, respuesta, cierre) siguen pendientes.
+
+**`POST /consultas`** (solo OPERADOR) → 201 `ConsultaDetalle`. Sin campos extra.
+| Campo | Regla |
+|---|---|
+| `fecha_problema` | Fecha; no puede ser posterior a hoy en hora de Argentina |
+| `canal_id`, `area_id`, `modulo_id` | Enteros 1–32767, deben existir y estar activos en su catálogo |
+| `solicitante` | 1–200 caracteres (se recortan espacios); NUL rechazado |
+| `texto` | 1–10000 caracteres (se recortan espacios); NUL rechazado |
+El 422 de validación nunca devuelve ni loguea el texto recibido. El servicio anonimiza la entrada y guarda `texto_anonimizado` y el resultado (`anonimizacion`: `completa`, `entidades`, `cantidades`, `motivos`; tipos y cantidades, nunca valores). La consulta nace en el estado inicial y queda auditada (`CONSULTA_REGISTRADA`, docs/07).
+
+**`GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=`** → 200 `{items, total, pagina, tamano}`, más reciente primero (`numero` descendente). `tamano` 1–100 (default 50). Los ítems (`ConsultaResumen`) no traen `texto_original` ni `texto_anonimizado`. `desde` y `hasta` (AAAA-MM-DD, inclusive) filtran por **fecha de registro** en hora de Argentina; con `hasta=9999-12-31` no se aplica cota superior. `desde > hasta` → 422 `DATOS_INVALIDOS`.
+
+**`GET /consultas/{id}`** → 200 `ConsultaDetalle` (incluye `texto_original`, `texto_anonimizado`, `anonimizacion`, `version`, derivaciones y respuesta). UUID inexistente → 404.
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `FECHA_PROBLEMA_FUTURA` | 422 | `fecha_problema` posterior a hoy (hora Argentina); también si lo frena el CHECK de la base |
+| `CANAL_INVALIDO` | 422 | Canal inexistente o inactivo |
+| `AREA_INVALIDA` | 422 | Área inexistente o inactiva |
+| `MODULO_INVALIDO` | 422 | Módulo inexistente o inactivo |
+| `TRANSICION_INVALIDA` | 409 | Cambio de estado no permitido por la máquina de estados |
+| `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta (bloqueo optimista por `version`) o conflicto al registrarla |
 
 ## Contrato central: `POST /api/v1/consultas/{id}/sugerencias`
 Entrada: sin cuerpo (usa la consulta ya registrada: `modulo`, `fecha_problema`, `texto_anonimizado`). Opcional `{ "reintento": true }`.

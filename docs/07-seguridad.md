@@ -87,15 +87,16 @@ Implementación: `backend/app/modules/seguridad/` (T-08). Contrato de los endpoi
 ## Matriz de permisos (backend)
 | Acción | OPERADOR | SUPERVISOR | REFERENTE | ADMIN | AUDITOR |
 |---|---|---|---|---|---|
-| Registrar y atender consultas | Propias | — | — | — | — |
-| Ver consultas y texto original | Propias | Todas | — | — | — |
+| Registrar y atender consultas | Todas (mesa compartida) | — (solo lectura) | — | — | — |
+| Ver bandeja, detalle y texto original | Todas | Todas | — | — | — |
 | Corregir clasificación / control posterior | — | ✔ | — | — | — |
 | Aprobar / rechazar conocimiento | — | ✔ salvo propias | ✔ salvo propias | — | — |
 | Documentos | — | — | ✔ | — | — |
 | Indicadores | — | ✔ | — | — | — |
 | Catálogos, parámetros | — | — | — | ✔ | — |
 | Auditoría | — | — | — | — | ✔ |
-Implementación: dependencia `Depends(require_perfil("OPERADOR"))` (`seguridad/deps.py`, T-08) + verificación de pertenencia en el servicio (`consulta.operador_id == usuario.id`) → si no, **404** (no revelar existencia) y auditoría `ACCESO_DENEGADO`. `require_perfil` exige sesión válida (si no, 401) y, con un perfil fuera de los permitidos, responde 403 `SIN_PERMISO` y audita `ACCESO_DENEGADO`. Hoy la usan `GET /auditoria` (AUDITOR) y los endpoints de documentación (REFERENTE); la verificación de pertenencia llega con T-16.
+**Mesa compartida (decisión de la desarrolladora, 2026-12-04).** Cualquier OPERADOR ve la bandeja completa, abre cualquier detalle (texto original incluido) y puede actuar sobre cualquier consulta. El SUPERVISOR solo lee. REFERENTE, ADMIN y AUDITOR reciben 403. No hay pertenencia por operador ni 404 por consulta ajena. La concurrencia entre operadores se resuelve con bloqueo optimista por `version` (409 `CONFLICTO_CONCURRENTE`). Se conserva `operador_id` (quien registró) y cada acción se audita con el usuario que la hizo. El principio 8 (autor ≠ aprobador) no cambia.
+Implementación: `require_perfil` (`seguridad/deps.py`, T-08) en cada endpoint (401 sin sesión; 403 `SIN_PERMISO` + `ACCESO_DENEGADO` con otro perfil) y defensa en profundidad en `consultas/service.py`, que repite el control de perfil (lectura: OPERADOR y SUPERVISOR; actuar: solo OPERADOR).
 
 ## Log OWASP (tabla obligatoria Entrega 2, sección 5)
 | Riesgo | Tipo / estándar | Medida implementada en código | Dónde |
@@ -104,7 +105,7 @@ Implementación: dependencia `Depends(require_perfil("OPERADOR"))` (`seguridad/d
 | Divulgación de información sensible | OWASP LLM02 / Ley 25.326 | Anonimización doble pasada; EX-08 en falla cerrada; sin datos personales en logs, embeddings ni prompts | `anonimizacion/` |
 | Manejo inseguro de la salida | OWASP LLM05 | Validación de citas contra IDs enviados; render como texto plano; CSP estricta | `asistente/validacion.py`, frontend |
 | Exposición de secretos | OWASP API8 / A05 | `.env` fuera del repo (`.gitignore`), `.env.example` sin valores, `gitleaks` en pre-commit y en CI | raíz, `.pre-commit-config.yaml` |
-| Acceso indebido a objetos (IDOR) | OWASP API1 | UUID opacos + control de pertenencia + 404 + auditoría | `consultas/router.py` |
+| Acceso indebido a objetos (IDOR) | OWASP API1 | UUID opacos + control por perfil en router y servicio (mesa compartida: operadores y supervisor ven todo, solo el operador actúa; otros perfiles 403) + auditoría de accesos denegados | `consultas/service.py` |
 | Autorización por función | OWASP API5 | `require_perfil` por endpoint; segregación autor ≠ aprobador (CHECK + servicio) | `seguridad/deps.py`, `conocimiento/` |
 | Consumo ilimitado / DoS de GPU | OWASP API4 / LLM10 | Rate limit 10/min por usuario en sugerencias; tope de caracteres; timeout + circuit breaker | `core/ratelimit.py`, `gateway_ia/` |
 | Inyección SQL / XSS | OWASP A03 | ORM y parámetros enlazados; validación Pydantic; React sin HTML crudo; escape de fórmulas CSV | todo |
@@ -121,7 +122,7 @@ Limitación: la firma confirma el tipo, no que el archivo sea inofensivo (un PDF
 Códigos aprobados (`app/modules/auditoria/acciones.py`). El `detalle` solo admite IDs y códigos, nunca texto libre ni datos personales (docs/04, desvío i).
 | Acción | Cuándo | Tarea |
 |---|---|---|
-| `ACCESO_DENEGADO` | Recurso ajeno → 404 (matriz de permisos, CP-09; uso en T-16). Perfil no permitido por `require_perfil` → 403 (T-08); detalle: `perfil`, `perfil_requerido`, `metodo`, `ruta` (la ruta se omite si tiene caracteres fuera de los admitidos en el detalle) | T-09 (uso en T-08/T-16) |
+| `ACCESO_DENEGADO` | Perfil no permitido → 403 (matriz de permisos, CP-09), desde `require_perfil` (T-08) y desde `consultas/service.py` (T-16, con `recurso=consulta`); detalle: `perfil`, `perfil_requerido`, `metodo`, `ruta` (la ruta se omite si tiene caracteres fuera de los admitidos en el detalle) | T-09 (uso en T-08/T-16) |
 | `LOGIN_SERVICIO_NO_DISPONIBLE` | Login institucional caído → 503 (EX-04), al ingresar o al vencer la gracia de revalidación (una vez por `sid`) | T-09 (uso en T-08) |
 | `LOGIN_OK` | `POST /sesion` exitoso | T-08 |
 | `LOGIN_FALLIDO` | `POST /sesion` rechazado. Detalle: **solo** `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`); nunca el usuario tipeado ni la contraseña | T-08 |
@@ -130,7 +131,12 @@ Códigos aprobados (`app/modules/auditoria/acciones.py`). El `detalle` solo admi
 | `VERSION_CARGADA` | `POST /documentos/{id}/versiones` (incluye en el detalle la versión cerrada automáticamente, si hubo) | T-12 |
 | `VERSION_DADA_DE_BAJA` | `POST /versiones/{id}/baja` (estado anterior y nuevo, cantidad de fragmentos desactivados) | T-12 |
 | `VERSION_PROCESADA` | El worker termina la ingesta de una versión. Acción del sistema, sin usuario (`usuario_id` nulo). Detalle: estado final (`INDEXADA` o `PARA_REVISION`), `motivo_codigo` y, opcionalmente, la cantidad de fragmentos | T-13 |
+| `CONSULTA_REGISTRADA` | `POST /consultas`. Detalle: `estado`, `codigo` (del módulo), `cantidad` (entidades anonimizadas) y, si la anonimización de entrada fue incompleta, `motivo_codigo=ANONIMIZACION_INCOMPLETA` | T-16 |
+| `CONSULTA_ESTADO_CAMBIADO` | Cambio de estado de una consulta (`transicionar`). Detalle: `estado_anterior`, `estado_nuevo` y `motivo_codigo` opcional | T-16 |
 Las acciones que se sumen en otras tareas se agregan acá antes de usarse.
+
+### Anonimización de entrada incompleta (regla para T-18)
+Decisión de la desarrolladora: si la anonimización de entrada es incompleta (`anonimizacion.completa = false`), el texto **no va a la IA** y la consulta pasa a `REVISION_ANONIMIZACION`. T-16 solo deja el dato y el `motivo_codigo` en la auditoría; la transición la implementa T-18. `solicitante` es dato personal: se guarda y se muestra a operador y supervisor, pero nunca va a prompts, embeddings ni logs.
 
 ## Cabeceras HTTP (reverse proxy)
 `Strict-Transport-Security: max-age=31536000` · `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`.
