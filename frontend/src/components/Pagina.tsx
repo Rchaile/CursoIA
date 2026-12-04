@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { debeMoverFocoAlTitulo } from "./foco";
 
 interface Props {
   titulo: string;
@@ -8,14 +9,15 @@ interface Props {
 }
 
 /**
- * Contenedor estándar de pantalla: fija el <title> y mueve el foco al <h1> al navegar,
- * para que los lectores de pantalla anuncien el cambio de página (SPA).
+ * Contenedor estándar de pantalla: fija el <title> y, en las navegaciones internas, mueve el foco
+ * al <h1> para que los lectores de pantalla anuncien el cambio de página (SPA). En la carga inicial
+ * no lo mueve, para que el primer Tab llegue al skip-link (ver `foco.ts`).
  */
 export function Pagina({ titulo, migas, children }: Props) {
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${titulo} · AIMA`;
-    h1.current?.focus();
+    if (debeMoverFocoAlTitulo()) h1.current?.focus();
   }, [titulo]);
 
   return (

@@ -438,3 +438,60 @@ h1:focus {
   font-weight: 400;
   color: var(--color-texto-suave);
 }
+
+/* ---------- Ingreso y avisos de sesión (T-10) ---------- */
+.aviso--error {
+  border-left-color: var(--color-error);
+  background: var(--color-error-fondo);
+  color: var(--color-texto);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.tarjeta-ingreso .aviso {
+  margin: 0 0 1rem;
+}
+
+.campo__error {
+  color: var(--color-error);
+  font-size: 0.95rem;
+}
+
+.campo input[aria-invalid="true"] {
+  border-color: var(--color-error);
+  border-width: 2px;
+}
+
+.campo--casilla {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--objetivo-min);
+}
+
+.campo--casilla input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+}
+
+.campo--casilla label {
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.boton .spinner--chico {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+  margin-right: 0.5rem;
+  border-color: rgb(255 255 255 / 0.5);
+  border-top-color: #ffffff;
+}

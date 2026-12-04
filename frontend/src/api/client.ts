@@ -3,7 +3,9 @@
  * - Cookie de sesión HttpOnly: `credentials: "include"`.
  * - Header `X-Requested-With` para la defensa CSRF del backend.
  * - Traduce cualquier falla a `ErrorApi` con un mensaje en español apto para mostrar.
+ * - Avisa a los oyentes de sesión (ver `suscribirErroresSesion`) ante un 401 o un 503 EX-04.
  */
+import { CODIGO, MENSAJE_EX04 } from "./mensajes";
 import type { CuerpoErrorApi } from "./tipos";
 
 export const API_BASE = "/api/v1";
@@ -17,7 +19,10 @@ const MENSAJES_POR_STATUS: Record<number, string> = {
   413: "El archivo es demasiado grande.",
   422: "Revisá los datos ingresados.",
   429: "Hiciste muchas solicitudes seguidas. Esperá un minuto.",
+  // 502/504: el proxy (Caddy o Vite) no llega al backend; responde sin el JSON de docs/05.
+  502: "El servidor no está disponible en este momento. Intentá de nuevo en unos minutos.",
   503: "El servicio no está disponible en este momento. Intentá de nuevo en unos minutos.",
+  504: "El servidor tardó demasiado en responder. Intentá de nuevo en unos minutos.",
 };
 
 const MENSAJE_SIN_CONEXION = "No pudimos conectarnos con el servidor. Revisá tu conexión e intentá de nuevo.";
@@ -69,6 +74,10 @@ async function aErrorApi(respuesta: Response): Promise<ErrorApi> {
   }
   if (esCuerpoError(cuerpo)) {
     const { codigo, mensaje, campo } = cuerpo.error;
+    // EX-04 siempre con el texto exacto de docs/07.
+    if (codigo === CODIGO.LOGIN_NO_DISPONIBLE) {
+      return new ErrorApi(respuesta.status, codigo, MENSAJE_EX04, null);
+    }
     // El backend ya devuelve mensajes en español sin trazas (docs/05).
     return new ErrorApi(respuesta.status, codigo, mensaje || mensajePorStatus(respuesta.status), campo ?? null);
   }
@@ -82,6 +91,28 @@ export interface OpcionesPedido {
   /** Parámetros de query; los `undefined`/`null`/"" se omiten. */
   query?: Record<string, string | number | boolean | null | undefined>;
   signal?: AbortSignal;
+  /**
+   * Si es `true` (default), un 401 o un 503 `LOGIN_NO_DISPONIBLE` se avisa a los oyentes de sesión
+   * (cierra la sesión del front / muestra el banner EX-04). El login y la carga inicial de
+   * `/sesion/yo` lo desactivan porque manejan esos errores en su propia pantalla.
+   */
+  notificarSesion?: boolean;
+}
+
+export type OyenteErrorSesion = (error: ErrorApi) => void;
+
+const oyentesSesion = new Set<OyenteErrorSesion>();
+
+/** Registra un oyente de errores de sesión; devuelve la función para darlo de baja. */
+export function suscribirErroresSesion(oyente: OyenteErrorSesion): () => void {
+  oyentesSesion.add(oyente);
+  return () => {
+    oyentesSesion.delete(oyente);
+  };
+}
+
+function esErrorDeSesion(error: ErrorApi): boolean {
+  return error.status === 401 || error.codigo === CODIGO.LOGIN_NO_DISPONIBLE;
 }
 
 function construirUrl(ruta: string, query?: OpcionesPedido["query"]): string {
@@ -99,7 +130,7 @@ function construirUrl(ruta: string, query?: OpcionesPedido["query"]): string {
 
 /** Hace un pedido a la API y devuelve el JSON tipado; lanza `ErrorApi` ante cualquier falla. */
 export async function pedir<T>(ruta: string, opciones: OpcionesPedido = {}): Promise<T> {
-  const { method = "GET", body, query, signal } = opciones;
+  const { method = "GET", body, query, signal, notificarSesion = true } = opciones;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
@@ -128,7 +159,13 @@ export async function pedir<T>(ruta: string, opciones: OpcionesPedido = {}): Pro
     throw new ErrorApi(0, "SIN_CONEXION", MENSAJE_SIN_CONEXION);
   }
 
-  if (!respuesta.ok) throw await aErrorApi(respuesta);
+  if (!respuesta.ok) {
+    const error = await aErrorApi(respuesta);
+    if (notificarSesion && esErrorDeSesion(error)) {
+      for (const oyente of oyentesSesion) oyente(error);
+    }
+    throw error;
+  }
   if (respuesta.status === 204) return undefined as T;
   try {
     return (await respuesta.json()) as T;

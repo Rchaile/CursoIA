@@ -1,52 +1,35 @@
-import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router";
-import { ErrorApi, mensajeDeError, pedir } from "../api/client";
-import { usarMocks } from "../api/config";
-import { obtenerSesion } from "../api/sesion";
-import type { SesionYo } from "../api/tipos";
-import { ContextoSesion } from "../sesion/contexto";
+import { useCallback, useState } from "react";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router";
+import { useContextoSesion } from "../sesion/contexto";
 import { ENTRADAS_MENU } from "../sesion/menu";
+import { RUTA_INGRESO, rutaIngresoConVuelta } from "../sesion/redireccion";
 import { EstadoCargando, EstadoError } from "./Estado";
+import { marcarNavegacionInterna } from "./foco";
 
-type EstadoSesion =
-  | { tipo: "cargando" }
-  | { tipo: "error"; mensaje: string }
-  | { tipo: "ok"; sesion: SesionYo };
-
-/** Estructura común de las pantallas autenticadas: cabecera, menú lateral según perfil y <main>. */
+/**
+ * Estructura común de las pantallas autenticadas (ruta protegida): cabecera, menú lateral según
+ * `sesion.menu` y <main>. Sin sesión redirige a /ingreso con la ruta pedida en `?volver=`.
+ * Ocultar entradas del menú no reemplaza el control de permisos del backend.
+ */
 export function Layout() {
-  const navigate = useNavigate();
-  const [estado, setEstado] = useState<EstadoSesion>({ tipo: "cargando" });
-  const [intento, setIntento] = useState(0);
+  const { estado, aviso, descartarAviso, salir, recargar } = useContextoSesion();
+  const location = useLocation();
+  const [saliendo, setSaliendo] = useState(false);
 
-  useEffect(() => {
-    const control = new AbortController();
-    setEstado({ tipo: "cargando" });
-    obtenerSesion(control.signal)
-      .then((sesion) => setEstado({ tipo: "ok", sesion }))
-      .catch((e: unknown) => {
-        if (control.signal.aborted) return;
-        if (e instanceof ErrorApi && e.status === 401) {
-          navigate("/ingreso", { replace: true });
-          return;
-        }
-        setEstado({ tipo: "error", mensaje: mensajeDeError(e) });
-      });
-    return () => control.abort();
-  }, [intento, navigate]);
+  const alSalir = useCallback(async () => {
+    setSaliendo(true);
+    marcarNavegacionInterna();
+    await salir();
+    setSaliendo(false);
+  }, [salir]);
 
-  const reintentar = useCallback(() => setIntento((n) => n + 1), []);
-
-  const salir = useCallback(async () => {
-    try {
-      if (!usarMocks()) {
-        await pedir<void>("/sesion", { method: "DELETE" });
-      }
-    } catch {
-      // Aunque falle, se lleva al usuario al ingreso; el backend invalida la sesión al expirar.
-    }
-    navigate("/ingreso", { replace: true });
-  }, [navigate]);
+  if (estado.tipo === "anonimo") {
+    const destino =
+      estado.motivo === "salio"
+        ? RUTA_INGRESO
+        : rutaIngresoConVuelta(`${location.pathname}${location.search}${location.hash}`);
+    return <Navigate to={destino} replace />;
+  }
 
   if (estado.tipo !== "ok") {
     return (
@@ -55,7 +38,7 @@ export function Layout() {
           {estado.tipo === "cargando" ? (
             <EstadoCargando mensaje="Cargando tu sesión…" />
           ) : (
-            <EstadoError titulo="No pudimos cargar tu sesión" mensaje={estado.mensaje} onReintentar={reintentar} />
+            <EstadoError titulo="No pudimos cargar tu sesión" mensaje={estado.mensaje} onReintentar={recargar} />
           )}
         </main>
       </div>
@@ -66,7 +49,7 @@ export function Layout() {
   const entradas = ENTRADAS_MENU.filter((e) => sesion.menu.includes(e.clave));
 
   return (
-    <ContextoSesion.Provider value={sesion}>
+    <>
       <a className="skip-link" href="#contenido">
         Saltar al contenido principal
       </a>
@@ -84,8 +67,14 @@ export function Layout() {
               {sesion.perfil.nombre}
             </span>
           </span>
-          <button type="button" className="boton boton--claro" onClick={() => void salir()}>
-            Salir
+          <button
+            type="button"
+            className="boton boton--claro"
+            onClick={() => void alSalir()}
+            disabled={saliendo}
+            aria-busy={saliendo}
+          >
+            {saliendo ? "Saliendo…" : "Salir"}
           </button>
         </div>
       </header>
@@ -96,7 +85,7 @@ export function Layout() {
           ) : (
             <ul>
               {entradas.map((e) => {
-                const pendientes = sesion.pendientes?.[e.clave];
+                const pendientes = sesion.pendientes[e.clave];
                 return (
                   <li key={e.clave}>
                     <NavLink to={e.ruta} end className="menu-lateral__enlace">
@@ -115,9 +104,21 @@ export function Layout() {
           )}
         </nav>
         <main id="contenido" className="contenido" tabIndex={-1}>
+          {/* Región viva siempre presente: el banner EX-04 se anuncia al aparecer. */}
+          <div aria-live="assertive" aria-atomic="true">
+            {aviso ? (
+              <div className="aviso aviso--error banner">
+                <span aria-hidden="true">⚠ </span>
+                <span>{aviso}</span>
+                <button type="button" className="boton" onClick={descartarAviso}>
+                  Cerrar aviso
+                </button>
+              </div>
+            ) : null}
+          </div>
           <Outlet />
         </main>
       </div>
-    </ContextoSesion.Provider>
+    </>
   );
 }

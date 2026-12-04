@@ -9,8 +9,8 @@ export interface CuerpoErrorApi {
   };
 }
 
-/** Códigos de perfil (tabla `perfiles`, usuarios semilla de docs/04). */
-export type CodigoPerfil = "OPERADOR" | "SUPERVISOR" | "REFERENTE" | "ADMINISTRADOR" | "AUDITOR";
+/** Códigos de perfil (tabla `perfiles`, docs/04 y `service.PERFILES_VALIDOS` del backend). */
+export type CodigoPerfil = "OPERADOR" | "SUPERVISOR" | "REFERENTE" | "ADMIN" | "AUDITOR";
 
 /** Enum `estado_consulta` (docs/04). No inventar estados nuevos. */
 export type EstadoConsulta =
@@ -22,12 +22,19 @@ export type EstadoConsulta =
   | "RESPONDIDA"
   | "CERRADA";
 
-/** Clave de cada entrada del menú lateral. */
+/** Clave de cada entrada del menú lateral (`ClaveMenu` de `app/modules/seguridad/schemas.py`). */
 export type ClaveMenu = "consultas" | "nueva_consulta" | "aprobaciones" | "documentos" | "tablero" | "auditoria";
 
-/** Respuesta de `GET /sesion/yo` (forma provisoria hasta T-10). */
+/** Cuerpo de `POST /sesion` (docs/05: 1–100 y 1–256 caracteres, sin campos extra). */
+export interface Credenciales {
+  usuario: string;
+  password: string;
+}
+
+/** Respuesta de `POST /sesion` y `GET /sesion/yo` (`SesionYo` de `app/modules/seguridad/schemas.py`). */
 export interface SesionYo {
   usuario: {
+    /** UUIDv4. */
     id: string;
     nombre: string;
     login: string;
@@ -38,6 +45,6 @@ export interface SesionYo {
   };
   /** Menú permitido por el backend. El frontend solo lo dibuja: ocultar no reemplaza el control del backend. */
   menu: ClaveMenu[];
-  /** Contadores de pendientes por entrada de menú (heurística 1 de Nielsen). */
-  pendientes?: Partial<Record<ClaveMenu, number>>;
+  /** Contadores de pendientes por entrada de menú (heurística 1 de Nielsen). Vacío hasta T-16. */
+  pendientes: Partial<Record<ClaveMenu, number>>;
 }

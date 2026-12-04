@@ -39,7 +39,7 @@ module.exports = {
   },
   overrides: [
     {
-      files: ["vite.config.ts"],
+      files: ["vite.config.ts", "vitest.config.ts"],
       env: { node: true, browser: false },
     },
   ],
