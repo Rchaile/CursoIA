@@ -35,6 +35,18 @@ _ETIQUETAS = (
 )
 # Apertura o cierre de cualquier delimitador propio: `<fuente`, `</ fuente`, `< /CONSULTA_USUARIO`, ...
 _DELIMITADOR = re.compile(r"<(\s*/?\s*(?:" + "|".join(_ETIQUETAS) + r"))", re.IGNORECASE)
+# Tokens de control de las plantillas de chat: si llegaran literales al modelo podrían abrir un turno
+# de "system" (T-25, CP-12). Se neutraliza el `<` (→ `&lt;`) de `<|im_start|>`, `<|eot_id|>` (ChatML,
+# Llama 3), `<｜…｜>` (barra de ancho completo, DeepSeek), `</s>`, `<s>`, `<bos>`, `<eos>`,
+# `<start_of_turn>`/`<end_of_turn>` (Gemma) y `<<SYS>>`; y el `[` (→ `&#91;`) de `[INST]`, `[/INST]` y
+# los de Mistral (`[SYSTEM_PROMPT]`, `[TOOL_CALLS]`...). No toca marcadores (`<DNI>`) ni citas (`[F1]`).
+_TOKEN_CONTROL = re.compile(
+    r"<(?=\s*[|｜]|\s*/?\s*(?:s|bos|eos|start_of_turn|end_of_turn)\s*>|<\s*/?\s*sys\s*>)",
+    re.IGNORECASE,
+)
+_TOKEN_CORCHETE = re.compile(
+    r"\[(?=\s*/?\s*(?:inst|system_prompt|tool_calls|available_tools|tool_results)\s*\])", re.IGNORECASE
+)
 # Cualquier corchete con forma de referencia: uno o varios IDs F/C, sin límite de dígitos, separados por
 # coma, punto y coma, barra o "y" (`[F1]`, `[F1000]`, `[F1, F9]`, `[c2; F3]`). Cada ID se valida aparte.
 _ID_REF = r"[FC]\s*\d+"
@@ -76,7 +88,8 @@ class ResultadoCitas:
 def escapar(texto: str) -> str:
     """Neutraliza los delimitadores propios dentro de un dato (`<` → `&lt;`). No borra caracteres, así
     no se puede rearmar una etiqueta al quitar otra."""
-    return _DELIMITADOR.sub(r"&lt;\1", texto.replace("\x00", ""))
+    sin_delimitadores = _DELIMITADOR.sub(r"&lt;\1", texto.replace("\x00", ""))
+    return _TOKEN_CORCHETE.sub("&#91;", _TOKEN_CONTROL.sub("&lt;", sin_delimitadores))
 
 
 def _atributo(valor: object) -> str:

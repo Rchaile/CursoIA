@@ -1,22 +1,30 @@
 # Con DOMINIO=localhost Caddy usa un certificado local; con un dominio real obtiene HTTPS automático.
+# Cabeceras de seguridad (docs/07 "Cabeceras HTTP", T-25):
+# - /api/*: las pone el backend (core/security_headers.py: CSP estricta de API, nosniff, DENY,
+#   no-referrer, Cache-Control no-store y HSTS si SESION_COOKIE_SECURE=true). Caddy no las duplica.
+# - SPA: las pone Caddy. CSP sin 'unsafe-inline' ni 'unsafe-eval' (el build de Vite no usa scripts
+#   ni estilos inline; React aplica `style` por CSSOM, que la CSP no bloquea).
 {$DOMINIO} {
 	encode gzip
+
+	header -Server
 
 	handle /api/* {
 		reverse_proxy backend:8000
 	}
 
 	handle {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			Cross-Origin-Opener-Policy "same-origin"
+		}
 		root * /srv/frontend
 		try_files {path} /index.html
 		file_server
-	}
-
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "no-referrer"
-		-Server
 	}
 }

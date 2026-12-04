@@ -8,6 +8,14 @@
   Complementa SameSite=Strict: un formulario HTML de otro sitio no puede enviar esa cabecera y un
   `fetch` de otro origen con cabeceras propias dispara un preflight CORS que el backend no autoriza.
 - `get_reloj`: reloj inyectable (los tests de inactividad y revalidación lo reemplazan).
+- Rate limit (T-25, `core/ratelimit.py`, ADR-017). Exceder → 429 con `Retry-After`:
+  - `escrituras`: `require_sesion` solo comprueba el cupo; la escritura se anota en `require_perfil`
+    cuando el perfil es válido. Todas las escrituras autenticadas usan `require_perfil` (hay un test que
+    lo verifica). `limitar_sugerencias` anota escrituras y sugerencias recién cuando las dos tienen cupo.
+  - Login (`router.py`): `comprobar_login` antes de llamar al login institucional (IP y usuario, sin
+    anotar); después anota la IP siempre y el usuario solo si el intento falló
+    (`CREDENCIALES_INVALIDAS`); un login correcto pone en cero los fallos de ese usuario.
+- `ip_cliente`: IP real; `X-Forwarded-For` solo si viene del proxy confiable (`PROXIES_CONFIABLES`).
 
 LÍMITE DE LA RENOVACIÓN (para quien escriba descargas, CSV u otros endpoints con `Response` propio):
 `require_sesion` renueva la cookie en el `Response` que inyecta FastAPI, y FastAPI solo copia esas
@@ -25,6 +33,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.modules.seguridad import cookie, service
@@ -47,7 +56,7 @@ def get_reloj() -> Reloj:
 
 
 def ip_cliente(request: Request) -> str | None:
-    return request.client.host if request.client else None
+    return ratelimit.ip_real(request)
 
 
 def verificar_csrf(request: Request) -> None:
@@ -79,6 +88,8 @@ def require_sesion(
         raise HTTPException(
             status_code=401, detail=exc.mensaje, headers=cookie.cabecera_borrar_cookie()
         ) from None
+    if request.method not in METODOS_SEGUROS:
+        ratelimit.comprobar(ratelimit.ESCRITURAS, str(usuario.id))  # se anota en require_perfil
     cookie.poner_cookie(response, datos)
     return usuario
 
@@ -86,8 +97,43 @@ def require_sesion(
 UsuarioSesion = Annotated[UsuarioAutenticado, Depends(require_sesion)]
 
 
-def require_perfil(*codigos: str) -> Callable[..., UsuarioAutenticado]:
-    """Fábrica de dependencias: `Depends(require_perfil("OPERADOR"))`."""
+def limitar_sugerencias(usuario: UsuarioSesion) -> None:
+    """10/min por usuario en `POST /consultas/{id}/sugerencias` (docs/05; OWASP API4/LLM10).
+    Declararla después de `require_perfil(..., anota_escritura=False)` en el endpoint: así un perfil sin
+    permiso recibe 403, y la escritura se anota acá para que un 429 de sugerencias no la consuma."""
+    clave = str(usuario.id)
+    ratelimit.comprobar(ratelimit.ESCRITURAS, clave)
+    ratelimit.verificar(ratelimit.SUGERENCIAS, clave)
+    ratelimit.anotar(ratelimit.ESCRITURAS, clave)
+
+
+def _clave_login(usuario_tipeado: str) -> str:
+    # Normalizado y hasheado en memoria (ratelimit.clave_opaca): no se loguea ni se guarda.
+    return usuario_tipeado.strip().casefold()
+
+
+def comprobar_login(request: Request, usuario_tipeado: str) -> None:
+    """429 si la IP o el usuario ya agotaron su cupo. No anota nada: un rechazo no consume cupo."""
+    ratelimit.comprobar(ratelimit.LOGIN_IP, ip_cliente(request) or "sin-ip")
+    ratelimit.comprobar(ratelimit.LOGIN_USUARIO, _clave_login(usuario_tipeado))
+
+
+def anotar_intento_login(request: Request, usuario_tipeado: str, *, fallido: bool | None) -> None:
+    """La IP cuenta todos los intentos. Por usuario: `True` (credenciales inválidas) anota un fallo;
+    `False` (ingreso correcto) pone en cero sus fallos; `None` (otro error) no cambia nada."""
+    ratelimit.anotar(ratelimit.LOGIN_IP, ip_cliente(request) or "sin-ip")
+    if fallido is True:
+        ratelimit.anotar(ratelimit.LOGIN_USUARIO, _clave_login(usuario_tipeado))
+    elif fallido is False:
+        ratelimit.olvidar(ratelimit.LOGIN_USUARIO, _clave_login(usuario_tipeado))
+
+
+def require_perfil(*codigos: str, anota_escritura: bool = True) -> Callable[..., UsuarioAutenticado]:
+    """Fábrica de dependencias: `Depends(require_perfil("OPERADOR"))`.
+
+    En escrituras con perfil válido anota el pedido en el límite `escrituras` (T-25). Con
+    `anota_escritura=False` lo anota otra dependencia que agrega su propio límite (`limitar_sugerencias`).
+    """
     permitidos = frozenset(codigos)
     if not permitidos or not permitidos <= service.PERFILES_VALIDOS:
         raise ValueError("require_perfil necesita códigos de perfil válidos (docs/04).")
@@ -98,6 +144,8 @@ def require_perfil(*codigos: str) -> Callable[..., UsuarioAutenticado]:
                 session, usuario, permitidos, request.method, request.url.path, ip_cliente(request)
             )
             raise HTTPException(status_code=403)
+        if anota_escritura and request.method not in METODOS_SEGUROS:
+            ratelimit.anotar(ratelimit.ESCRITURAS, str(usuario.id))
         return usuario
 
     dependencia.__name__ = "require_perfil_" + "_".join(sorted(permitidos)).lower()

@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from app.core.config import ConfigError, get_settings
 from app.core.errors import registrar_manejadores
 from app.core.logging import RequestIdMiddleware, configurar_logging
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.salud import router as salud_router
 from app.gateway_ia import cerrar_gateway
 from app.modules.administracion.router import router as administracion_router
@@ -48,14 +49,28 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             log.warning("no se pudo cerrar el gateway de IA (%s)", type(exc).__name__)
 
 
+def _docs_habilitada() -> bool:
+    """Swagger solo con `API_DOCS_HABILITADA=true` (desarrollo o evidencia; T-25). Si la configuración es
+    inválida se apaga acá y el arranque falla igual en `lifespan` con el mensaje claro."""
+    try:
+        return get_settings().api_docs_habilitada
+    except ConfigError:
+        return False
+
+
+_DOCS = _docs_habilitada()
+
 app = FastAPI(
     title="AIMA — Asistente Inteligente Mesa de Ayuda",
     version="0.1.0",
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    docs_url="/api/docs" if _DOCS else None,
+    redoc_url=None,
+    openapi_url="/api/openapi.json" if _DOCS else None,
     lifespan=lifespan,
 )
 app.add_middleware(RequestIdMiddleware)
+# Último en agregarse = el más externo: las cabeceras de seguridad van en todas las respuestas (T-25).
+app.add_middleware(SecurityHeadersMiddleware)
 registrar_manejadores(app)
 app.include_router(salud_router, prefix=PREFIJO_API)
 app.include_router(sesion_router, prefix=PREFIJO_API)

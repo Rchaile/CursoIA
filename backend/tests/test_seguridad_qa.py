@@ -370,7 +370,16 @@ def test_usuario_inexistente_y_password_mala_son_indistinguibles(entorno):
     assert a1[0].usuario_id is None
 
 
-def test_enumeracion_con_adaptador_http_real_401_y_403_dan_lo_mismo_y_tiempos_similares(entorno):
+def _sin_limite_de_login(monkeypatch) -> None:
+    """El test de enumeración repite 15 fallos con el mismo usuario a propósito: se sube el rate limit
+    del login (T-25) para que no interfiera. El límite se prueba en tests/test_seguridad_t25.py."""
+    monkeypatch.setenv("RATE_LIMIT_LOGIN_IP", "1000/minute")
+    monkeypatch.setenv("RATE_LIMIT_LOGIN_USUARIO", "1000/minute")
+    get_settings.cache_clear()
+
+
+def test_enumeracion_con_adaptador_http_real_401_y_403_dan_lo_mismo_y_tiempos_similares(entorno, monkeypatch):
+    _sin_limite_de_login(monkeypatch)
     e = entorno
     # El login institucional distingue (401 "no existe" / 403 "clave mala"); AIMA no debe distinguir.
     _cliente_http_real(e, lambda r: httpx.Response(401 if b"no_existe" in r.read() else 403))

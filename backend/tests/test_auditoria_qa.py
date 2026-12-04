@@ -161,7 +161,8 @@ def test_router_montado_sin_sesion_siempre_401(params):
 def test_main_expone_auditoria_protegida(client):
     # T-08: montada con require_perfil("AUDITOR").
     assert client.get("/api/v1/auditoria").status_code == 401
-    assert "/api/v1/auditoria" in client.get("/api/openapi.json").json()["paths"]
+    # /api/openapi.json está apagado por defecto (T-25, API_DOCS_HABILITADA): se lee el esquema en memoria.
+    assert "/api/v1/auditoria" in client.app.openapi()["paths"]
 
 
 def _app_con_auditor(sesion: Session) -> FastAPI:

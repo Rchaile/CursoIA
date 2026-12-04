@@ -8,6 +8,8 @@ Reglas:
 - Los defaults de IA coinciden con `.env.example` (ADR-003).
 """
 
+import ipaddress
+import re
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
@@ -18,6 +20,27 @@ LONGITUD_MINIMA_SECRET_KEY = 32
 # Raíz del backend (…/backend): ARCHIVOS_DIR nunca puede quedar dentro del código fuente.
 _RAIZ_BACKEND = Path(__file__).resolve().parents[2]
 PLACEHOLDERS_INSEGUROS = ("CAMBIAR", "dev-inseguro")
+
+# Rate limit (T-25, ADR-017): formato `N/second|minute|hour` (como RATE_LIMIT_SUGERENCIAS=10/minute).
+_LIMITE = re.compile(r"^\s*(\d{1,6})\s*/\s*(second|minute|hour)\s*$", re.IGNORECASE)
+_SEGUNDOS_POR_UNIDAD = {"second": 1, "minute": 60, "hour": 3600}
+
+
+def parsear_limite(valor: str) -> tuple[int, int]:
+    """`"10/minute"` → `(10, 60)`: cantidad de pedidos y ventana en segundos. Inválido → ValueError."""
+    m = _LIMITE.match(valor)
+    if not m or int(m.group(1)) < 1:
+        raise ValueError("debe tener el formato N/second, N/minute o N/hour con N ≥ 1 (p. ej. 10/minute).")
+    return int(m.group(1)), _SEGUNDOS_POR_UNIDAD[m.group(2).lower()]
+
+
+def parsear_redes(valor: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """Lista de IPs o redes CIDR separadas por coma (vacía = no se confía en ningún proxy)."""
+    partes = [p.strip() for p in valor.split(",") if p.strip()]
+    try:
+        return tuple(ipaddress.ip_network(p, strict=False) for p in partes)
+    except ValueError:
+        raise ValueError("debe ser una lista de IPs o redes CIDR separadas por coma.") from None
 
 
 class ConfigError(RuntimeError):
@@ -60,6 +83,18 @@ class Settings(BaseSettings):
     # Originales de documentación (docs/06: ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}).
     # Volumen `archivos` en docker-compose; nunca dentro del repo.
     archivos_dir: Path = Path("/data/archivos")
+
+    # Rate limit en memoria del proceso (T-25, ADR-017; docs/07 OWASP API4/LLM10).
+    rate_limit_sugerencias: str = "10/minute"  # por usuario, POST /consultas/{id}/sugerencias (docs/05)
+    rate_limit_login_ip: str = "30/minute"  # por IP de origen, POST /sesion
+    rate_limit_login_usuario: str = "5/minute"  # por usuario tipeado, POST /sesion (fuerza bruta)
+    rate_limit_escrituras: str = "60/minute"  # por usuario, toda escritura autenticada
+    # Proxies cuyo X-Forwarded-For se acepta para conocer la IP real (Caddy en la red de Compose).
+    # Solo es seguro porque el backend no publica puertos: nadie más que el proxy le habla.
+    proxies_confiables: str = "127.0.0.1/32,::1/128,172.16.0.0/12"
+
+    # Swagger (/api/docs y /api/openapi.json): apagado por defecto; solo para desarrollo o evidencia.
+    api_docs_habilitada: bool = False
 
     @field_validator("secret_key")
     @classmethod
@@ -112,6 +147,20 @@ class Settings(BaseSettings):
         if not v.startswith(("http://", "https://")):
             raise ValueError("LOGIN_API_URL debe ser una URL http(s) (p. ej. http://login-mock:8001).")
         return v.rstrip("/")
+
+    @field_validator(
+        "rate_limit_sugerencias", "rate_limit_login_ip", "rate_limit_login_usuario", "rate_limit_escrituras"
+    )
+    @classmethod
+    def _validar_rate_limit(cls, v: str) -> str:
+        parsear_limite(v)
+        return v.strip().lower()
+
+    @field_validator("proxies_confiables")
+    @classmethod
+    def _validar_proxies(cls, v: str) -> str:
+        parsear_redes(v)
+        return v
 
     @field_validator("log_level")
     @classmethod
