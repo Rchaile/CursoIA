@@ -1022,3 +1022,15 @@ h1:focus {
 .aviso--cerrable p {
   margin: 0;
 }
+
+/* Pantalla 6 · bandeja de aprobación (T-24) */
+.insignia--rechazada {
+  border-color: var(--color-error);
+  color: var(--color-error);
+  background: var(--color-error-fondo);
+}
+
+.titulo-lista {
+  font-size: 1.1rem;
+  margin: 1rem 0 0.25rem;
+}

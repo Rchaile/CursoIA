@@ -164,6 +164,8 @@ export interface FuenteCitadaDetalle {
   /** F1, C1… como se envió en el prompt. */
   ref?: string | null;
   tipo: "FRAGMENTO" | "CONOCIMIENTO";
+  /** Número visual de la consulta que originó el caso (solo fuentes CONOCIMIENTO). */
+  consulta_origen_numero?: number | null;
   fragmento_id: string | null;
   conocimiento_id: string | null;
   relevancia: number | null;
@@ -400,4 +402,37 @@ export interface VersionNueva {
   archivo: File;
   vigencia_desde: string;
   vigencia_hasta?: string;
+}
+
+/* ---------------------------------------------------------------- Conocimiento (T-23 / T-24, docs/05) */
+
+/** Enum `estado_conocimiento` (docs/04). */
+export type EstadoConocimiento = "PROPUESTA" | "PENDIENTE_APROBACION" | "APROBADA" | "RECHAZADA" | "DADA_DE_BAJA";
+
+export interface PersonaRef {
+  id: string;
+  nombre: string | null;
+}
+
+/** Caso de la bandeja de aprobación. Solo trae texto anonimizado: estos perfiles no ven el original. */
+export interface CasoConocimiento {
+  id: string;
+  estado: EstadoConocimiento;
+  modulo_id: number;
+  pregunta_anonimizada: string;
+  respuesta: string;
+  /** Puede faltar si la consulta de origen ya no está. */
+  consulta_numero: number | null;
+  origen: string | null;
+  marca_codigo: string | null;
+  autor: PersonaRef;
+  /** Quien pide es el autor del caso o quien redactó la respuesta de origen (segregación de funciones). */
+  es_propia: boolean;
+  revisor: PersonaRef | null;
+  fecha_revision: string | null;
+  /** Anonimizado por el backend: puede traer marcadores como <DNI>. */
+  motivo_rechazo: string | null;
+  /** `false` hasta que el worker guarda el embedding; recién ahí se usa como [C#]. */
+  indexado: boolean;
+  creado_en: string;
 }

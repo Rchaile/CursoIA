@@ -73,7 +73,7 @@ function deFuenteGuardada(f: FuenteCitadaDetalle, fechaProblema: string): VistaF
     // Lo decide el backend; si una versión vieja del backend no lo manda, se calcula solo para la etiqueta.
     vigenteALaFecha:
       f.vigente_a_la_fecha ?? (desde === null ? null : fechaProblema >= desde && (hasta === null || fechaProblema <= hasta)),
-    consultaOrigenNumero: null,
+    consultaOrigenNumero: f.consulta_origen_numero ?? null,
   };
 }
 

@@ -79,7 +79,7 @@ export function TextoConCitas({ texto, refs, idFuente }: { texto: string; refs: 
 
 function describirFuente(f: VistaFuente): string {
   if (f.tipo === "CONOCIMIENTO") {
-    return f.consultaOrigenNumero ? `Caso aprobado · consulta #${f.consultaOrigenNumero}` : "Caso aprobado por la mesa";
+    return f.consultaOrigenNumero ? `Caso resuelto · consulta n.º ${f.consultaOrigenNumero}` : "Caso resuelto por la mesa";
   }
   return [
     f.documento ?? "Documento sin título",

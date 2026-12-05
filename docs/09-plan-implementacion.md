@@ -33,7 +33,7 @@ Cuatro días y medio: la prioridad es tener el **flujo central desplegado tempra
 
 ## Día 3 · Sáb 5/12 — Resolución, aprendizaje y pulido
 - [x] Respuesta final (aceptar/corregir/manual con marca), copiar, cierre; derivación a Nivel 2 y retorno. Pantallas 4 y 5 (incl. revisión EX-08). → `feat(consultas): resolución, derivación y cierre`
-- [ ] `conocimiento`: creación en pendiente, bandeja, aprobar/rechazar con autor ≠ aprobador, indexación en worker; recuperación de casos aprobados `[C1]`. Pantalla 6. Tests CP-07, CP-10. → `feat(conocimiento): aprobación e indexación`
+- [ ] `conocimiento`: creación en pendiente, bandeja, aprobar/rechazar con autor ≠ aprobador, indexación en worker; recuperación de casos aprobados `[C1]`. Pantalla 6 (T-24, implementada, en revisión). Tests CP-07, CP-10. → `feat(conocimiento): aprobación e indexación`
 - [x] Rate limit + cabeceras de seguridad + test XSS/inyección (CP-12). → `feat(seguridad): rate limit y cabeceras`
 - [ ] Si queda tiempo: tablero (pantalla 8) y visor de auditoría (pantalla 9); clasificación automática con catálogo cerrado.
 - [ ] Prueba con un usuario real (compañero/a o alguien de la mesa) — 15 minutos, anotar hallazgos.

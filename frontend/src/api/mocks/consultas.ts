@@ -217,6 +217,7 @@ function aFuenteGuardada(f: FuenteSugerencia): FuenteCitadaDetalle {
     tipo: f.tipo,
     fragmento_id: f.tipo === "FRAGMENTO" ? uuid() : null,
     conocimiento_id: f.tipo === "CONOCIMIENTO" ? uuid() : null,
+    consulta_origen_numero: f.consulta_origen_numero ?? null,
     relevancia: 0.8,
     citada_por_modelo: true,
     documento: f.documento ?? null,
