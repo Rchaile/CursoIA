@@ -10,15 +10,15 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 | Swagger / logs / dashboard | ☐ | `/api/docs` (apagado por defecto: `API_DOCS_HABILITADA=true` solo para la captura, docs/11); opcional Grafana o endpoint `/salud` |
 | Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
 
-## Avance de implementación (al 2026-12-04, según `TAREAS.md`)
+## Avance de implementación (al 2026-12-05, según `TAREAS.md`)
 Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y documento final dependen de T-19 a T-30): resume qué respaldo en código ya existe para cada criterio.
 | Criterio | Ya implementado (tareas HECHA) | Falta |
 |---|---|---|
-| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: login y sesión (T-10). Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Pantallas 1 a 9 salvo la 0 (T-14, T-19, T-22, T-24), despliegue en el servidor con HTTPS (T-20; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
-| Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-016 | Diagramas finales y UML de secuencia en el documento (T-29) |
-| UX/UI | Pantalla 0 con banner EX-04 y `?volver=` | Capturas de 5+ heurísticas y prueba con usuario real |
+| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: pantallas 0, 1, 2, 3 (detalle, sugerencia, resolución y edición), 5, 6 y 7 (T-10, T-14, T-19, T-22, T-24), identidad visual con el logo. Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Tablero y visor de auditoría (T-27, opcional), despliegue en el servidor con HTTPS (T-20; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
+| Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-018 | Diagramas finales y UML de secuencia en el documento (T-29) |
+| UX/UI | Pantallas 0 a 3, 5, 6 y 7 con accesibilidad verificada por axe, mensajes en lenguaje del dominio, identidad visual con contraste AA medido (docs/08) | Capturas de 5+ heurísticas y prueba con usuario real |
 | Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el servidor con N≥10 (en la PC, T-20a: N=10, frío 40,6 s, p95 en caliente 9,6 s, sugerencias reales de 8 a 14 s con k=3; docs/11); captura de Ollama (T-28, T-29) |
-| OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Rate limit, pruebas XSS/SQLi/prompt injection y cabeceras completas (T-25) |
+| OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Capturas de evidencia (T-28). Rate limit, cabeceras, neutralización de tokens de control y pruebas XSS/SQLi/prompt injection ya hechos (T-25) |
 
 ## Ficha técnica
 Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organización, abstract ≤ 250 palabras actualizado con lo efectivamente construido).

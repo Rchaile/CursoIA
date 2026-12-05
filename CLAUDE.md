@@ -3,6 +3,8 @@
 Este archivo lo leen Claude Code, Cursor u otro asistente antes de tocar el código. Resume lo innegociable del diseño.
 La especificación completa está en `docs/`. Ante una duda, **la documentación manda sobre la sugerencia del asistente**.
 
+**Si retomás el proyecto en una sesión nueva (otra cuenta u otro asistente), leé primero `docs/17-traspaso.md`:** estado, fechas, reglas de trabajo de la desarrolladora, decisiones recientes y próximas tareas.
+
 ## Modo de trabajo: orquestador + agentes
 El proyecto se desarrolla con un **orquestador** (sesión principal, comando `/orquestar`) que toma tareas de `TAREAS.md`, las delega a los agentes de `.claude/agents/` (`datos-db`, `backend-api`, `ia-rag`, `seguridad-privacidad`, `frontend-ux`, `devops`, `qa-pruebas`, `revisor`, `documentador-entrega`), las hace verificar por `qa-pruebas` y `revisor`, y commitea **solo con el ok de la desarrolladora**. Protocolo completo en `docs/15-orquestacion.md`. `/estado` muestra el tablero.
 Si sos un subagente: trabajá solo dentro de tus archivos permitidos y devolvé el reporte con el formato indicado.

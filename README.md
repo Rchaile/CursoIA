@@ -55,6 +55,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 | [docs/14-registro-cowork.md](docs/14-registro-cowork.md) | Bitácora de uso de IA durante el desarrollo |
 | [docs/15-orquestacion.md](docs/15-orquestacion.md) | Orquestador + agentes especializados: roles, ciclo, formatos de brief y reporte |
 | [docs/16-runbook-servidor.md](docs/16-runbook-servidor.md) | Instalación en el servidor Linux paso a paso, probada en el ensayo local |
+| [docs/17-traspaso.md](docs/17-traspaso.md) | Traspaso: estado, reglas de trabajo y próximas tareas para retomar desde otra sesión de IA |
 | [TAREAS.md](TAREAS.md) | Tablero de tareas que gestiona el orquestador |
 
 ## Desarrollo con agentes (Claude Code)
