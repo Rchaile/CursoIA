@@ -7,7 +7,7 @@ import type { ItemCatalogo } from "../api/tipos";
 import type { EstadoCatalogo } from "./useCatalogo";
 import { largo, miles } from "./validacion";
 
-function ErrorCampo({ id, texto }: { id: string; texto?: string }) {
+export function ErrorCampo({ id, texto }: { id: string; texto?: string }) {
   if (!texto) return null;
   return (
     <span id={id} className="campo__error">
@@ -47,6 +47,43 @@ export function CampoTexto({ id, etiqueta, valor, onCambio, max, error, ayuda, f
         value={valor}
         onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onCambio(e.target.value)}
         required={obligatorio}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={[idAyuda, error ? idError : null].filter(Boolean).join(" ")}
+      />
+      <span id={idAyuda} className={`nota${actual > max ? " campo__error" : ""}`}>
+        {miles(actual)} / {miles(max)} caracteres{ayuda ? <>. {ayuda}</> : null}
+      </span>
+      <ErrorCampo id={idError} texto={error} />
+    </div>
+  );
+}
+
+interface PropsLinea {
+  id: string;
+  etiqueta: string;
+  valor: string;
+  onCambio: (valor: string) => void;
+  max: number;
+  error?: string;
+  ayuda?: ReactNode;
+  campoRef?: Ref<HTMLInputElement>;
+}
+
+/** Campo de una línea obligatorio (p. ej. el título de un documento) con contador en code points. */
+export function CampoLinea({ id, etiqueta, valor, onCambio, max, error, ayuda, campoRef }: PropsLinea) {
+  const actual = largo(valor.trim());
+  const idAyuda = `${id}-ayuda`;
+  const idError = `${id}-error`;
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{etiqueta}</label>
+      <input
+        ref={campoRef}
+        id={id}
+        type="text"
+        value={valor}
+        onChange={(e) => onCambio(e.target.value)}
+        required
         aria-invalid={error ? true : undefined}
         aria-describedby={[idAyuda, error ? idError : null].filter(Boolean).join(" ")}
       />

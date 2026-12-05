@@ -34,6 +34,23 @@ export const CATALOGOS_MOCK: Record<TipoCatalogo, ItemCatalogo[]> = {
     { id: 31, codigo: "SISTEMAS", nombre: "Área de Sistemas" },
     { id: 32, codigo: "REFERENTE_FUNCIONAL_SIA", nombre: "Referente Funcional SIA" },
   ],
+  // T-14 (pantalla 7). Ordenados por nombre, como el backend.
+  tipo_documento: [
+    { id: 41, codigo: "GUIA_USO", nombre: "Guía de uso" },
+    { id: 40, codigo: "MANUAL_USUARIO", nombre: "Manual de usuario" },
+    { id: 44, codigo: "MEMORANDUM", nombre: "Memorándum" },
+    { id: 43, codigo: "NORMATIVA", nombre: "Normativa" },
+    { id: 45, codigo: "OTROS", nombre: "Otros documentos" },
+    { id: 42, codigo: "RESOLUCION", nombre: "Resolución" },
+  ],
+  // `secciones` no tiene código: el backend manda el id como texto (se muestra `nombre`).
+  seccion: [
+    { id: 3, codigo: "3", nombre: "Afiliaciones", modulo_id: 1 },
+    { id: 1, codigo: "1", nombre: "Autorizaciones", modulo_id: 1 },
+    { id: 5, codigo: "5", nombre: "Errores del sistema", modulo_id: 1 },
+    { id: 4, codigo: "4", nombre: "Facturación", modulo_id: 1 },
+    { id: 2, codigo: "2", nombre: "Internación domiciliaria", modulo_id: 1 },
+  ],
 };
 
 export async function obtenerCatalogoMock(tipo: TipoCatalogo): Promise<ItemCatalogo[]> {

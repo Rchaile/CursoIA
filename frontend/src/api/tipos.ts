@@ -51,13 +51,18 @@ export interface SesionYo {
 
 /* ---------------------------------------------------------------- Catálogos (T-19) */
 
-/** Tipos de catálogo que usan las pantallas 1 a 4 (`GET /catalogos/{tipo}` → `[{id, codigo, nombre}]`). */
-export type TipoCatalogo = "canal" | "area" | "modulo" | "marca" | "area_nivel2";
+/**
+ * Tipos de catálogo (`GET /catalogos/{tipo}` → `[{id, codigo, nombre}]`). Pantallas 1 a 4 y, desde T-14,
+ * `tipo_documento` y `seccion` (pantalla 7; `seccion` suma `modulo_id`).
+ */
+export type TipoCatalogo = "canal" | "area" | "modulo" | "marca" | "area_nivel2" | "tipo_documento" | "seccion";
 
 export interface ItemCatalogo {
   id: number;
   codigo: string;
   nombre: string;
+  /** Solo en `seccion`: módulo al que pertenece. */
+  modulo_id?: number | null;
 }
 
 /* ---------------------------------------------------------------- Consultas (T-16, docs/05) */
@@ -299,4 +304,80 @@ export interface RespuestaCrear {
 
 export interface CierreConsulta {
   version_esperada?: number;
+}
+
+/* ---------------------------------------------------------------- Documentación (T-12 / T-14, docs/05) */
+/* `backend/app/modules/documentacion/schemas.py`. Fechas AAAA-MM-DD; `creado_en` ISO con zona. */
+
+/** Enum `estado_version` (docs/04). `VIGENCIA_CERRADA` existe pero no se usa (ADR-009). */
+export type EstadoVersion = "CARGADA" | "PROCESANDO" | "INDEXADA" | "PARA_REVISION" | "VIGENCIA_CERRADA" | "ARCHIVADA";
+
+/** Cuerpo de `POST /documentos` (`DocumentoCrear`). */
+export interface DocumentoCrear {
+  seccion_id: number;
+  tipo_documento_id: number;
+  /** 1–200 caracteres (code points) después de trim. */
+  titulo: string;
+}
+
+/** 201 de `POST /documentos` (`DocumentoCreado`). */
+export interface DocumentoCreado {
+  id: string;
+  seccion_id: number;
+  tipo_documento_id: number;
+  titulo: string;
+  activo: boolean | null;
+}
+
+/** Versión en los listados (`VersionResumen`). Nunca trae la ruta del archivo. */
+export interface VersionResumen {
+  id: string;
+  documento_id: string;
+  numero: number;
+  vigencia_desde: string;
+  /** `null` = sigue vigente (sin fecha de fin). */
+  vigencia_hasta: string | null;
+  formato: string;
+  hash_sha256: string;
+  estado: EstadoVersion;
+  /** Texto para la pantalla que escribe el worker (EX-09); `null` salvo en `PARA_REVISION`. */
+  motivo_revision: string | null;
+  creado_en: string;
+}
+
+/** 201 de `POST /documentos/{id}/versiones` (`VersionCargada`). */
+export interface VersionCargada {
+  id: string;
+  documento_id: string;
+  numero: number;
+  vigencia_desde: string;
+  vigencia_hasta: string | null;
+  formato: string;
+  hash_sha256: string;
+  estado: EstadoVersion;
+  /** Versión anterior cuya vigencia se cerró en `vigencia_desde - 1 día` (ADR-009), o `null`. */
+  version_cerrada_id: string | null;
+}
+
+/** Ítem de `GET /documentos` (`DocumentoResumen`). */
+export interface DocumentoResumen {
+  id: string;
+  seccion_id: number;
+  /** Agregado en paralelo a T-14 (opcional: si falta, el nombre sale del catálogo `seccion`). */
+  seccion_nombre?: string | null;
+  modulo_id?: number | null;
+  tipo_documento_id: number;
+  titulo: string;
+  activo: boolean | null;
+  creado_en: string;
+  cantidad_versiones: number;
+  /** Versión de mayor número, con su estado de procesamiento. */
+  ultima_version: VersionResumen | null;
+}
+
+/** Datos del multipart de `POST /documentos/{id}/versiones`. */
+export interface VersionNueva {
+  archivo: File;
+  vigencia_desde: string;
+  vigencia_hasta?: string;
 }

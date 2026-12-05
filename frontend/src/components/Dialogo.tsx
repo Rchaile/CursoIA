@@ -37,6 +37,31 @@ export function Dialogo({ abierto, titulo, onCerrar, children, acciones, ocupado
   ocupadoRef.current = ocupado;
   const idTitulo = useId();
 
+  // Este efecto va ANTES que el de abrir/cerrar: si `abierto` pasa a false en el mismo render en que cambia
+  // `onCerrar`, el oyente ya está registrado de nuevo cuando se llama a `close()` (si no, se perdía el evento
+  // `close` y con él la devolución del foco; detectado en T-14).
+  useEffect(() => {
+    const dialogo = ref.current;
+    if (!dialogo) return;
+    const alCerrar = () => {
+      // Devuelve el foco al elemento de origen solo si sigue en la página y el foco no se movió a propósito a
+      // otro lugar fuera del diálogo (T-14: tras una baja, la pantalla lleva el foco al título del panel).
+      const actual = document.activeElement;
+      const sinDestino = !actual || actual === document.body || dialogo.contains(actual);
+      if (sinDestino && previo.current?.isConnected) previo.current.focus();
+      onCerrar();
+    };
+    const alCancelar = (e: Event) => {
+      if (ocupadoRef.current) e.preventDefault();
+    };
+    dialogo.addEventListener("close", alCerrar);
+    dialogo.addEventListener("cancel", alCancelar);
+    return () => {
+      dialogo.removeEventListener("close", alCerrar);
+      dialogo.removeEventListener("cancel", alCancelar);
+    };
+  }, [onCerrar]);
+
   useEffect(() => {
     const dialogo = ref.current;
     if (!dialogo) return;
@@ -50,24 +75,6 @@ export function Dialogo({ abierto, titulo, onCerrar, children, acciones, ocupado
       dialogo.close();
     }
   }, [abierto, focoInicial]);
-
-  useEffect(() => {
-    const dialogo = ref.current;
-    if (!dialogo) return;
-    const alCerrar = () => {
-      if (previo.current?.isConnected) previo.current.focus();
-      onCerrar();
-    };
-    const alCancelar = (e: Event) => {
-      if (ocupadoRef.current) e.preventDefault();
-    };
-    dialogo.addEventListener("close", alCerrar);
-    dialogo.addEventListener("cancel", alCancelar);
-    return () => {
-      dialogo.removeEventListener("close", alCerrar);
-      dialogo.removeEventListener("cancel", alCancelar);
-    };
-  }, [onCerrar]);
 
   return (
     <dialog ref={ref} className={`dialogo${ancho ? " dialogo--ancho" : ""}`} aria-labelledby={idTitulo} aria-busy={ocupado}>
