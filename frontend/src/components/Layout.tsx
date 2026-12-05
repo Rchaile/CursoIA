@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
+import logo from "../assets/aima-logo.png";
 import { useContextoSesion } from "../sesion/contexto";
 import { ENTRADAS_MENU } from "../sesion/menu";
 import { RUTA_INGRESO, rutaIngresoConVuelta } from "../sesion/redireccion";
@@ -55,8 +56,13 @@ export function Layout() {
       </a>
       <header className="cabecera">
         <div className="cabecera__marca">
-          <span className="cabecera__app">AIMA</span>
-          <span className="cabecera__modulo">Módulo SIA</span>
+          <img
+            className="cabecera__logo"
+            src={logo}
+            alt="AIMA – Asistente Inteligente para Mesa de Ayuda"
+            width={600}
+            height={257}
+          />
         </div>
         <div className="cabecera__usuario">
           <span>

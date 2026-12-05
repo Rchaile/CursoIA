@@ -103,7 +103,7 @@ describe("Ajustes QA · diálogo Editar consulta", () => {
     expect(
       within(d).getByRole("textbox", { name: "Texto de la consulta" }),
     ).toHaveValue(XSS);
-    expect(document.querySelector("img, script, iframe")).toBeNull();
+    expect(document.querySelector("img:not(.cabecera__logo), script, iframe")).toBeNull();
     expect(
       (window as unknown as Record<string, unknown>).__xss,
     ).toBeUndefined();

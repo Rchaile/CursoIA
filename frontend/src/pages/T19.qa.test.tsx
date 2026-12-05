@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 function sinHtmlInyectado() {
-  expect(document.querySelector("img, script, iframe, svg[onload]")).toBeNull();
+  expect(document.querySelector("img:not(.cabecera__logo), script, iframe, svg[onload]")).toBeNull();
   expect(document.querySelector('a[href^="javascript"]')).toBeNull();
   expect((window as unknown as Record<string, unknown>).__xss).toBeUndefined();
 }

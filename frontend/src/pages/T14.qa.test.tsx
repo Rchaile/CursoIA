@@ -408,7 +408,7 @@ describe("T-14 QA · XSS y texto hostil", () => {
     const { dlg } = await abrirCarga(user, XSS);
     await user.upload(within(dlg).getByLabelText("Archivo"), archivo(`${XSS}.pdf`));
     expect(dlg).toHaveTextContent(XSS);
-    for (const sel of ["img", "script", "b", "i"]) expect(document.body.querySelector(sel), sel).toBeNull();
+    for (const sel of ["img:not(.cabecera__logo)", "script", "b", "i"]) expect(document.body.querySelector(sel), sel).toBeNull();
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
     expect(document.querySelector("[onerror],[onmouseover]")).toBeNull();
   });
@@ -422,7 +422,7 @@ describe("T-14 QA · XSS y texto hostil", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(XSS);
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Dar de baja la versión" }));
     await screen.findByText(/dada de baja/);
-    expect(document.body.querySelector("img,script")).toBeNull();
+    expect(document.body.querySelector("img:not(.cabecera__logo),script")).toBeNull();
   });
 
   it("un motivo_revision que es un código crudo no se muestra como código", async () => {

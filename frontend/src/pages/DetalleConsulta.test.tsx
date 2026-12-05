@@ -105,7 +105,7 @@ describe("Pantalla 3 · Consulta con sugerencia", () => {
     };
     const { container } = await pedirCon(() => respuestaOk(malicioso));
     await screen.findByText("Confianza: 81 % · alta");
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("img:not(.cabecera__logo)")).toBeNull();
     expect(container.querySelector(".sugerencia b")).toBeNull();
     const texto = container.querySelector(".sugerencia__texto");
     expect(texto?.textContent).toContain('<img src=x onerror="alert(1)">');

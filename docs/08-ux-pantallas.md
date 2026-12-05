@@ -84,3 +84,45 @@ Evidencia T-22 (pantallas 4 y 5, `src/pages/Resolucion.test.tsx`): diálogos con
 Evidencia del ajuste 2026-12-05 (`src/pages/EdicionConsulta.test.tsx`): "Editar la consulta" con nombre completo para lectores; diálogo con foco inicial en Asunto y foco devuelto a "Editar" al cancelar; errores con `aria-invalid` + `aria-describedby` y foco; aviso de descarte en región `aria-live`; 409 en `role="alert"` con foco; axe-core sin violaciones en el diálogo (con y sin aviso de descarte) y en el banner EX-01 con "Pedir sugerencia de nuevo".
 Evidencia T-14 (pantalla 7, `src/pages/Documentos.test.tsx`): secciones con `h2` y documentos como `article` con `h3`; botones con nombre completo para lectores ("Cargar versión de «X»", "Ver versiones (2) de «X»", "Dar de baja la versión 2"); "Ver versiones" con `aria-expanded`/`aria-controls`; tabla de versiones con `caption` y `th scope`; estados con texto + ícono (no solo color); campo de archivo con label real, ayuda y error asociados por `aria-describedby`; `<progress>` con nombre accesible durante la subida; `aria-busy` en diálogo, formulario y botón; foco inicial en el archivo (o en Cancelar en la baja), devuelto al botón que abrió el diálogo; anuncios del refresco en `role="status"`; axe-core sin violaciones en la lista con versiones abiertas, Nuevo documento con errores, Cargar versión con error y aviso de imagen, y la confirmación de baja. T-14 corrigió `components/Dialogo.tsx`: si el diálogo se cerraba en el mismo render en que cambiaba `onCerrar`, se perdía el evento `close` y no volvía el foco (se reordenaron los efectos). Además, `Dialogo` ya no devuelve el foco al elemento de origen si este se desconectó o si el foco ya se movió a otro elemento fuera del diálogo (corrección de QA de T-14; los diálogos de T-22 siguen devolviéndolo). El formato del mensaje `VIGENCIA_SOLAPADA` del backend, del que se toma el número de versión, está fijado por un test que lee `documentacion/service.py` (`src/documentos/documentos.test.ts`).
 Evidencia T-24 (pantalla 6, `src/pages/Aprobaciones.test.tsx`, axe sin violaciones en lista, panel y diálogos): la lista es una `table` con `caption` y botones "Revisar/Ver el caso de la consulta n.º X" con nombre completo; el panel recibe el foco al abrirse; Aprobar abre un diálogo con foco en Cancelar y Rechazar con foco en el motivo (`aria-invalid` + `aria-describedby` y foco al error); en los casos propios los botones están deshabilitados y la explicación es texto visible enlazado con `aria-describedby`; el aviso de 409 está en una región `role="status"`; tras aprobar o rechazar el foco va al título de la lista y el toast anuncia el resultado. Textos del modelo y del motivo siempre como texto plano. **Pantalla 3:** las fuentes `CONOCIMIENTO` se muestran como "Caso resuelto · consulta n.º X" (antes "Caso aprobado · consulta #X"), también al reabrir la consulta (`consulta_origen_numero` del detalle).
+
+## Identidad visual
+
+Basada en el logo de AIMA (`frontend/src/assets/aima-logo-original.jpg`, se conserva el original). Los derivados (`aima-logo.png` recortado y con fondo transparente, `aima-icono.png`, `public/favicon.png`) los genera `frontend/scripts/generar_logo.py`. Sin fuentes ni recursos externos: la CSP de Caddy (`default-src 'self'`, `style-src 'self'`, `img-src 'self' data:`) no admite estilos inline ni descargas.
+
+**Paleta** (tokens `--color-*` en `frontend/src/estilos.css`):
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--color-navy` / `--color-navy-2` | `#092d59` / `#0b3a72` | barra lateral (degradé), encabezados de tabla, títulos |
+| `--color-primario` | `#0668b8` (hover `#054f91`) | botón primario, links |
+| `--color-celeste` | `#35b9e8` | solo acentos y foco sobre navy; **nunca texto sobre blanco** |
+| `--color-texto` / `--color-texto-suave` | `#142d50` / `#52647c` | texto |
+| `--color-fondo-app` / `--color-fondo` | `#f3f7fc` / `#ffffff` | fondo de la app / tarjetas y paneles (radio 13 px, borde `#dce7f3`) |
+| `--color-error`, `--color-advertencia`, `--color-ok`, `--color-info` | `#b8282d`, `#8a4b00`, `#1a6b44`, `#0a5a9e` | peligro, aviso, éxito, información (cada uno con su `-fondo` claro) |
+
+**Tipografía:** fuente del sistema `"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif`; títulos en peso 700, botones y encabezados de tabla en 600.
+
+**Uso del logo:** completo en la cabecera blanca (alt "AIMA – Asistente Inteligente para Mesa de Ayuda") y grande y centrado sobre la tarjeta de ingreso. El menú es lateral (azul marino) en escritorio y pasa arriba, en filas, bajo 720 px. El logo no va sobre fondo oscuro (el texto es azul marino).
+
+**Insignias de estado** (consulta, documento y caso, siempre con texto e ícono): se mantiene el esquema original, a pedido de la desarrolladora (2026-12-05: el esquema "todo azul" no distinguía bien los estados). Neutras (borde gris, texto normal): Abierta, En análisis, Derivada, Cargada, Pendiente de aprobación; ámbar: Pendiente de sugerencia, En revisión de anonimización, Procesando, Para revisión; verde: Respondida, Cerrada, Indexada; gris de fondo: Archivada; rojo: Rechazada.
+
+**Foco visible:** anillo de 3 px `#087bd5` sobre fondos claros (4.4:1) y `#35b9e8` sobre la barra lateral (6.0:1).
+
+**Contraste medido (WCAG 2.x; texto normal ≥ 4.5:1, bordes y foco ≥ 3:1):**
+
+| Par | Ratio |
+|---|---|
+| Texto `#142d50` sobre blanco / sobre fondo de app | 13.8 / 12.8 |
+| Texto suave `#52647c` sobre blanco / sobre fondo de app | 6.0 / 5.6 |
+| Blanco sobre botón primario `#0668b8` (y link sobre blanco) | 5.7 |
+| Blanco sobre primario hover `#054f91` | 8.2 |
+| Blanco sobre navy `#092d59` (encabezados de tabla) | 13.7 |
+| Links del menú `#dbe8f6` sobre navy | 11.0 |
+| Blanco sobre botón de peligro `#b8282d` | 6.2 |
+| Error `#b8282d` sobre `#fdecec` | 5.4 |
+| Advertencia `#8a4b00` sobre `#fff4e5` | 6.3 |
+| Éxito `#1a6b44` sobre `#e6f6ee` / sobre blanco | 5.8 / 6.5 |
+| Info `#0a5a9e` sobre `#e6f2fc` | 6.2 |
+| Borde de controles `#71839a` sobre blanco (no texto) | 4.1 |
+| Foco `#087bd5` sobre blanco / `#35b9e8` sobre navy | 4.4 / 6.0 |
+| Celeste `#35b9e8` sobre blanco (descartado como texto) | 2.3 |
