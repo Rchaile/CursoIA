@@ -68,6 +68,8 @@ Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consu
 
 **Marcas por origen (T-21):** `MANUAL` → `SIN_DOCUMENTACION`, `RESOLUCION_MANUAL` o `FUERA_DE_ALCANCE` (elegida, con motivo obligatorio); `NIVEL_2` → `RESOLUCION_NIVEL_2` (automática); `ACEPTADA`/`CORREGIDA` → ninguna, salvo `CONTROL_SUPERVISOR` automática si la sugerencia tuvo `BAJA_CONFIANZA` (EX-07). `respuestas_finales` no tiene versión anonimizada del texto: lo anonimizado vive en `conocimiento` (`pregunta_anonimizada`, `respuesta`), que se crea con origen `CORREGIDA`, `MANUAL` o `NIVEL_2` (docs/06).
 
+**Estado del caso de conocimiento (T-23, `TRANSICIONES` en `conocimiento/service.py`):** `PROPUESTA → PENDIENTE_APROBACION`; `PENDIENTE_APROBACION → APROBADA` (aprobar: fija `aprobador_id` y `fecha_aprobacion`, encola `INDEXAR_CONOCIMIENTO`) o `→ RECHAZADA` (rechazar con `motivo_rechazo`, guardado **anonimizado**; si no queda completo → 422); `APROBADA → DADA_DE_BAJA` (sin endpoint en el MVP). `RECHAZADA` y `DADA_DE_BAJA` son finales. Fuera de la tabla → 409 `TRANSICION_INVALIDA`. Hoy los casos nacen directamente en `PENDIENTE_APROBACION` (`PROPUESTA` no se asigna). En un rechazo, `aprobador_id` y `fecha_aprobacion` guardan **quién y cuándo lo rechazó** (la columna identifica al revisor), así el `CHECK` de segregación también cubre el rechazo. `indexado = true` solo lo pone el worker, y solo si el caso sigue `APROBADA`; el recuperador exige `estado = 'APROBADA' AND indexado`.
+
 ## Tablas
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -282,9 +284,9 @@ Lo que implementa `backend/alembic/versions/20261203_0001_esquema_inicial.py` y 
 
 ## Reglas de integridad clave
 - **Vigencia sin solapamiento** por documento: constraint `EXCLUDE` (CP-08). Al cargar versión nueva sin `vigencia_hasta` explícita, el servicio cierra la versión abierta anterior (si empieza antes) en `nueva.vigencia_desde - 1 día` dentro de la misma transacción; solo cambia la fecha, no el estado. Una versión `ARCHIVADA` sigue ocupando su vigencia (ADR-009).
-- **Autor ≠ aprobador**: `CHECK` en BD + validación en servicio (403 + auditoría, CP-10).
+- **Autor ≠ aprobador**: `CHECK` en BD + validación en servicio (403 `SEGREGACION_FUNCIONES` + auditoría `ACCESO_DENEGADO` con `motivo_codigo=AUTOR_IGUAL_APROBADOR`, CP-10). Aplica a aprobar **y** rechazar, y también a quien redactó la respuesta de origen (T-23).
 - **Fuente citada** apunta a fragmento **o** a conocimiento, nunca a ambos.
-- **Aprobación concurrente**: `UPDATE ... WHERE id=:id AND estado='PENDIENTE_APROBACION'`; si 0 filas → 409.
+- **Aprobación concurrente**: `UPDATE ... WHERE id=:id AND estado='PENDIENTE_APROBACION'`; si 0 filas → 409 `CONFLICTO_CONCURRENTE` (T-23). `conocimiento` no tiene columna `version`: no hay `version_esperada`.
 - `texto_original` nunca se serializa en schemas de salida para perfiles distintos de OPERADOR y SUPERVISOR (mesa compartida, docs/07).
 
 ## Seed inicial (sintético)

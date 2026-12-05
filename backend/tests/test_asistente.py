@@ -676,7 +676,7 @@ async def test_parametros_de_la_tabla_se_respetan_y_los_invalidos_no(conn, sesio
         0.999,
         3,
         0.45,
-        0,
+        2,  # T-23: k_conocimiento por defecto (docs/04 `parametros`)
     )
     r = await _pedir(sesion, mundo, _consulta(sesion, mundo))
     assert "BAJA_CONFIANZA" in r.avisos and r.requiere_confirmacion

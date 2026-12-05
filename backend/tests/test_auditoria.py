@@ -67,6 +67,9 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "RESPUESTA_REGISTRADA",
         "CONSULTA_CERRADA",
         "CONOCIMIENTO_PROPUESTO",
+        "CONOCIMIENTO_APROBADO",
+        "CONOCIMIENTO_RECHAZADO",
+        "CONOCIMIENTO_INDEXADO",
     }
 
 

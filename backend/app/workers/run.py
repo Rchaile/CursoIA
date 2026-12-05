@@ -3,10 +3,10 @@
 Bucle: recupera trabajos colgados → toma el siguiente (`FOR UPDATE SKIP LOCKED`, commit inmediato
 para publicar `EN_PROCESO`) → lo despacha a su handler → si no hubo trabajo, espera `ESPERA_S`.
 
-Handlers registrados: `INGESTA_DOCUMENTO`. `INDEXAR_CONOCIMIENTO` (T-23) y `DEPURACION` (post-MVP)
-todavía no tienen handler: el worker no los toma y quedan `PENDIENTE`.
+Handlers registrados: `INGESTA_DOCUMENTO` e `INDEXAR_CONOCIMIENTO` (T-23, `workers/conocimiento.py`).
+`DEPURACION` (post-MVP) todavía no tiene handler: el worker no lo toma y queda `PENDIENTE`.
 
-Anonimización (principio 3): la ingesta necesita `app.modules.anonimizacion.service.anonimizar`
+Anonimización (principio 3): la ingesta y la indexación de conocimiento necesitan `app.modules.anonimizacion.service.anonimizar`
 (Día 2). Mientras no exista, el worker **no toma** trabajos de ingesta (quedan `PENDIENTE` y se
 procesan cuando el anonimizador esté desplegado): nada sin anonimizar llega a los embeddings.
 
@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.workers import cola, ingesta
+from app.workers import conocimiento as indexacion
 
 log = logging.getLogger("aima.worker")
 
@@ -51,7 +52,7 @@ class Worker:
     sesiones: sessionmaker[Session]
     handlers: dict[str, Handler]
     circuito_abierto: Callable[[], bool] = lambda: False
-    tipos_con_ia: frozenset[str] = frozenset({ingesta.TIPO})
+    tipos_con_ia: frozenset[str] = frozenset({ingesta.TIPO, indexacion.TIPO})
     _ciclos: int = field(default=0, init=False)
 
     def tipos_habilitados(self) -> tuple[str, ...]:
@@ -127,6 +128,19 @@ def armar_worker() -> Worker:
             return await ingesta.procesar(t, deps)
 
         handlers[ingesta.TIPO] = _ingesta
+
+        deps_indexacion = indexacion.DependenciasIndexacion(
+            sesiones=sesiones,
+            anonimizar=anonimizar,
+            embeddings=embeddings,
+            modelo_embedding=settings.ia_modelo_emb,
+            espera_circuito_s=float(settings.ia_cb_open_s),
+        )
+
+        async def _indexar(t: ingesta.TrabajoTomado) -> str:
+            return await indexacion.procesar(t, deps_indexacion)
+
+        handlers[indexacion.TIPO] = _indexar
     return Worker(
         sesiones=sesiones, handlers=handlers, circuito_abierto=lambda: estado_circuito() == "abierto"
     )

@@ -379,6 +379,15 @@ def cerrar_sesion(session: Session, valor_cookie: str | None, ahora: datetime, i
 
 
 # ---------------------------------------------------------------------------- autorización
+def nombres_de_usuarios(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """`usuario_id` → nombre visible (T-23: autor y revisor en la bandeja de aprobación). Los que no
+    existen no aparecen."""
+    if not ids:
+        return {}
+    filas = session.execute(select(Usuario.id, Usuario.nombre).where(Usuario.id.in_(ids))).all()
+    return {f.id: f.nombre for f in filas}
+
+
 def registrar_acceso_denegado(
     session: Session,
     usuario: UsuarioAutenticado,

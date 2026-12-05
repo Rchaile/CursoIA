@@ -11,7 +11,9 @@ FLUJO (`solicitar_sugerencia`), en **una** transacción que se confirma al final
 4. Recuperación por `RecuperadorInterface` con `texto_anonimizado` (truncado a 2000), `fecha_problema`
    y el módulo. La vigencia la resuelve el recuperador en SQL (principio 2). `k_fragmentos`,
    `umbral_recuperacion` y `umbral_confianza` salen de `parametros` si tienen un valor válido; si no,
-   los defaults (3, 0.45, 0.55). `k_conocimiento` queda en 0: la indexación de conocimiento es T-23.
+   los defaults (3, 0.45, 0.55). `k_conocimiento` (T-23, default 2, docs/04 `parametros`): casos de
+   conocimiento `APROBADA` e indexados del módulo, con el mismo umbral (docs/06); van al prompt como
+   `C1..Cn`, se validan como las `F#` y en la respuesta llevan `consulta_origen_numero` (y `similares`).
 5. **EX-01**: sin hallazgos → "No encontré documentación que sustente una respuesta", sin llamar al LLM.
 6. Prompt delimitado (`prompt.py`) → `gateway_ia.generar` (max_tokens 120, ADR-003 b).
 7. **EX-03**: cualquier `IAError` del embedding o de la generación (timeout, circuito abierto, respuesta
@@ -74,6 +76,7 @@ from app.modules.asistente.schemas import (
 )
 from app.modules.auditoria.acciones import Accion
 from app.modules.auditoria.service import registrar
+from app.modules.conocimiento import service as conocimiento
 from app.modules.consultas import service as consultas
 from app.modules.consultas.models import EstadoConsulta
 from app.modules.seguridad.schemas import UsuarioAutenticado
@@ -93,7 +96,8 @@ E = EstadoConsulta
 ESTADOS_ADMITIDOS = frozenset({E.ABIERTA, E.PENDIENTE_SUGERENCIA})
 
 UMBRAL_CONFIANZA = 0.55  # docs/06 / docs/04 `parametros`
-K_CONOCIMIENTO_T18 = 0  # T-23 indexa conocimiento; hasta entonces no se piden casos resueltos
+K_CONOCIMIENTO_DEFECTO = 2  # docs/04 `parametros` (T-23)
+LARGO_RESUMEN_SIMILAR = 120
 MAX_TOKENS_GENERACION = 120  # ADR-003 b
 TEMPERATURA = 0.1
 DIFERENCIA_CONFLICTO = 0.05  # EX-05 (heurística MVP, docs/06)
@@ -132,7 +136,7 @@ class Parametros:
     k_fragmentos: int = K_FRAGMENTOS
     umbral_recuperacion: float = UMBRAL_RECUPERACION
     umbral_confianza: float = UMBRAL_CONFIANZA
-    k_conocimiento: int = K_CONOCIMIENTO_T18
+    k_conocimiento: int = K_CONOCIMIENTO_DEFECTO
 
 
 @dataclass(slots=True)
@@ -205,7 +209,7 @@ def leer_parametros(session: Session) -> Parametros:
     `parametros` es de `administracion` (sin `service`). Valor ausente o inválido → default."""
     from app.modules.administracion.models import Parametro
 
-    claves = ("k_fragmentos", "umbral_recuperacion", "umbral_confianza")
+    claves = ("k_fragmentos", "umbral_recuperacion", "umbral_confianza", "k_conocimiento")
     filas = dict(
         session.execute(select(Parametro.clave, Parametro.valor).where(Parametro.clave.in_(claves))).all()
     )
@@ -213,12 +217,14 @@ def leer_parametros(session: Session) -> Parametros:
     k = _numero(filas.get("k_fragmentos"), entero=True)
     umbral = _numero(filas.get("umbral_recuperacion"), entero=False)
     confianza = _numero(filas.get("umbral_confianza"), entero=False)
+    k_c = _numero(filas.get("k_conocimiento"), entero=True)
     invalidos = [
         clave
         for clave, ok in (
             ("k_fragmentos", k is not None and 1 <= k <= 10),
             ("umbral_recuperacion", umbral is not None and -1 <= umbral <= 1),
             ("umbral_confianza", confianza is not None and 0 <= confianza <= 1),
+            ("k_conocimiento", k_c is not None and 0 <= k_c <= 10),
         )
         if clave in filas and not ok
     ]
@@ -232,6 +238,7 @@ def leer_parametros(session: Session) -> Parametros:
         umbral_confianza=float(confianza)
         if confianza is not None and 0 <= confianza <= 1
         else base.umbral_confianza,
+        k_conocimiento=int(k_c) if k_c is not None and 0 <= k_c <= 10 else base.k_conocimiento,
     )
 
 
@@ -288,6 +295,9 @@ async def solicitar_sugerencia(
             _persistir(session, consulta_id, resultado, usuario.id) if resultado.persistir else None
         )
         _auditar(session, consulta_id, sugerencia_id, estado_final, resultado, usuario.id)
+        casos = conocimiento.origen_de_casos(
+            session, {f.hallazgo.id for f in resultado.fuentes if f.hallazgo.tipo == "conocimiento"}
+        )
         session.commit()
     except Exception:
         session.rollback()
@@ -303,7 +313,7 @@ async def solicitar_sugerencia(
             "ms": ms,
         },
     )
-    return _respuesta(sugerencia_id, estado_final, resultado, entidades_entrada, ms)
+    return _respuesta(sugerencia_id, estado_final, resultado, entidades_entrada, ms, casos)
 
 
 async def _resolver(
@@ -563,7 +573,7 @@ def _auditar(
 
 
 # ---------------------------------------------------------------------------- respuesta
-def _fuente_respuesta(f: _Fuente) -> FuenteSugerencia:
+def _fuente_respuesta(f: _Fuente, casos: dict[uuid.UUID, tuple[int | None, str]]) -> FuenteSugerencia:
     md = f.hallazgo.metadatos
     if f.hallazgo.tipo == "fragmento":
         version_id = md.get("version_id")
@@ -578,7 +588,26 @@ def _fuente_respuesta(f: _Fuente) -> FuenteSugerencia:
             version_id=version_id if isinstance(version_id, uuid.UUID) else None,
             vigente_a_la_fecha=md.get("vigente_a_la_fecha"),
         )
-    return FuenteSugerencia(ref=f.ref, tipo="CONOCIMIENTO")
+    return FuenteSugerencia(
+        ref=f.ref, tipo="CONOCIMIENTO", consulta_origen_numero=casos.get(f.hallazgo.id, (None, ""))[0]
+    )
+
+
+def _similares(
+    fuentes: Sequence[_Fuente], citadas: set[str], casos: dict[uuid.UUID, tuple[int | None, str]]
+) -> list[dict[str, object]]:
+    """HU-10: casos de conocimiento citados, con el número de la consulta de origen y un resumen corto
+    de la pregunta **anonimizada** (re-anonimizada al armar el prompt)."""
+    similares: list[dict[str, object]] = []
+    for f in fuentes:
+        if f.hallazgo.tipo != "conocimiento" or f.ref not in citadas:
+            continue
+        numero = casos.get(f.hallazgo.id, (None, ""))[0]
+        resumen = f.prompt.pregunta.strip()
+        if len(resumen) > LARGO_RESUMEN_SIMILAR:
+            resumen = resumen[: LARGO_RESUMEN_SIMILAR - 1].rstrip() + "…"
+        similares.append({"numero": numero, "resumen": resumen})
+    return similares
 
 
 def _respuesta(
@@ -587,8 +616,10 @@ def _respuesta(
     r: _Resultado,
     entidades_entrada: list[str],
     ms: int,
+    casos: dict[uuid.UUID, tuple[int | None, str]] | None = None,
 ) -> SugerenciaRespuesta:
     liberar = r.liberar_texto
+    casos = casos or {}
     entidades = list(dict.fromkeys([*entidades_entrada, *r.entidades_salida]))
     citadas = set(r.citadas) if not r.sin_informacion else set()
     g = r.generacion
@@ -601,8 +632,8 @@ def _respuesta(
         requiere_confirmacion=AVISO_BAJA_CONFIANZA in r.avisos,
         anonimizacion=AnonimizacionSalida(ok=r.anonimizacion_ok, entidades=entidades),
         avisos=list(r.avisos),
-        fuentes=[_fuente_respuesta(f) for f in r.fuentes if f.ref in citadas] if liberar else [],
-        similares=[],
+        fuentes=[_fuente_respuesta(f, casos) for f in r.fuentes if f.ref in citadas] if liberar else [],
+        similares=_similares(r.fuentes, citadas, casos) if liberar else [],
         clasificacion_sugerida=None,
         modelo=g.modelo if g else None,
         tokens=Tokens(entrada=g.tokens_in, salida=g.tokens_out) if g else None,
@@ -638,6 +669,7 @@ def sugerencias_de_consulta(
         .order_by(FuenteCitada.relevancia.desc().nulls_last(), FuenteCitada.id)
     ).all()
     metadatos = _metadatos_fragmentos(session, {f.fragmento_id for f in fuentes if f.fragmento_id})
+    casos = conocimiento.origen_de_casos(session, {f.conocimiento_id for f in fuentes if f.conocimiento_id})
     actuales = versiones_actuales(session, {m["version_id"] for m in metadatos.values()})
     por_sugerencia: dict[uuid.UUID, list[FuenteCitadaDetalle]] = {}
     for f in fuentes:
@@ -648,6 +680,8 @@ def sugerencias_de_consulta(
                 "version_actual": actuales.get(md["version_id"]),
                 "vigente_a_la_fecha": _vigente_en(md, fecha_problema),
             }
+        elif f.conocimiento_id:
+            extra = {"consulta_origen_numero": casos.get(f.conocimiento_id, (None, ""))[0]}
         por_sugerencia.setdefault(f.sugerencia_id, []).append(
             FuenteCitadaDetalle(
                 ref=f.ref,

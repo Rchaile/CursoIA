@@ -34,8 +34,9 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `GET /documentos?pagina=&tamano=` / `GET /documentos/{id}/versiones` | Referente | Lista paginada con última versión y estado de procesamiento / versiones del documento | ✅ |
 | `POST /versiones/{id}/baja` | Referente | Pasa la versión a `ARCHIVADA` y desactiva sus fragmentos | ✅ |
 | `GET /versiones/{id}/original` | Operador, Supervisor, Referente | Descarga (MVP: autorizado por sesión; post-MVP: Signed URL 5 min) | ◐ |
-| `GET /bandejas/aprobacion` | Supervisor, Referente | Pendientes (excluye propias marcadas) | ✅ |
-| `POST /conocimiento/{id}/aprobar` | Supervisor, Referente | Autor ≠ aprobador; encola indexación | ✅ |
+| `GET /bandejas/aprobacion?estado=&pagina=&tamano=` | Supervisor, Referente | Casos de conocimiento (default `PENDIENTE_APROBACION`); los propios vienen marcados con `es_propia`. Ver "Conocimiento" | ✅ |
+| `GET /conocimiento/{id}` | Supervisor, Referente | Detalle de un caso (T-23) | ✅ |
+| `POST /conocimiento/{id}/aprobar` | Supervisor, Referente | Autor ≠ aprobador (403 `SEGREGACION_FUNCIONES`); encola indexación | ✅ |
 | `POST /conocimiento/{id}/rechazar` | Supervisor, Referente | `{motivo}` obligatorio | ✅ |
 | `GET /bandejas/control` · `POST /controles/{id}` | Supervisor | Control posterior EX-07 | ◐ |
 | `GET /indicadores?desde=&hasta=` | Supervisor | Tablero | ◐ |
@@ -158,8 +159,8 @@ Respuestas alternativas (siempre 200, la consulta no se pierde):
 
 Notas del contrato:
 - `sugerencia_id` es `null` en EX-03, EX-10 y entrada incompleta (no hay fila de sugerencia).
-- `fuentes` solo trae las fuentes **citadas** por el modelo y validadas contra las enviadas. `vigente_a_la_fecha` es `false` si la fuente viene del criterio EX-06 (aviso `VERSION_NO_VIGENTE_A_LA_FECHA`). Las fuentes `CONOCIMIENTO` solo llevan `ref` y `tipo` hasta T-23.
-- `similares: []` y `clasificacion_sugerida: null` hasta tareas posteriores (el ejemplo de arriba muestra la forma final). `modelo` y `tokens` son `null` si no hubo llamada al modelo.
+- `fuentes` solo trae las fuentes **citadas** por el modelo y validadas contra las enviadas. `vigente_a_la_fecha` es `false` si la fuente viene del criterio EX-06 (aviso `VERSION_NO_VIGENTE_A_LA_FECHA`). Las fuentes `CONOCIMIENTO` (T-23) llevan `ref`, `tipo` y `consulta_origen_numero` (número visual de la consulta que originó el caso).
+- `similares` (T-23, HU-10): un ítem `{numero, resumen}` por cada caso de conocimiento **citado** (número de la consulta de origen y la pregunta anonimizada recortada a 120 caracteres); `[]` si no se citó ninguno. `clasificacion_sugerida: null` hasta una tarea posterior (el ejemplo de arriba muestra la forma final). `modelo` y `tokens` son `null` si no hubo llamada al modelo.
 - Avisos posibles: `IA_NO_DISPONIBLE`, `FUERA_DE_ALCANCE`, `BAJA_CONFIANZA` (con `requiere_confirmacion: true`, EX-07), `CONFLICTO_FUENTES` (EX-05), `VERSION_NO_VIGENTE_A_LA_FECHA` (EX-06).
 - Todo ocurre en una sola transacción con la auditoría (`SUGERENCIA_GENERADA` / `SUGERENCIA_NO_GENERADA`, docs/07).
 
@@ -172,7 +173,7 @@ Notas del contrato:
 | `CONFLICTO_CONCURRENTE` | 409 | Otro usuario modificó la consulta mientras se generaba (bloqueo optimista por `version`) |
 | `DEMASIADAS_SOLICITUDES` | 429 | Más de 10 pedidos por minuto del mismo usuario (`RATE_LIMIT_SUGERENCIAS`). Con `Retry-After`. Se controla después del perfil: otro perfil recibe 403, no 429 |
 
-**`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `ref` (`F1..` fragmentos / `C1..` casos; igual que en el prompt y en el POST, guardado en `fuentes_citadas.ref`; `null` en sugerencias anteriores a la migración 0005), `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `seccion`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`, `version_actual` (número de la versión más nueva indexada del documento, RF-11; el front avisa si difiere de `version`) y `vigente_a_la_fecha` (determinístico: la vigencia de la versión contiene la `fecha_problema` de la consulta). Para casos de conocimiento esos campos van `null`. Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
+**`sugerencias` en `GET /consultas/{id}`** (T-18): lista de `SugerenciaDetalle`, la más reciente primero (vacía si no hay): `id`, `creado_en`, `texto` (`null` si no se persistió), `sin_informacion`, `confianza`, `requiere_confirmacion`, `anonimizacion_ok`, `avisos`, `estado` (`EstadoSugerencia`), `version_modelo` y `fuentes`. Cada `FuenteCitadaDetalle`: `ref` (`F1..` fragmentos / `C1..` casos; igual que en el prompt y en el POST, guardado en `fuentes_citadas.ref`; `null` en sugerencias anteriores a la migración 0005), `tipo`, `fragmento_id`, `conocimiento_id`, `relevancia`, `citada_por_modelo` y, para fragmentos, `documento`, `seccion`, `version`, `version_id`, `vigencia_desde`, `vigencia_hasta`, `version_actual` (número de la versión más nueva indexada del documento, RF-11; el front avisa si difiere de `version`) y `vigente_a_la_fecha` (determinístico: la vigencia de la versión contiene la `fecha_problema` de la consulta). Para casos de conocimiento esos campos van `null` y se agrega `consulta_origen_numero` (T-23). Aquí aparecen todas las fuentes enviadas al modelo, con `citada_por_modelo` indicando cuáles citó.
 
 ## Resolución, derivación y cierre (T-21; CP-06, HU-05, HU-15, HU-17..19, EX-07, EX-08)
 Implementado en `app/modules/consultas/` (router y servicio). Usa `asistente.service` para la tabla `sugerencias`, `conocimiento.service.proponer` para el caso de conocimiento y `administracion.service` para los catálogos.
@@ -205,7 +206,7 @@ Implementado en `app/modules/consultas/` (router y servicio). Usa `asistente.ser
 
 - **EX-07 (CP-05):** si la sugerencia usada tiene el aviso `BAJA_CONFIANZA`, hace falta `confirmo_baja_confianza: true` (si no, 422 `CONFIRMACION_REQUERIDA`, campo `confirmo_baja_confianza`) y la respuesta queda con la marca `CONTROL_SUPERVISOR`.
 - `marca_codigo` se puede omitir cuando es automática; si se manda, debe coincidir con la que corresponde (si no, 422 `MARCA_INVALIDA`). Se valida contra el catálogo `marca` activo.
-- **Conocimiento (CP-06, docs/06 "Aprendizaje"):** con `CORREGIDA`, `MANUAL` y `NIVEL_2` se crea un caso en `PENDIENTE_APROBACION` (autor = el operador que registra la respuesta) con `consultas.texto_anonimizado` y el texto de la respuesta, **ambos re-anonimizados** por `conocimiento.service.proponer`. Si alguno no queda seguro, el caso **no se crea** (falla cerrada), la respuesta se registra igual y la auditoría lo indica (`conocimiento: ANONIMIZACION_INCOMPLETA`). La aprobación y la indexación son de T-23.
+- **Conocimiento (CP-06, docs/06 "Aprendizaje"):** con `CORREGIDA`, `MANUAL` y `NIVEL_2` se crea un caso en `PENDIENTE_APROBACION` (autor = el operador que registra la respuesta) con `consultas.texto_anonimizado` y el texto de la respuesta, **ambos re-anonimizados** por `conocimiento.service.proponer`. Si alguno no queda seguro, el caso **no se crea** (falla cerrada), la respuesta se registra igual y la auditoría lo indica (`conocimiento: ANONIMIZACION_INCOMPLETA`). La aprobación y la indexación están en "Conocimiento" (T-23).
 
 **En `ConsultaDetalle` (T-21):** cada derivación suma `area_destino_codigo`; `respuesta` suma `conocimiento_estado` (estado del caso propuesto, `null` si no se propuso). `sugerencias[].estado` refleja la acción del operador.
 
@@ -226,6 +227,30 @@ Implementado en `app/modules/consultas/` (router y servicio). Usa `asistente.ser
 | `ANONIMIZACION_INSEGURA` | 422 | El texto revisado sigue sin ser seguro tras re-anonimizar |
 
 Auditoría (misma transacción, solo códigos; docs/07): `SUGERENCIA_ACEPTADA`, `SUGERENCIA_DESCARTADA`, `ANONIMIZACION_REVISADA`, `CONSULTA_DERIVADA`, `RETORNO_NIVEL2_REGISTRADO`, `RESPUESTA_REGISTRADA`, `CONOCIMIENTO_PROPUESTO`, `CONSULTA_CERRADA`, más `CONSULTA_ESTADO_CAMBIADO` en cada transición (salvo el cierre, que usa una sola fila `CONSULTA_CERRADA`).
+
+## Conocimiento (T-23; HU-06, RF-13/14, CU-04, CP-07, CP-10)
+Implementado en `app/modules/conocimiento/` (router, servicio, schemas) y en el worker (`app/workers/conocimiento.py`). Perfil SUPERVISOR o REFERENTE (otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`; el servicio repite el control). Escrituras con `X-Requested-With`. Los textos que se muestran son siempre los **anonimizados** del caso: estos perfiles no ven el texto original.
+
+| Endpoint | Entrada | Salida |
+|---|---|---|
+| `GET /bandejas/aprobacion` | Query `estado` (`estado_conocimiento`, default `PENDIENTE_APROBACION`; otro valor → 422), `pagina` (≥ 1), `tamano` (1–100, default 20) | 200 `{items: CasoConocimiento[], total, pagina, tamano}`. Pendientes: el más viejo primero; otros estados: el más reciente primero. **Incluye los casos propios** con `es_propia: true` (docs/08: se muestran deshabilitados). Sin auditoría (lectura) |
+| `GET /conocimiento/{id}` | — | 200 `CasoConocimiento` · inexistente → 404 |
+| `POST /conocimiento/{id}/aprobar` | Sin cuerpo | 200 `CasoConocimiento` (`APROBADA`, `indexado: false` hasta que el worker termine). Encola `INDEXAR_CONOCIMIENTO` en la misma transacción · auditoría `CONOCIMIENTO_APROBADO` |
+| `POST /conocimiento/{id}/rechazar` | `{motivo}` 1–2000 caracteres (se recortan espacios; NUL rechazado; al menos un carácter visible: solo invisibles o de formato Unicode Cf → 422; sin campos extra; un 422 no devuelve el texto). El motivo se **anonimiza** (`anonimizar(..., "entrada")`) y se guarda con marcadores | 200 `CasoConocimiento` (`RECHAZADA`, `motivo_rechazo` anonimizado) · auditoría `CONOCIMIENTO_RECHAZADO` (sin el motivo) |
+
+`CasoConocimiento`: `id`, `estado`, `modulo_id`, `pregunta_anonimizada`, `respuesta` (re-anonimizada al proponer), `consulta_numero`, `origen` (`CORREGIDA`, `MANUAL`, `NIVEL_2`), `marca_codigo`, `autor {id, nombre}`, `es_propia` (quien pide es el autor del caso o quien redactó la respuesta de origen), `revisor {id, nombre} | null` (quien aprobó **o rechazó**), `fecha_revision`, `motivo_rechazo`, `indexado` (`true` solo si está `APROBADA` y el worker ya guardó el embedding: recién ahí se usa como `[C#]`) y `creado_en`.
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `SEGREGACION_FUNCIONES` | 403 | Principio 8 / CP-10: quien propuso el caso o redactó la respuesta de origen intenta aprobarlo **o rechazarlo** ("salvo propias", docs/07). No cambia nada; se audita `ACCESO_DENEGADO` con `recurso=conocimiento` y `motivo_codigo=AUTOR_IGUAL_APROBADOR`. Respaldo en la base: `CHECK (aprobador_id <> autor_id)` |
+| `MOTIVO_CON_DATOS_PERSONALES` | 422 | La anonimización del motivo de rechazo no quedó completa (falla cerrada, decisión 2026-12-05): no se rechaza nada, no se audita, el mensaje no repite el texto. Campo `motivo` |
+| `TRANSICION_INVALIDA` | 409 | El caso ya no está `PENDIENTE_APROBACION` (ya aprobado, rechazado o dado de baja). Campo `estado` |
+| `CONFLICTO_CONCURRENTE` | 409 | Otra persona lo revisó entre la lectura y la escritura (`UPDATE ... WHERE estado = 'PENDIENTE_APROBACION'` sin filas). No cambia nada ni se audita |
+| `NO_ENCONTRADO` | 404 | UUID inexistente |
+
+**Sin `version_esperada`:** `conocimiento` no tiene columna `version` (docs/04); la guarda de concurrencia es el estado (el único cambio posible de un caso pendiente es aprobarlo o rechazarlo). **Sin edición antes de aprobar:** no está prevista en el MVP; si la respuesta no sirve, se rechaza con motivo.
+
+**Indexación (worker, `INDEXAR_CONOCIMIENTO`):** solo si el caso sigue `APROBADA` y no está indexado; re-anonimiza (modo entrada, falla cerrada) y embebe **solo `pregunta_anonimizada`** (decisión de la desarrolladora, 2026-12-05); guarda `embedding`, `modelo_embedding`, `indexado = true` y audita `CONOCIMIENTO_INDEXADO`. IA caída → reintento con backoff (60 s, 120 s; 3 intentos en total), circuito abierto → se devuelve sin consumir intento; agotado → trabajo `ERROR` y el caso queda `APROBADA` sin indexar (no se recupera).
 
 ## Paginación
 Los listados paginados reciben `pagina` (≥ 1, default 1) y `tamano` (1–100, default 50) y devuelven `{ "items": [...], "total": n, "pagina": p, "tamano": t }`. Un `tamano` fuera de rango → 422 (no se recorta en silencio ni da 500). Implementado en `GET /auditoria` (T-09) y `GET /documentos` (T-12).

@@ -33,9 +33,16 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   (2026-12-04); documentadas en docs/07.
   Detalle solo con códigos y cantidades; nunca el texto de la respuesta, del motivo ni de Nivel 2.
 
+- `CONOCIMIENTO_APROBADO`, `CONOCIMIENTO_RECHAZADO`, `CONOCIMIENTO_INDEXADO`: T-23 (bandeja de
+  aprobación, HU-06, RF-13/14, CU-04). Aprobado/rechazado: detalle `estado_anterior`, `estado_nuevo`
+  (y `cantidad` = largo del motivo en el rechazo; nunca el texto). Indexado: acción del sistema
+  (`usuario_id` None) cuando el worker guarda el embedding; detalle `estado` y `cantidad` (dimensión).
+  El intento de aprobar o rechazar lo propio (docs/04 "Autor ≠ aprobador", CP-10) se audita como
+  `ACCESO_DENEGADO` con `recurso=conocimiento` y `motivo_codigo=AUTOR_IGUAL_APROBADOR`. Aprobadas por
+  la desarrolladora (2026-12-05); documentadas en docs/07.
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
-- intento de aprobar lo propio, 403 (docs/04 "Autor ≠ aprobador", docs/10 CP-10) — T-23;
 - cambios de catálogos y perfiles (HU-13) — post-MVP.
 
 Agregar una acción = sumarla a este Enum **y** a la documentación en el mismo commit.
@@ -66,3 +73,6 @@ class Accion(StrEnum):
     RESPUESTA_REGISTRADA = "RESPUESTA_REGISTRADA"
     CONSULTA_CERRADA = "CONSULTA_CERRADA"
     CONOCIMIENTO_PROPUESTO = "CONOCIMIENTO_PROPUESTO"
+    CONOCIMIENTO_APROBADO = "CONOCIMIENTO_APROBADO"
+    CONOCIMIENTO_RECHAZADO = "CONOCIMIENTO_RECHAZADO"
+    CONOCIMIENTO_INDEXADO = "CONOCIMIENTO_INDEXADO"

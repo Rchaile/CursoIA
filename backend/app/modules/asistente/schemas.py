@@ -77,6 +77,7 @@ class FuenteCitadaDetalle(BaseModel):
     seccion: str | None = None
     version_actual: int | None = None
     vigente_a_la_fecha: bool | None = None
+    consulta_origen_numero: int | None = None  # solo casos de conocimiento (T-23)
 
 
 class SugerenciaDetalle(BaseModel):

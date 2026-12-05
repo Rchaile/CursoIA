@@ -1250,3 +1250,44 @@ def _detalle_fresco(session: Session, consulta_id: uuid.UUID) -> ConsultaDetalle
     if consulta is None:  # pragma: no cover - recién confirmada
         raise NoEncontrado(MENSAJE_NO_ENCONTRADA)
     return _detalle(session, consulta)
+
+
+# ============================================================================ para `conocimiento` (T-23)
+@dataclass(frozen=True, slots=True)
+class OrigenCaso:
+    """Datos de la respuesta final que originó un caso de conocimiento (bandeja de aprobación, `[C#]`).
+
+    Sin texto: solo el número visual de la consulta, el origen, la marca y quién redactó la respuesta
+    (`operador_id`, para la segregación de funciones)."""
+
+    consulta_numero: int
+    origen: str
+    marca_codigo: str | None
+    operador_id: uuid.UUID
+
+
+def origen_de_respuestas(session: Session, respuesta_ids: set[uuid.UUID]) -> dict[uuid.UUID, OrigenCaso]:
+    """`respuesta_id` → `OrigenCaso`. Las que no existen no aparecen. Lo usa `conocimiento.service`."""
+    if not respuesta_ids:
+        return {}
+    filas = session.execute(
+        select(
+            RespuestaFinal.id,
+            RespuestaFinal.origen,
+            RespuestaFinal.marca_id,
+            RespuestaFinal.operador_id,
+            Consulta.numero,
+        )
+        .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
+        .where(RespuestaFinal.id.in_(respuesta_ids))
+    ).all()
+    codigos = _codigos_catalogo(session, {f.marca_id for f in filas if f.marca_id is not None})
+    return {
+        f.id: OrigenCaso(
+            consulta_numero=f.numero,
+            origen=f.origen.value if hasattr(f.origen, "value") else str(f.origen),
+            marca_codigo=codigos.get(f.marca_id) if f.marca_id is not None else None,
+            operador_id=f.operador_id,
+        )
+        for f in filas
+    }
