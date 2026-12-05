@@ -3,7 +3,7 @@
 **Hoy:** miércoles 2/12/2026 · **Entrega:** domingo 6/12/2026.
 Cuatro días y medio: la prioridad es tener el **flujo central desplegado temprano** (día 2) y después sumar. Lo que no entre se documenta como pendiente.
 
-> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-13 salvo T-14; T-15 a T-19, T-21, T-22 y T-25). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
+> **Estado al 2026-12-04:** las casillas marcadas coinciden con las tareas `HECHA` de `TAREAS.md` (T-01 a T-19, T-21, T-22 y T-25). Los ítems con "(parcial)" tienen el backend hecho y la pantalla pendiente. El resto sigue pendiente.
 
 > Regla de corte: al final de cada día la rama `main` debe estar desplegable y desplegada. Commits pequeños durante todo el día (la cátedra desaprueba un repo con un solo commit).
 
@@ -19,7 +19,7 @@ Cuatro días y medio: la prioridad es tener el **flujo central desplegado tempra
 - [x] Alembic: migración inicial con todas las tablas MVP + seed. → `feat(db): esquema inicial y seed`
 - [x] `login-mock` + `seguridad` (adaptador, sesión, `require_perfil`, `/sesion/yo`). Pantalla 0. → `feat(seguridad): login delegado`
 - [x] `auditoria.registrar()` y su uso en login. → `feat(auditoria): registro de acciones`
-- [ ] (parcial: backend hecho, T-12; Pantalla 7 pendiente, T-14) `documentacion`: alta de documento y versión con validación de solapamiento y hash; encolado. Pantalla 7. → `feat(documentacion): versiones con vigencia`
+- [x] `documentacion`: alta de documento y versión con validación de solapamiento y hash; encolado. Pantalla 7. → `feat(documentacion): versiones con vigencia`
 - [x] `workers`: cola `SKIP LOCKED` + ingesta (pypdf, TXT, CSV; Tesseract si hay tiempo) + fragmentación + embeddings vía gateway. → `feat(worker): ingesta e indexación`
 - [x] `gateway_ia`: embeddings y generar con timeout y circuit breaker + logs de tokens/ms. → `feat(ia): gateway ollama`
 - [x] Tests: solapamiento de vigencia (CP-08), EX-09 con PDF vacío.

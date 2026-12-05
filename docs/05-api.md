@@ -49,9 +49,11 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `tipo` | Origen |
 |---|---|
 | `canal`, `area`, `marca`, `area_nivel2` | `catalogos` con `tipo` = `CANAL`, `AREA`, `MARCA_RESOLUCION`, `AREA_NIVEL2` |
+| `tipo_documento` | `catalogos` con `tipo` = `TIPO_DOCUMENTO` (T-14: `tipo_documento_id` de `POST /documentos`) |
 | `modulo` | `modulos` |
+| `seccion` | `secciones` (T-14: `seccion_id` de `POST /documentos`), vía `documentacion.service.listar_secciones_activas` |
 
-Respuesta 200: solo activos, ordenados por `nombre`: `[{ "id": 1, "codigo": "TELEFONO", "nombre": "Teléfono" }]`. Son los `canal_id`, `area_id` y `modulo_id` de `POST /consultas` (y `area_destino_id` de derivaciones = `area_nivel2`, docs/04; corregido en T-21). Tipo desconocido (el segmento es sensible a mayúsculas) → 404 `NO_ENCONTRADO` con mensaje en español que lista los tipos válidos.
+Respuesta 200: solo activos, ordenados por `nombre`: `[{ "id": 1, "codigo": "TELEFONO", "nombre": "Teléfono" }]`. Son los `canal_id`, `area_id` y `modulo_id` de `POST /consultas` (y `area_destino_id` de derivaciones = `area_nivel2`, docs/04; corregido en T-21). `seccion` agrega el campo opcional `modulo_id` (para agrupar por módulo): `[{ "id": 3, "codigo": "3", "nombre": "Altas", "modulo_id": 1 }]`; en los demás tipos el campo no aparece. `secciones` no tiene columna `codigo` (docs/04): `codigo` es el `id` como texto. Tipo desconocido (el segmento es sensible a mayúsculas) → 404 `NO_ENCONTRADO` con mensaje en español que lista los tipos válidos.
 
 ## Sesión (T-08, HU-01)
 Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `require_sesion` y `require_perfil`). Cookie y reglas de sesión en docs/07.
@@ -251,8 +253,8 @@ Perfil REFERENTE en todos los endpoints, con `require_perfil("REFERENTE")` (T-08
 |---|---|---|
 | `POST /documentos` | JSON `{seccion_id, tipo_documento_id, titulo}` | 201 `{id, seccion_id, tipo_documento_id, titulo, activo}` · auditoría `DOCUMENTO_CREADO` |
 | `POST /documentos/{id}/versiones` | multipart: `archivo`, `vigencia_desde`, `vigencia_hasta?` | 201 `{id, documento_id, numero, vigencia_desde, vigencia_hasta, formato, hash_sha256, estado, version_cerrada_id}` · auditoría `VERSION_CARGADA` |
-| `GET /documentos?pagina=&tamano=` | — | `{items,total,pagina,tamano}`; cada ítem con `cantidad_versiones` y `ultima_version` |
-| `GET /documentos/{id}/versiones` | — | Lista de versiones (`estado`, vigencias, `motivo_revision` que escribe el worker) |
+| `GET /documentos?pagina=&tamano=` | — | `{items,total,pagina,tamano}`; cada ítem con `cantidad_versiones`, `ultima_version` y, desde T-14, `seccion_nombre` y `modulo_id` (de la sección; el nombre del tipo sale de `GET /catalogos/tipo_documento`). El front agrupa por sección y deriva Procesando (`CARGADA`/`PROCESANDO`) / Indexada / Para revisión de `ultima_version.estado` |
+| `GET /documentos/{id}/versiones` | — | Lista de versiones (`estado`, vigencias, `motivo_revision`: texto en español que escribe el worker cuando el estado es `PARA_REVISION`, `null` si no; el código del motivo (`motivo_codigo`) vive solo en la auditoría y no se expone) |
 | `POST /versiones/{id}/baja` | — | La versión pasa a `ARCHIVADA` y sus fragmentos a `activo = false` · auditoría `VERSION_DADA_DE_BAJA` |
 
 **Cierre automático:** si la versión nueva no trae `vigencia_hasta` y el documento tiene una versión abierta (`vigencia_hasta IS NULL`) que empieza antes, esa versión se cierra en `vigencia_desde - 1 día` en la misma transacción; su id vuelve en `version_cerrada_id` (si no se cerró ninguna, `null`). El cierre cambia la fecha, **no** el estado (docs/04).
