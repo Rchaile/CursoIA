@@ -14,10 +14,10 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y documento final dependen de T-19 a T-30): resume qué respaldo en código ya existe para cada criterio.
 | Criterio | Ya implementado (tareas HECHA) | Falta |
 |---|---|---|
-| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: login y sesión (T-10). Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Pantallas 1 a 9 salvo la 0 (T-14, T-19, T-22, T-24), despliegue en VPS con HTTPS (T-20), verificación final (T-30) |
+| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: login y sesión (T-10). Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Pantallas 1 a 9 salvo la 0 (T-14, T-19, T-22, T-24), despliegue en el servidor con HTTPS (T-20; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
 | Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-016 | Diagramas finales y UML de secuencia en el documento (T-29) |
 | UX/UI | Pantalla 0 con banner EX-04 y `?volver=` | Capturas de 5+ heurísticas y prueba con usuario real |
-| Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el VPS con N≥10 y prompt real; captura de Ollama (T-28, T-29) |
+| Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el servidor con N≥10 (en la PC, T-20a: N=10, frío 40,6 s, p95 en caliente 9,6 s, sugerencias reales de 8 a 14 s con k=3; docs/11); captura de Ollama (T-28, T-29) |
 | OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Rate limit, pruebas XSS/SQLi/prompt injection y cabeceras completas (T-25) |
 
 ## Ficha técnica

@@ -3,9 +3,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 
-# tesseract-ocr-spa se usará en la ingesta (Día 1)
-RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-spa \
-    && rm -rf /var/lib/apt/lists/*
+# Sin paquetes del sistema: el MVP no hace OCR (ADR-011). Si se retoma (T-31), agregar acá
+# tesseract-ocr y tesseract-ocr-spa.
 
 COPY pyproject.toml .
 RUN pip install --no-cache-dir .

@@ -74,6 +74,38 @@ services:
         ollama list
     restart: "no"
 
+  # Precarga y mantiene en memoria los modelos (T-20a). En CPU la primera generación con el modelo
+  # en frío tarda ~40-50 s (más que IA_TIMEOUT_S → EX-03). Una generación de 1 token con un prompt
+  # fijo carga el LLM y hace su primera inferencia (sin prompt solo carga los pesos y la primera
+  # consulta real igual tarda ~10 s); un embed de una palabra carga bge-m3. Se repite cada
+  # IA_PRECARGA_CADA_S para que el modelo no se descargue entre consultas (el gateway pide
+  # keep_alive=30m). No envía datos de usuarios.
+  ia-precarga:
+    profiles: ["app"]
+    image: curlimages/curl:8.11.1
+    depends_on:
+      ollama:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl -sS -m 300 -o /dev/null -w "precarga $${IA_MODELO_EMB}: %{http_code} %{time_total}s\n" \
+            http://ollama:11434/api/embed \
+            -d "{\"model\":\"$${IA_MODELO_EMB}\",\"input\":\"precarga\",\"keep_alive\":\"30m\"}" || true
+          curl -sS -m 300 -o /dev/null -w "precarga $${IA_MODELO_LLM}: %{http_code} %{time_total}s\n" \
+            http://ollama:11434/api/generate \
+            -d "{\"model\":\"$${IA_MODELO_LLM}\",\"prompt\":\"Hola\",\"stream\":false,\"keep_alive\":\"30m\",\"options\":{\"num_predict\":1}}" || true
+          sleep "$${IA_PRECARGA_CADA_S}"
+        done
+    environment:
+      IA_MODELO_LLM: ${IA_MODELO_LLM:-qwen2.5:3b-instruct}
+      IA_MODELO_EMB: ${IA_MODELO_EMB:-bge-m3}
+      IA_PRECARGA_CADA_S: ${IA_PRECARGA_CADA_S:-600}
+    restart: unless-stopped
+
   # ---------- Aplicación (profile "app") ----------
   login-mock:
     profiles: ["app"]
@@ -89,18 +121,26 @@ services:
     env_file:
       - path: .env
         required: false
+    # Solo la base: sin Ollama la mesa igual arranca (principio 6). La IA se usa a demanda, con
+    # timeout y circuit breaker (EX-03); el worker reintenta la ingesta con backoff.
     depends_on:
       db:
-        condition: service_healthy
-      ollama:
         condition: service_healthy
     volumes:
       - archivos:/data/archivos
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers
+    healthcheck:
+      # /api/v1/salud da 503 solo si cae la base; con la IA caída sigue en 200 (la mesa funciona).
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/salud', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
-    # En desarrollo local, para usar Swagger en http://localhost:8000/api/docs:
-    # ports:
-    #   - "127.0.0.1:8000:8000"
+    # Swagger: con API_DOCS_HABILITADA=true en .env (y `docker compose up -d backend`) queda en
+    # https://DOMINIO/api/docs a través de Caddy; sin esa variable responde 404. En producción,
+    # false: encenderlo solo para la captura de la entrega y volver a apagarlo (docs/11).
+    # El backend no publica puertos: solo lo ve Caddy (PROXIES_CONFIABLES depende de eso).
 
   worker:
     profiles: ["app"]
@@ -109,10 +149,10 @@ services:
       - path: .env
         required: false
     command: python -m app.workers.run
+    # Solo la base: sin Ollama la mesa igual arranca (principio 6). La IA se usa a demanda, con
+    # timeout y circuit breaker (EX-03); el worker reintenta la ingesta con backoff.
     depends_on:
       db:
-        condition: service_healthy
-      ollama:
         condition: service_healthy
     volumes:
       - archivos:/data/archivos
@@ -120,16 +160,20 @@ services:
 
   proxy:
     profiles: ["app"]
-    image: caddy:2
+    image: caddy:2.11.9
+    # Puertos del host configurables: en el servidor quedan 80/443. Si el 80 está tomado
+    # (p. ej. IIS/HTTP.sys en Windows), PROXY_HTTP_PUERTO=8080 en .env; el 80 solo redirige a HTTPS.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${PROXY_HTTP_PUERTO:-80}:80"
+      - "${PROXY_HTTPS_PUERTO:-443}:443"
+      - "${PROXY_HTTPS_PUERTO:-443}:443/udp"   # HTTP/3 (QUIC); opcional
     environment:
       DOMINIO: ${DOMINIO:-localhost}
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./frontend/dist:/srv/frontend:ro
-      - caddy_data:/data
+      - caddy_data:/data        # certificados (y la CA local con DOMINIO=localhost o IP)
+      - caddy_config:/config
     depends_on:
       - backend
     restart: unless-stopped
@@ -139,3 +183,4 @@ volumes:
   ollama:
   archivos:
   caddy_data:
+  caddy_config:

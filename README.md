@@ -12,7 +12,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 |---|---|
 | Repositorio | https://github.com/... |
 | Aplicación en vivo | https://... |
-| Swagger / OpenAPI | https://.../api/docs |
+| Swagger / OpenAPI | https://.../api/docs (solo con `API_DOCS_HABILITADA=true`) |
 | Video demo (opcional, ≤ 3 min) | https://... |
 
 ## Qué hace
@@ -54,6 +54,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 | [docs/13-decisiones.md](docs/13-decisiones.md) | Registro de decisiones (ADR) y desvíos respecto del diseño |
 | [docs/14-registro-cowork.md](docs/14-registro-cowork.md) | Bitácora de uso de IA durante el desarrollo |
 | [docs/15-orquestacion.md](docs/15-orquestacion.md) | Orquestador + agentes especializados: roles, ciclo, formatos de brief y reporte |
+| [docs/16-runbook-servidor.md](docs/16-runbook-servidor.md) | Instalación en el servidor Linux paso a paso, probada en el ensayo local |
 | [TAREAS.md](TAREAS.md) | Tablero de tareas que gestiona el orquestador |
 
 ## Desarrollo con agentes (Claude Code)
@@ -78,13 +79,23 @@ docker compose logs -f ollama-init    # esperar "Modelos disponibles"
 # 2. Verificar la IA y medir latencias
 bash infra/verificar-ollama.sh
 
-# 3. Aplicación completa
+# 3. Frontend (build estático que sirve Caddy)
+npm --prefix frontend ci && npm --prefix frontend run build
+
+# 4. Aplicación completa (incluye la precarga del modelo, ia-precarga)
 docker compose --profile app up -d --build
-curl -k https://localhost/api/v1/salud
+docker compose exec backend alembic upgrade head
+docker compose exec backend python -m app.scripts.seed
+
+# 5. Prueba de humo (salud, ingesta, consulta con sugerencia real, cierre)
+python infra/humo.py --url https://localhost --logs
 ```
 Con GPU NVIDIA: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`.
+Si el puerto 80 está ocupado (Windows/IIS), definir `PROXY_HTTP_PUERTO=8080` en `.env`.
+Instalación en el servidor paso a paso: [docs/16-runbook-servidor.md](docs/16-runbook-servidor.md).
 
-- App: https://localhost · API: https://localhost/api/docs
+- App: https://localhost
+- Swagger: apagado por defecto; con `API_DOCS_HABILITADA=true` queda en https://localhost/api/docs.
 - Usuarios de prueba (login mock): ver `docs/10-pruebas.md`.
 
 ## Equipo
