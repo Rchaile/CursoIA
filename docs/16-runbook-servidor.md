@@ -196,7 +196,7 @@ Comandos destructivos (`docker compose down -v`, borrar volúmenes, reinstalar e
 ## 10. Checklist final
 - [ ] `docker compose ps`: todo `Up`, backend `healthy`; solo `proxy` publica puertos (`db` y `ollama` sin `->`).
 - [ ] `docker compose run --rm backend alembic current` = `0006 (head)`; seed corrido (antes de levantar la app).
-- [ ] `IA_TIMEOUT_S` fijado con la sugerencia en caliente de `verificar-ollama.sh` N=10 (medido antes de levantar `ia-precarga`) y la salida guardada.
+- [ ] `IA_TIMEOUT_S` fijado con la sugerencia en caliente de `verificar-ollama.sh` N=10 (medido antes de levantar `ia-precarga`) y la salida guardada. Con todos los documentos de la demo cargados, el humo no debe tardar más del 70 % de `IA_TIMEOUT_S` por sugerencia; si no, subirlo (en la PC pasó de 23 a 35 s al crecer el corpus).
 - [ ] `ia-precarga` con `200` en sus logs; `ollama ps` con los dos modelos cargados.
 - [ ] `python3 infra/humo.py --url https://DOMINIO --logs` → `HUMO OK`.
 - [ ] Documentos de la demo en Indexada (sección 5).
