@@ -7,7 +7,8 @@ Orden obligatorio (docs/07): EMAIL -> CUIL -> AFILIADO -> MATRICULA -> TELEFONO 
 DOMICILIO -> DATO_SALUD. Los patrones más específicos van primero para que un CUIL no termine como
 `<DNI>` más un resto.
 
-Falla cerrada: `completo=False` (EX-08 en salida; `PARA_REVISION` en la ingesta) cuando, después de
+Falla cerrada: `completo=False` (EX-08 en salida; en la ingesta de documentos solo bloquea
+`TEXTO_EXCEDIDO`, ADR-018: el llamador decide) cuando, después de
 reemplazar, quedan patrones sospechosos: números de 7+ dígitos (fuera de fechas, montos y códigos
 `[A-Z]-\\d{3}`), algo con forma de email, un disparador ("DNI", "afiliado", "tel."...) seguido de un
 número sin marcar, un CUIL con dígito verificador inválido, el texto excede el máximo o, en salida,

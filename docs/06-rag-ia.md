@@ -14,7 +14,16 @@ Antes de fijar el modelo: correr el **set de evaluación** (`data/sinteticos/eva
 3. Extracción: PDF con `pypdf`, con timeout y tope de páginas. CSV → cada fila como "col: valor; …" (escapando `= + - @`). TXT → directo. **OCR diferido (ADR-011):** en el MVP no hay Tesseract; JPG/PNG, PDF escaneados o sin texto y PDF con cifrado AES pasan a `PARA_REVISION` (EX-09). El diseño original (render + Tesseract `spa` si una página trae < 30 caracteres) queda para T-31.
 4. Validación EX-09: texto total < 200 caracteres o proporción de caracteres no alfabéticos > 40 % → `PARA_REVISION` con motivo; no se indexa.
 5. Fragmentación: por títulos detectados (líneas en mayúscula / numeradas) y luego ventanas de ~350 tokens con solapamiento de 50. Guardar `pagina` y `titulo_seccion`.
-6. Anonimización modo entrada sobre cada fragmento **y sobre su `titulo_seccion`** (el título también se guarda y se envía a la IA, así que no puede quedar en claro).
+6. Anonimización modo entrada sobre cada fragmento **y sobre su `titulo_seccion`** (el título también se guarda y se envía a la IA, así que no puede quedar en claro). **No bloqueante (ADR-018, 2026-12-05):** los datos detectados se reemplazan por marcadores, pero **ningún** motivo residual (`NUMERO_RESIDUAL` —p. ej. "ISO 9001-2015"—, `CONTEXTO_SIN_MARCAR`, `EMAIL_RESIDUAL`, `CUIL_DV_INVALIDO`) frena la versión (decisión de la desarrolladora: "la anonimización tiene que estar en la consulta, no en el documento estrictamente"): se indexa y se registran solo códigos y cantidades (log `anonimizacion_residual=CODIGO:n` y `motivo_codigo` de `VERSION_PROCESADA`). Solo van a `PARA_REVISION` `TEXTO_EXCEDIDO`, un resultado vacío o una incompletitud sin motivo, con `motivo_revision` en lenguaje simple y la página si se conoce. Riesgo aceptado: un dato personal mal formateado en un documento (p. ej. "DNI 30,111,222") puede indexarse sin reemplazar; nunca va a logs ni auditoría. Esto aplica solo a la documentación: consultas, asunto, motivo de rechazo, salida del LLM y conocimiento siguen en falla cerrada.
+
+**Reprocesar una versión en `PARA_REVISION`:** no hay endpoint de reproceso (el worker trata `PARA_REVISION` como ya procesada). Volver a cargar el **mismo** archivo no sirve: el hash es único (409 `ARCHIVO_DUPLICADO`) y la versión dada de baja sigue ocupando su vigencia (409 `VIGENCIA_SOLAPADA`, ADR-009). Opciones: cargar una versión corregida con fecha de inicio posterior (otro archivo), o, en una base local o de prueba y con el worker ya actualizado, devolverla a `CARGADA` y encolarla a mano (no deja auditoría de quién lo hizo; no usar en producción):
+   ```sql
+   BEGIN;
+   UPDATE documento_versiones SET estado = 'CARGADA', motivo_revision = NULL, modificado_en = now()
+    WHERE id = '<version_id>' AND estado = 'PARA_REVISION';   -- debe decir UPDATE 1
+   INSERT INTO trabajos (tipo, ref_id) VALUES ('INGESTA_DOCUMENTO', '<version_id>');
+   COMMIT;
+   ```
 7. Embeddings en lotes configurables (8 por defecto), cada lote limitado por `IA_TIMEOUT_S` → `fragmentos` → versión `INDEXADA`. Si falla, reintento (3 intentos en total, backoff 60 s y 120 s) → `PARA_REVISION`. Valores en ADR-011.
 
 ## Flujo de una sugerencia (síncrono)
@@ -53,7 +62,7 @@ sequenceDiagram
 ```
 
 **Implementación (T-18, `app/modules/asistente/service.py`).** Diferencias con el diagrama:
-- **Orden real:** estado admitido (`ABIERTA` o `PENDIENTE_SUGERENCIA`, si no 409) → módulo en piloto (EX-10, sin llamar a la IA) → entrada anonimizada completa (si no, `REVISION_ANONIMIZACION`, sin llamar a la IA) → recuperación → generación. La recuperación pide el embedding por dentro (`PgvectorRecuperador`); el asistente no llama a `embeddings` por separado. Un fallo de la IA en el embedding o en la generación da EX-03.
+- **Orden real:** estado admitido (`ABIERTA`, `PENDIENTE_SUGERENCIA` o `EN_ANALISIS` sin sugerencia utilizable —ajuste 2026-12-05—, si no 409) → módulo en piloto (EX-10, sin llamar a la IA) → entrada anonimizada completa (si no, `REVISION_ANONIMIZACION`, sin llamar a la IA) → recuperación → generación. La recuperación pide el embedding por dentro (`PgvectorRecuperador`); el asistente no llama a `embeddings` por separado. Un fallo de la IA en el embedding o en la generación da EX-03.
 - **Parámetros:** `k_fragmentos`, `umbral_recuperacion` y `umbral_confianza` se leen de `parametros`; si faltan o son inválidos, se usan los defaults: k = 3, umbral de recuperación 0.45, umbral de confianza 0.55 (con aviso en el log si el valor es inválido). `k_conocimiento` (T-23) se lee de `parametros` (0–10; default 2, docs/04).
 - **Generación:** `max_tokens = 120`, `temperatura = 0.1`.
 - **Latencia medida en CPU** (VPS sin GPU, `qwen2.5:3b-instruct`): generación con el modelo en caliente, 4,9 a 5,2 s; la primera llamada en frío tardó ~50 s, supera el timeout y da EX-03. **Hay que precargar el modelo en el despliegue** (`keep_alive` y una llamada de calentamiento tras levantar Ollama). Medición manual informada por el equipo; no hay todavía script de evaluación que la reproduzca.

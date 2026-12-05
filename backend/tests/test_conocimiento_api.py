@@ -135,15 +135,17 @@ def test_csrf_en_escrituras(client):
         ({"motivo": "   "}, "motivo"),
         ({"motivo": f"DNI {DNI_SINTETICO}\x00"}, "motivo"),
         ({"motivo": "a" * 2001}, "motivo"),
-        ({"motivo": "ok", "extra": DNI_SINTETICO}, "extra"),
+        (
+            {"motivo": "ok", "extra": DNI_SINTETICO},
+            None,
+        ),  # campo desconocido: sin eco del nombre (`campo` null)
     ],
 )
 def test_rechazar_sin_motivo_valido_422_sin_eco(cuerpo, campo):
     with TestClient(_app(lambda: _usuario("SUPERVISOR")), raise_server_exceptions=False) as c:
         r = c.post(f"/api/v1/conocimiento/{uuid.uuid4()}/rechazar", json=cuerpo, headers=CSRF)
     assert r.status_code == 422
-    if campo is not None:
-        assert r.json()["error"]["campo"] == campo
+    assert r.json()["error"]["campo"] == campo
     assert DNI_SINTETICO not in r.text
 
 

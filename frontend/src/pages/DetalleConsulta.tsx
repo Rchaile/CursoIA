@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ErrorApi, mensajeDeError } from "../api/client";
 import { CODIGO_CONSULTA, obtenerConsulta, pedirSugerencia } from "../api/consultas";
@@ -22,7 +22,8 @@ import {
   type TipoDialogo,
 } from "../consultas/DialogosResolucion";
 import { EstadoInsignia } from "../consultas/EstadoInsignia";
-import { admiteSugerencia } from "../consultas/estados";
+import { DialogoEditar } from "../consultas/DialogoEditar";
+import { admiteEdicion, admiteSugerencia } from "../consultas/estados";
 import { formatearFecha, formatearFechaHora } from "../consultas/formato";
 import { MSJ } from "../consultas/mensajes";
 import { PanelSugerencia } from "../consultas/PanelSugerencia";
@@ -120,6 +121,9 @@ function Detalle({ id }: { id: string }) {
   const autoPedido = useRef(false);
   const tituloPanel = useRef<HTMLHeadingElement>(null);
   const tituloResolucion = useRef<HTMLHeadingElement>(null);
+  const tituloDatos = useRef<HTMLHeadingElement>(null);
+  const [editando, setEditando] = useState(false);
+  const consultaActual = useRef<ConsultaDetalle | null>(null);
   const [dialogo, setDialogo] = useState<TipoDialogo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [avisoResolucion, setAvisoResolucion] = useState<Aviso | null>(null);
@@ -133,6 +137,7 @@ function Detalle({ id }: { id: string }) {
       if (!silencioso) setCarga({ tipo: "cargando" });
       try {
         const consulta = await obtenerConsulta(id);
+        consultaActual.current = consulta;
         setCarga({ tipo: "ok", consulta });
       } catch (e) {
         setCarga({ tipo: "error", mensaje: mensajeDeError(e), noEncontrada: e instanceof ErrorApi && e.status === 404 });
@@ -169,7 +174,13 @@ function Detalle({ id }: { id: string }) {
           setAviso({ tipo: "error", texto: MSJ.conflictoConcurrente });
           void cargar(true);
         } else if (codigo === CODIGO_CONSULTA.ESTADO_NO_ADMITE_SUGERENCIA) {
-          setAviso({ tipo: "error", texto: MSJ.estadoNoAdmite });
+          // Respaldo: `admiteSugerencia` ya oculta el botón (sugerencia utilizable o `revisada_manualmente`);
+          // si igual llega el 409 (p. ej. otro operador actuó), se avisa y el detalle recargado decide.
+          if (consultaActual.current?.estado === "EN_ANALISIS") {
+            setAviso({ tipo: "error", texto: `${MSJ.noAdmiteRepedir} ${MSJ.recargado}` });
+          } else {
+            setAviso({ tipo: "error", texto: MSJ.estadoNoAdmite });
+          }
           void cargar(true);
         } else {
           setAviso({ tipo: "error", texto: mensajeDeError(e) });
@@ -189,13 +200,14 @@ function Detalle({ id }: { id: string }) {
     if (autoPedido.current || carga.tipo !== "ok" || !navegacion.current.pedirSugerencia) return;
     autoPedido.current = true;
     navigate(location.pathname, { replace: true, state: null });
-    if (esOperador && admiteSugerencia(carga.consulta.estado)) void pedir(false);
+    if (esOperador && admiteSugerencia(carga.consulta)) void pedir(false);
   }, [carga, esOperador, pedir, navigate, location.pathname]);
 
   const cerrarDialogo = useCallback(() => setDialogo(null), []);
   const cerrarToast = useCallback(() => setToast(null), []);
 
-  const alExito = useCallback((detalle: ConsultaDetalle, mensaje: string) => {
+  const alExito = useCallback((detalle: ConsultaDetalle, mensaje: string, foco?: RefObject<HTMLElement>) => {
+    consultaActual.current = detalle;
     setCarga({ tipo: "ok", consulta: detalle });
     setRespuesta(null); // desde ahora manda el detalle devuelto por el backend
     setDialogo(null);
@@ -203,8 +215,27 @@ function Detalle({ id }: { id: string }) {
     setAviso(null);
     setToast(mensaje);
     // Los botones cambian con el estado: el foco va al título de la sección para no perderse.
-    setTimeout(() => tituloResolucion.current?.focus(), 0);
+    setTimeout(() => (foco ?? tituloResolucion).current?.focus(), 0);
   }, []);
+
+  const cerrarEdicion = useCallback(() => setEditando(false), []);
+
+  const alEditar = useCallback(
+    (detalle: ConsultaDetalle, mensaje: string) => {
+      setEditando(false);
+      // En revisión de anonimización la acción ("Revisar texto anonimizado") está en el panel de la sugerencia.
+      alExito(detalle, mensaje, detalle.estado === "REVISION_ANONIMIZACION" ? tituloPanel : tituloDatos);
+    },
+    [alExito],
+  );
+
+  const recargarTrasConflicto = useCallback(() => {
+    setEditando(false);
+    setRespuesta(null);
+    setToast(MSJ.recargado);
+    void cargar(true);
+    setTimeout(() => tituloDatos.current?.focus(), 0);
+  }, [cargar]);
 
   const alConflicto = useCallback(
     (e: ErrorApi) => {
@@ -241,8 +272,9 @@ function Detalle({ id }: { id: string }) {
   }
 
   const c = carga.consulta;
-  const situacion = respuesta ? situacionDeRespuesta(respuesta) : situacionDeConsulta(c);
-  const puedePedir = esOperador && admiteSugerencia(c.estado);
+  const situacion = respuesta ? situacionDeRespuesta(respuesta, c) : situacionDeConsulta(c);
+  const puedePedir = esOperador && admiteSugerencia(c);
+  const puedeEditar = esOperador && admiteEdicion(c.estado);
   const nombreModulo = nombreEnCatalogo(modulos.estado, c.modulo_id, c.modulo_codigo);
   const entidades = Object.entries(c.anonimizacion.cantidades);
   const acciones = accionesDisponibles(c, esOperador);
@@ -270,7 +302,16 @@ function Detalle({ id }: { id: string }) {
     <Pagina titulo={tituloConsulta(c.numero, c.asunto)} migas={migas(c.numero, c.asunto)}>
       <div className="detalle">
         <section className="panel" aria-labelledby="titulo-datos">
-          <h2 id="titulo-datos">Datos de la consulta</h2>
+          <div className="datos-cabecera">
+            <h2 id="titulo-datos" ref={tituloDatos} tabIndex={-1}>
+              Datos de la consulta
+            </h2>
+            {puedeEditar ? (
+              <button type="button" className="boton" onClick={() => setEditando(true)}>
+                Editar<span className="visualmente-oculto"> la consulta</span>
+              </button>
+            ) : null}
+          </div>
           <dl className="datos">
             {dato("Estado", <EstadoInsignia estado={c.estado} />)}
             {dato("Fecha del problema", formatearFecha(c.fecha_problema))}
@@ -331,6 +372,18 @@ function Detalle({ id }: { id: string }) {
         />
       </div>
       {dialogoAbierto(dialogo, acciones, { consulta: c, onCerrar: cerrarDialogo, onExito: alExito, onConflicto: alConflicto })}
+      {editando && puedeEditar ? (
+        <DialogoEditar
+          consulta={c}
+          canales={canales.estado}
+          areas={areas.estado}
+          modulos={modulos.estado}
+          onReintentarCatalogos={() => [canales, areas, modulos].forEach((x) => x.estado.tipo === "error" && x.recargar())}
+          onCerrar={cerrarEdicion}
+          onExito={alEditar}
+          onRecargar={recargarTrasConflicto}
+        />
+      ) : null}
       <Toast mensaje={toast} onCerrar={cerrarToast} />
     </Pagina>
   );

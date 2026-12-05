@@ -122,6 +122,11 @@ export interface AnonimizacionEntrada {
   entidades: string[];
   cantidades: Record<string, number>;
   motivos: string[];
+  /**
+   * La entrada se revisó a mano (`PATCH /consultas/{id}/anonimizacion`): la consulta sigue sin IA (docs/05).
+   * Se pierde al editar el texto. Opcional solo por compatibilidad con un backend anterior al ajuste 2026-12-05.
+   */
+  revisada_manualmente?: boolean;
 }
 
 export type OrigenRespuesta = "ACEPTADA" | "CORREGIDA" | "MANUAL" | "NIVEL_2";
@@ -213,6 +218,21 @@ export interface ConsultaDetalle {
   respuesta: RespuestaDetalle | null;
   /** Más reciente primero. */
   sugerencias: SugerenciaDetalle[];
+}
+
+/**
+ * Cuerpo de `PATCH /consultas/{id}` (ajuste 2026-12-05, docs/05): solo los campos que cambian (un `null`
+ * explícito da 422) y siempre `version_esperada`. Mismas reglas de formato que `ConsultaCrear`.
+ */
+export interface ConsultaModificar {
+  asunto?: string;
+  texto?: string;
+  fecha_problema?: string;
+  modulo_id?: number;
+  canal_id?: number;
+  area_id?: number;
+  solicitante?: string;
+  version_esperada: number;
 }
 
 /* ---------------------------------------------------------------- Sugerencias (T-18, contrato central) */

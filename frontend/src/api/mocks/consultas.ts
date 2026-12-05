@@ -11,7 +11,10 @@
  * - texto con "MOCK-BAJA"                      → sugerencia con BAJA_CONFIANZA y CONFLICTO_FUENTES.
  * - texto con "MOCK-EX06"                      → sugerencia con VERSION_NO_VIGENTE_A_LA_FECHA.
  * - texto con "MOCK-409"                       → 409 CONFLICTO_CONCURRENTE.
- * - consulta fuera de ABIERTA/PENDIENTE        → 409 ESTADO_NO_ADMITE_SUGERENCIA.
+ * - consulta fuera de ABIERTA/PENDIENTE        → 409 ESTADO_NO_ADMITE_SUGERENCIA, salvo EN_ANALISIS sin ninguna
+ *                                                sugerencia utilizable (re-pedido, ajuste 2026-12-05): la nueva
+ *                                                reemplaza (descarta) a las GENERADA anteriores. Una entrada
+ *                                                revisada a mano sigue sin IA (409).
  * - cualquier otro                             → sugerencia OK que cita la v1 (la actual es la v2, RF-11).
  *
  * Resolución (T-22, docs/05 "Resolución, derivación y cierre"): usar, corregir, descartar, manual, derivar,
@@ -22,6 +25,10 @@
  *                                                (simula a otro operador: sube la versión); la siguiente funciona.
  * - revisión con "Juan", "Pérez" o "María"     → 422 ANONIMIZACION_INSEGURA (sigue habiendo un nombre).
  * - revisión que conserva ⟦ o ⟧                → 422 MARCAS_SIN_RESOLVER.
+ *
+ * Edición (`PATCH /consultas/{id}`, ajuste 2026-12-05): en ABIERTA, PENDIENTE_SUGERENCIA o EN_ANALISIS; mismas
+ * validaciones que el alta sobre los campos enviados; cambiar texto, fecha o módulo descarta las sugerencias
+ * GENERADA/ACEPTADA; un texto nuevo con "MOCK-INCOMPLETA" deja la consulta en REVISION_ANONIMIZACION.
  */
 import { ErrorApi } from "../client";
 import type {
@@ -33,6 +40,7 @@ import type {
   RetornoNivel2,
   RevisionAnonimizacionCuerpo,
   ConsultaDetalle,
+  ConsultaModificar,
   ConsultaResumen,
   EstadoConsulta,
   FiltrosBandeja,
@@ -42,6 +50,7 @@ import type {
   SugerenciaDetalle,
   SugerenciaRespuesta,
 } from "../tipos";
+import { sugerenciaUtilizable } from "../../consultas/estados";
 import { hoyArgentina } from "../../consultas/formato";
 import { CATALOGOS_MOCK } from "./catalogos";
 
@@ -266,7 +275,7 @@ function consultaInicial(
     solicitante: "Filial Sintética Norte",
     texto_original: texto,
     texto_anonimizado: anon.texto,
-    anonimizacion: { completa: true, entidades: anon.cantidad ? ["DNI"] : [], cantidades: anon.cantidad ? { DNI: anon.cantidad } : {}, motivos: [] },
+    anonimizacion: { completa: true, entidades: anon.cantidad ? ["DNI"] : [], cantidades: anon.cantidad ? { DNI: anon.cantidad } : {}, motivos: [], revisada_manualmente: false },
     estado,
     operador_id: OPERADOR_MOCK,
     fecha_cierre: null,
@@ -305,7 +314,7 @@ function crearDatosIniciales(): ConsultaDetalle[] {
       canal_codigo: "TICKET",
     }),
     consultaInicial(1022, "Afiliado sin padrón", 3, "REVISION_ANONIMIZACION", "Pide el alta de su grupo familiar, la madre se llama María. MOCK-INCOMPLETA", {
-      anonimizacion: { completa: false, entidades: [], cantidades: {}, motivos: ["NOMBRE_DUDOSO"] },
+      anonimizacion: { completa: false, entidades: [], cantidades: {}, motivos: ["NOMBRE_DUDOSO"], revisada_manualmente: false },
     }),
     consultaInicial(1021, "Consulta sobre facturación de marzo", 5, "CERRADA", "Consulta sobre la facturación de marzo.", {
       fecha_cierre: new Date().toISOString(),
@@ -466,6 +475,7 @@ export async function registrarConsultaMock(datos: ConsultaCrear): Promise<Consu
       entidades: anon.cantidad ? ["DNI"] : [],
       cantidades: anon.cantidad ? { DNI: anon.cantidad } : {},
       motivos: incompleta ? ["NOMBRE_DUDOSO"] : [],
+      revisada_manualmente: false,
     },
     estado: "ABIERTA",
     operador_id: OPERADOR_MOCK,
@@ -489,23 +499,131 @@ function escenarioDe(c: ConsultaDetalle): EscenarioSugerencia {
   return "OK";
 }
 
+function noAdmite(mensaje: string): ErrorApi {
+  return new ErrorApi(409, "ESTADO_NO_ADMITE_SUGERENCIA", mensaje, "estado");
+}
+
 export async function pedirSugerenciaMock(id: string, _reintento: boolean, signal?: AbortSignal): Promise<SugerenciaRespuesta> {
   const c = buscar(id);
-  if (c.estado !== "ABIERTA" && c.estado !== "PENDIENTE_SUGERENCIA") {
+  const repedir = c.estado === "EN_ANALISIS";
+  if (repedir) {
+    if (c.anonimizacion.revisada_manualmente) {
+      await esperar(RETARDO_MS);
+      throw noAdmite("La consulta tiene el texto revisado a mano: se resuelve sin sugerencia o se deriva.");
+    }
+    if (c.sugerencias.some(sugerenciaUtilizable)) {
+      await esperar(RETARDO_MS);
+      throw noAdmite("La consulta ya tiene una sugerencia utilizable: descartala si querés pedir otra.");
+    }
+  } else if (c.estado !== "ABIERTA" && c.estado !== "PENDIENTE_SUGERENCIA") {
     await esperar(RETARDO_MS);
-    throw new ErrorApi(409, "ESTADO_NO_ADMITE_SUGERENCIA", "La consulta no admite pedir una sugerencia en su estado actual.", "estado");
+    throw noAdmite("La consulta no admite pedir una sugerencia en su estado actual.");
   }
   await esperar(RETARDO_IA_MS, signal);
   if (c.texto_original.includes("MOCK-409")) {
     throw new ErrorApi(409, "CONFLICTO_CONCURRENTE", "Otro usuario modificó la consulta. Actualizá la pantalla e intentá de nuevo.");
   }
   const r = respuestaSugerenciaMock(escenarioDe(c), c.estado);
+  if (repedir && r.estado_consulta === "PENDIENTE_SUGERENCIA") {
+    // EX-03 en el re-pedido: no hay arista EN_ANALISIS → PENDIENTE_SUGERENCIA; la consulta sigue igual.
+    return { ...r, estado_consulta: "EN_ANALISIS" };
+  }
   if (r.estado_consulta !== c.estado) {
     c.estado = r.estado_consulta;
     c.version += 1;
+  } else if (repedir && r.sugerencia_id) {
+    c.version += 1; // el backend sube la versión aunque no cambie de estado
+  }
+  if (repedir && r.sugerencia_id) {
+    for (const s of c.sugerencias) if (s.estado === "GENERADA") s.estado = "DESCARTADA";
   }
   if (r.sugerencia_id) c.sugerencias = [sugerenciaGuardada(r), ...c.sugerencias];
   return r;
+}
+
+/* ---------------------------------------------------------------- Edición (ajuste 2026-12-05) */
+
+const ESTADOS_EDITABLES: EstadoConsulta[] = ["ABIERTA", "PENDIENTE_SUGERENCIA", "EN_ANALISIS"];
+
+export async function modificarConsultaMock(id: string, cuerpo: ConsultaModificar): Promise<ConsultaDetalle> {
+  const c = await preparar(id, ESTADOS_EDITABLES, cuerpo.version_esperada);
+  const campos = ["asunto", "texto", "fecha_problema", "modulo_id", "canal_id", "area_id", "solicitante"] as const;
+  for (const campo of campos) {
+    if ((cuerpo as unknown as Record<string, unknown>)[campo] === null) {
+      throw invalido("DATOS_INVALIDOS", "El campo no puede quedar vacío.", campo);
+    }
+  }
+  const cambios: string[] = [];
+  if (cuerpo.asunto !== undefined) {
+    const asunto = cuerpo.asunto.trim();
+    if (largoCp(asunto) < 3 || largoCp(asunto) > 120) throw invalido("DATOS_INVALIDOS", "El asunto debe tener entre 3 y 120 caracteres.", "asunto");
+    if (NOMBRES_MOCK.test(asunto) || /\b\d{7,8}\b/.test(asunto.replace(/\./g, ""))) {
+      throw invalido(
+        "ASUNTO_CON_DATOS_PERSONALES",
+        "El asunto no debe incluir datos personales del afiliado (nombre, DNI, teléfono…). Describí el problema.",
+        "asunto",
+      );
+    }
+    if (asunto !== c.asunto) cambios.push("asunto");
+  }
+  if (cuerpo.fecha_problema !== undefined) {
+    if (cuerpo.fecha_problema > hoyArgentina()) {
+      throw invalido("FECHA_PROBLEMA_FUTURA", "La fecha del problema no puede ser posterior a hoy.", "fecha_problema");
+    }
+    if (cuerpo.fecha_problema !== c.fecha_problema) cambios.push("fecha_problema");
+  }
+  if (cuerpo.canal_id !== undefined) {
+    if (!codigo("canal", cuerpo.canal_id)) throw invalido("CANAL_INVALIDO", "El canal indicado no existe o no está activo.", "canal_id");
+    if (cuerpo.canal_id !== c.canal_id) cambios.push("canal_id");
+  }
+  if (cuerpo.area_id !== undefined) {
+    if (!codigo("area", cuerpo.area_id)) throw invalido("AREA_INVALIDA", "El área indicada no existe o no está activa.", "area_id");
+    if (cuerpo.area_id !== c.area_id) cambios.push("area_id");
+  }
+  if (cuerpo.modulo_id !== undefined) {
+    if (!codigo("modulo", cuerpo.modulo_id)) throw invalido("MODULO_INVALIDO", "El módulo indicado no existe o no está activo.", "modulo_id");
+    if (cuerpo.modulo_id !== c.modulo_id) cambios.push("modulo_id");
+  }
+  const solicitante = cuerpo.solicitante !== undefined ? texto(cuerpo.solicitante, "solicitante", 200) : null;
+  if (solicitante !== null && solicitante !== c.solicitante) cambios.push("solicitante");
+  const textoNuevo = cuerpo.texto !== undefined ? texto(cuerpo.texto, "texto", LARGO_TEXTO) : null;
+  if (textoNuevo !== null && textoNuevo !== c.texto_original) cambios.push("texto");
+  if (cambios.length === 0) return structuredClone(c);
+
+  if (cambios.includes("asunto")) c.asunto = (cuerpo.asunto ?? "").trim();
+  if (cambios.includes("fecha_problema") && cuerpo.fecha_problema) c.fecha_problema = cuerpo.fecha_problema;
+  if (cambios.includes("canal_id") && cuerpo.canal_id) {
+    c.canal_id = cuerpo.canal_id;
+    c.canal_codigo = codigo("canal", cuerpo.canal_id);
+  }
+  if (cambios.includes("area_id") && cuerpo.area_id) {
+    c.area_id = cuerpo.area_id;
+    c.area_codigo = codigo("area", cuerpo.area_id);
+  }
+  if (cambios.includes("modulo_id") && cuerpo.modulo_id) {
+    c.modulo_id = cuerpo.modulo_id;
+    c.modulo_codigo = codigo("modulo", cuerpo.modulo_id);
+  }
+  if (solicitante !== null) c.solicitante = solicitante;
+  let estado: EstadoConsulta | null = null;
+  if (cambios.includes("texto") && textoNuevo !== null) {
+    const anon = anonimizar(textoNuevo);
+    const incompleta = textoNuevo.includes("MOCK-INCOMPLETA");
+    c.texto_original = textoNuevo;
+    c.texto_anonimizado = anon.texto;
+    c.anonimizacion = {
+      completa: !incompleta,
+      entidades: anon.cantidad ? ["DNI"] : [],
+      cantidades: anon.cantidad ? { DNI: anon.cantidad } : {},
+      motivos: incompleta ? ["NOMBRE_DUDOSO"] : [],
+      revisada_manualmente: false, // se pierde la marca de revisión manual
+    };
+    if (incompleta) estado = "REVISION_ANONIMIZACION";
+  }
+  if (cambios.some((x) => x === "texto" || x === "fecha_problema" || x === "modulo_id")) {
+    for (const s of c.sugerencias) if (s.estado === "GENERADA" || s.estado === "ACEPTADA") s.estado = "DESCARTADA";
+  }
+  return transicionar(c, estado);
 }
 
 /* ---------------------------------------------------------------- Resolución (T-21/T-22) */
@@ -622,7 +740,7 @@ export async function revisarEntradaMock(id: string, cuerpo: RevisionAnonimizaci
     throw new ErrorApi(409, "TRANSICION_INVALIDA", "La consulta no admite esta acción en su estado actual.", "estado");
   }
   c.texto_anonimizado = revisar(cuerpo.texto_revisado);
-  c.anonimizacion = { ...c.anonimizacion, completa: true, motivos: [] };
+  c.anonimizacion = { ...c.anonimizacion, completa: true, motivos: [], revisada_manualmente: true };
   return transicionar(c, "EN_ANALISIS");
 }
 

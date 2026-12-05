@@ -6,7 +6,9 @@ import {
   accionSugerenciaMock,
   cerrarConsultaMock,
   derivarConsultaMock,
+  modificarConsultaMock,
   obtenerConsultaMock,
+  pedirSugerenciaMock,
   registrarRespuestaMock,
   registrarRetornoMock,
   registrarConsultaMock,
@@ -152,5 +154,77 @@ describe("Mock · asunto de la consulta", () => {
   it("las consultas sembradas tienen asunto y alguna no", async () => {
     expect((await obtenerConsultaMock(id(1025))).asunto).toBe("Error al cargar orden de práctica");
     expect((await obtenerConsultaMock(id(1018))).asunto).toBeNull();
+  });
+});
+
+describe("mock de edición y re-pedido (ajuste 2026-12-05)", () => {
+  const alta = (texto: string) =>
+    registrarConsultaMock({
+      asunto: "Rechazo B-412",
+      fecha_problema: "2025-08-10",
+      canal_id: 1,
+      area_id: 11,
+      modulo_id: 1,
+      solicitante: "Filial Sintética",
+      texto,
+    });
+
+  it("editar: valida como el alta, sube la versión, 409 con versión vieja y en estado no editable", async () => {
+    const c = await alta("Rechazo B-412 sin datos.");
+    expect(await codigoDe(modificarConsultaMock(c.id, { fecha_problema: "2999-01-01", version_esperada: c.version }))).toBe(
+      "422 FECHA_PROBLEMA_FUTURA",
+    );
+    expect(await codigoDe(modificarConsultaMock(c.id, { asunto: "Problema de Juan", version_esperada: c.version }))).toBe(
+      "422 ASUNTO_CON_DATOS_PERSONALES",
+    );
+    expect(await codigoDe(modificarConsultaMock(c.id, { modulo_id: 999, version_esperada: c.version }))).toBe("422 MODULO_INVALIDO");
+    const e = await modificarConsultaMock(c.id, { solicitante: "Filial Sur", version_esperada: c.version });
+    expect(e.solicitante).toBe("Filial Sur");
+    expect(e.version).toBe(c.version + 1);
+    expect(await codigoDe(modificarConsultaMock(c.id, { solicitante: "Otra", version_esperada: c.version }))).toBe("409 CONFLICTO_CONCURRENTE");
+    const cerrada = await obtenerConsultaMock(id(1021));
+    expect(cerrada.estado).toBe("CERRADA");
+    expect(await codigoDe(modificarConsultaMock(cerrada.id, { solicitante: "X", version_esperada: cerrada.version }))).toBe(
+      "409 TRANSICION_INVALIDA",
+    );
+  });
+
+  it("cambiar el texto descarta la sugerencia vigente; texto incompleto → REVISION_ANONIMIZACION", async () => {
+    const c = await obtenerConsultaMock(id(1024));
+    expect(c.sugerencias[0]?.estado).toBe("GENERADA");
+    const e = await modificarConsultaMock(c.id, { texto: "Texto nuevo del problema.", version_esperada: c.version });
+    expect(e.sugerencias[0]?.estado).toBe("DESCARTADA");
+    expect(e.estado).toBe("EN_ANALISIS");
+    const r = await modificarConsultaMock(c.id, { texto: "MOCK-INCOMPLETA otra vez", version_esperada: e.version });
+    expect(r.estado).toBe("REVISION_ANONIMIZACION");
+    expect(r.anonimizacion.completa).toBe(false);
+  });
+
+  it("re-pedido en EN_ANALISIS: tras EX-01 se admite y reemplaza; con una utilizable → 409", async () => {
+    const c = await alta("Consulta MOCK-EX01 sintética.");
+    const r1 = await pedirSugerenciaMock(c.id, false);
+    expect(r1.estado_consulta).toBe("EN_ANALISIS");
+    expect(r1.sin_informacion).toBe(true);
+    const antes = await obtenerConsultaMock(c.id);
+    // Se corrige el texto (descarta lo vigente) y se vuelve a pedir: ahora sale una sugerencia OK.
+    const e = await modificarConsultaMock(c.id, { texto: "Consulta sintética corregida.", version_esperada: antes.version });
+    await pedirSugerenciaMock(c.id, true);
+    const despues = await obtenerConsultaMock(c.id);
+    expect(despues.sugerencias).toHaveLength(2);
+    expect(despues.sugerencias[0]?.estado).toBe("GENERADA");
+    expect(despues.sugerencias[1]?.estado).toBe("DESCARTADA");
+    expect(despues.version).toBe(e.version + 1);
+    expect(await codigoDe(pedirSugerenciaMock(c.id, true))).toBe("409 ESTADO_NO_ADMITE_SUGERENCIA");
+  }, 10_000);
+
+  it("revisar la entrada a mano marca `revisada_manualmente` (sin IA) y editar el texto la quita", async () => {
+    const c = await obtenerConsultaMock(id(1022));
+    expect(c.anonimizacion.revisada_manualmente).toBe(false);
+    const r = await revisarEntradaMock(c.id, { texto_revisado: "Pide el alta de su grupo familiar.", version_esperada: c.version });
+    expect(r.estado).toBe("EN_ANALISIS");
+    expect(r.anonimizacion.revisada_manualmente).toBe(true);
+    expect(await codigoDe(pedirSugerenciaMock(c.id, true))).toBe("409 ESTADO_NO_ADMITE_SUGERENCIA");
+    const e = await modificarConsultaMock(c.id, { texto: "Pide el alta del grupo familiar.", version_esperada: r.version });
+    expect(e.anonimizacion.revisada_manualmente).toBe(false);
   });
 });

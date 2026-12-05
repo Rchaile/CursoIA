@@ -8,6 +8,9 @@ export const MSJ = {
   generando: (fechaProblema: string) => `Buscando en la documentación vigente al ${formatearFecha(fechaProblema)}…`,
   ex01: "No encontré documentación que respalde una respuesta. Podés registrar tu solución o derivar a Nivel 2.",
   ex03: "El asistente no respondió a tiempo. La consulta quedó guardada como Pendiente de sugerencia. Podés reintentar o resolver a mano.",
+  /** EX-03 al volver a pedir en EN_ANALISIS: la consulta no cambia de estado y la sugerencia anterior queda. */
+  ex03EnAnalisis:
+    "El asistente no respondió a tiempo. La consulta sigue en análisis y la sugerencia anterior se conserva: podés volver a intentarlo, resolverla a mano o derivarla.",
   ex05: "Las fuentes encontradas no dicen lo mismo. Revisá las citas antes de usar la respuesta.",
   ex06: (version: number | null, desde: string | null, hasta: string | null) =>
     version === null
@@ -24,6 +27,8 @@ export const MSJ = {
   conflictoConcurrente: "Otra persona modificó esta consulta mientras tanto. Actualizamos la pantalla con los datos más recientes.",
   estadoNoAdmite:
     "Esta consulta ya no admite pedir una sugerencia porque cambió de estado. Actualizamos la pantalla con los datos más recientes.",
+  noAdmiteRepedir:
+    "El asistente no puede volver a sugerir para esta consulta: ya tiene una sugerencia que se puede usar o su texto se revisó a mano. Podés resolverla a mano o derivarla.",
   cancelado: "Cancelaste la búsqueda. La consulta sigue guardada y podés pedir la sugerencia de nuevo.",
   sinPedir: "Todavía no se pidió una sugerencia para esta consulta.",
   sinSugerencia: "Esta consulta no tiene una sugerencia del asistente para mostrar.",
@@ -70,6 +75,21 @@ export const MSJ = {
     area: "Elegí el área de Nivel 2.",
     respuestaNivel2: "Escribí la respuesta de Nivel 2.",
     textoRevisado: "Escribí el texto revisado.",
+  },
+  // Ajuste 2026-12-05: edición de la consulta (PATCH /consultas/{id}).
+  edicion: {
+    sinCambios: "No cambiaste ningún dato.",
+    avisoDescarte:
+      "Cambiaste el texto, la fecha del problema o el módulo: al guardar, la sugerencia actual se descarta y vas a poder pedir una nueva.",
+    notaDescarte: "Si cambiás el texto, la fecha del problema o el módulo, la sugerencia actual se descarta.",
+    notaTexto: "Si cambiás el texto, se vuelve a anonimizar antes de enviarse al asistente.",
+    conflicto:
+      "Otro operador modificó esta consulta mientras la editabas. Actualizá para ver los datos más recientes: los cambios que no guardaste se pierden.",
+    noEditable: "La consulta cambió de estado y ya no se puede editar. Actualizá para ver los datos más recientes.",
+    exito: "Consulta actualizada.",
+    exitoDescarte: "Consulta actualizada. La sugerencia anterior se descartó: podés pedir una nueva.",
+    exitoRevision:
+      "Consulta actualizada. No pudimos ocultar con seguridad todos los datos personales del texto nuevo: quedó en revisión de anonimización.",
   },
   largo: (max: number, actual: number) =>
     `Puede tener hasta ${max.toLocaleString("es-AR")} caracteres (tiene ${actual.toLocaleString("es-AR")}).`,

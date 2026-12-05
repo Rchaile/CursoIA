@@ -1,28 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { ErrorApi, mensajeDeError } from "../api/client";
-import { CODIGO_CONSULTA, registrarConsulta } from "../api/consultas";
+import { registrarConsulta } from "../api/consultas";
 import type { ItemCatalogo } from "../api/tipos";
 import { EstadoCargando, EstadoError } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
 import { hoyArgentina } from "../consultas/formato";
-import { MAX_ASUNTO, MAX_SOLICITANTE, MAX_TEXTO, largo, miles, ORDEN_CAMPOS as ORDEN, validarConsulta, type Campo, type Errores, type Valores } from "../consultas/validacion";
+import { CamposConsulta } from "../consultas/CamposConsulta";
+import { campoDeError, CODIGOS_DE_CAMPO, ORDEN_CAMPOS as ORDEN, validarConsulta, type Campo, type Errores, type Valores } from "../consultas/validacion";
 import { useCatalogo } from "../consultas/useCatalogo";
 import { useSesion } from "../sesion/contexto";
 import type { EstadoNavegacionDetalle } from "./DetalleConsulta";
-
-/** Campo del backend (`campo` del error) → campo del formulario. */
-function campoDeError(campo: string | null): Campo | null {
-  return campo && (ORDEN as string[]).includes(campo) ? (campo as Campo) : null;
-}
-
-const CODIGOS_DE_CAMPO: string[] = [
-  CODIGO_CONSULTA.ASUNTO_CON_DATOS_PERSONALES,
-  CODIGO_CONSULTA.FECHA_PROBLEMA_FUTURA,
-  CODIGO_CONSULTA.CANAL_INVALIDO,
-  CODIGO_CONSULTA.AREA_INVALIDA,
-  CODIGO_CONSULTA.MODULO_INVALIDO,
-];
 
 /** Pantalla 2 · Nueva consulta (Operador). Un solo paso, con "Registrar y pedir sugerencia". */
 export function NuevaConsulta() {
@@ -108,8 +96,7 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
     }
   }, [focoEn]);
 
-  const cambiar = (campo: Campo) => (e: { target: { value: string } }) => {
-    const valor = e.target.value;
+  const cambiar = (campo: Campo, valor: string) => {
     setValores((v) => ({ ...v, [campo]: valor }));
     if (errores[campo]) setErrores((er) => ({ ...er, [campo]: undefined }));
   };
@@ -154,46 +141,9 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
     }
   };
 
-  const ids = (campo: Campo) => ({ campo: `${id}-${campo}`, error: `${id}-${campo}-error`, ayuda: `${id}-${campo}-ayuda` });
-  const describe = (campo: Campo, ...extra: string[]) =>
-    [...extra, errores[campo] ? ids(campo).error : null].filter(Boolean).join(" ") || undefined;
-  const mensajeError = (campo: Campo) =>
-    errores[campo] ? (
-      <span id={ids(campo).error} className="campo__error">
-        <span aria-hidden="true">⚠ </span>
-        {errores[campo]}
-      </span>
-    ) : null;
   const ref = (campo: Campo) => (el: HTMLElement | null) => {
     refs.current[campo] = el;
   };
-
-  const selector = (campo: Campo, etiqueta: string, vacio: string, items: ItemCatalogo[]) => (
-    <div className="campo">
-      <label htmlFor={ids(campo).campo}>{etiqueta}</label>
-      <select
-        id={ids(campo).campo}
-        ref={ref(campo)}
-        value={valores[campo]}
-        onChange={cambiar(campo)}
-        required
-        aria-invalid={errores[campo] ? true : undefined}
-        aria-describedby={describe(campo)}
-      >
-        <option value="">{vacio}</option>
-        {items.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.nombre}
-          </option>
-        ))}
-      </select>
-      {mensajeError(campo)}
-    </div>
-  );
-
-  const largoAsunto = largo(valores.asunto.trim());
-  const largoSolicitante = largo(valores.solicitante.trim());
-  const largoTexto = largo(valores.texto.trim());
 
   return (
     <form className="formulario" onSubmit={(e) => void enviar(e)} noValidate aria-busy={enviando !== null}>
@@ -207,85 +157,17 @@ function FormularioConsulta({ canales, areas, modulos }: PropsFormulario) {
         ) : null}
       </div>
 
-      <div className="campo">
-        <label htmlFor={ids("asunto").campo}>Asunto</label>
-        <input
-          id={ids("asunto").campo}
-          ref={ref("asunto")}
-          type="text"
-          value={valores.asunto}
-          onChange={cambiar("asunto")}
-          autoComplete="off"
-          required
-          aria-invalid={errores.asunto ? true : undefined}
-          aria-describedby={describe("asunto", ids("asunto").ayuda)}
-        />
-        <span id={ids("asunto").ayuda} className={`nota${largoAsunto > MAX_ASUNTO ? " campo__error" : ""}`}>
-          Describí el problema en pocas palabras, sin datos del afiliado. {largoAsunto} / {MAX_ASUNTO} caracteres
-        </span>
-        {mensajeError("asunto")}
-      </div>
-
-      <div className="formulario__grilla">
-        {selector("canal_id", "Canal", "Elegí un canal", canales)}
-        <div className="campo">
-          <label htmlFor={ids("solicitante").campo}>Solicitante</label>
-          <input
-            id={ids("solicitante").campo}
-            ref={ref("solicitante")}
-            type="text"
-            value={valores.solicitante}
-            onChange={cambiar("solicitante")}
-            autoComplete="off"
-            required
-            aria-invalid={errores.solicitante ? true : undefined}
-            aria-describedby={describe("solicitante", ids("solicitante").ayuda)}
-          />
-          <span id={ids("solicitante").ayuda} className={`nota${largoSolicitante > MAX_SOLICITANTE ? " campo__error" : ""}`}>
-            {largoSolicitante} / {MAX_SOLICITANTE} caracteres
-          </span>
-          {mensajeError("solicitante")}
-        </div>
-        {selector("area_id", "Área del solicitante", "Elegí un área", areas)}
-        {selector("modulo_id", "Módulo", "Elegí un módulo", modulos)}
-        <div className="campo">
-          <label htmlFor={ids("fecha_problema").campo}>Fecha del problema</label>
-          <input
-            id={ids("fecha_problema").campo}
-            ref={ref("fecha_problema")}
-            type="date"
-            max={hoy}
-            value={valores.fecha_problema}
-            onChange={cambiar("fecha_problema")}
-            required
-            aria-invalid={errores.fecha_problema ? true : undefined}
-            aria-describedby={describe("fecha_problema", ids("fecha_problema").ayuda)}
-          />
-          <span id={ids("fecha_problema").ayuda} className="nota">
-            Día en que ocurrió el problema (no puede ser posterior a hoy). Define qué versión de la documentación se usa.
-          </span>
-          {mensajeError("fecha_problema")}
-        </div>
-      </div>
-
-      <div className="campo">
-        <label htmlFor={ids("texto").campo}>Texto de la consulta</label>
-        <textarea
-          id={ids("texto").campo}
-          ref={ref("texto")}
-          rows={8}
-          value={valores.texto}
-          onChange={cambiar("texto")}
-          required
-          aria-invalid={errores.texto ? true : undefined}
-          aria-describedby={describe("texto", ids("texto").ayuda)}
-        />
-        <span id={ids("texto").ayuda} className={`nota${largoTexto > MAX_TEXTO ? " campo__error" : ""}`}>
-          {miles(largoTexto)} / {miles(MAX_TEXTO)} caracteres. Los datos personales se ocultan antes de
-          enviarse al asistente.
-        </span>
-        {mensajeError("texto")}
-      </div>
+      <CamposConsulta
+        idBase={id}
+        valores={valores}
+        errores={errores}
+        onCambio={cambiar}
+        canales={canales}
+        areas={areas}
+        modulos={modulos}
+        hoy={hoy}
+        refCampo={ref}
+      />
 
       <div className="acciones">
         <button

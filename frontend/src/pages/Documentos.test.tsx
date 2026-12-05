@@ -195,6 +195,21 @@ describe("T-14 · lista de documentos", () => {
     expect(pedidosA(pedidos, "GET", /\/documentos\?/)[0]?.url).toContain("pagina=1&tamano=20");
   });
 
+  it("motivo con «Página N: …» (ajuste 2026-12-05): completo en la tarjeta y en el detalle de versiones", async () => {
+    const motivo =
+      "Página 12: una parte del texto del documento es demasiado larga para anonimizarla de forma segura. Dividí el documento en archivos más chicos y volvé a cargarlos.";
+    const v = version({ documento_id: DOC_GUIA, estado: "PARA_REVISION", motivo_revision: motivo });
+    const { user } = montar({
+      lista: () => ({ status: 200, body: pagina([documento({ id: DOC_GUIA, titulo: "Guía de internación", cantidad_versiones: 1, ultima_version: v })]) }),
+      versiones: () => ({ status: 200, body: [v] }),
+    });
+    const guia = await tarjeta("Guía de internación");
+    expect(within(guia).getByText(motivo)).toBeInTheDocument(); // sin recortar ni reinterpretar como código
+    await user.click(within(guia).getByRole("button", { name: /Ver versiones/ }));
+    const tabla = await within(guia).findByRole("table");
+    expect(within(tabla).getByText(motivo)).toBeInTheDocument();
+  });
+
   it("error con Reintentar y lista vacía", async () => {
     let n = 0;
     const { user } = montar({ lista: () => (++n === 1 ? error(500, "ERROR", "Ocurrió un problema inesperado.") : { status: 200, body: pagina([]) }) });

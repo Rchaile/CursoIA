@@ -4,6 +4,8 @@
 - `GET /consultas?estado=&canal=&desde=&hasta=&pagina=&tamano=` — Operador o Supervisor (mesa compartida:
   ambos ven todas).
 - `GET /consultas/{id}` — Operador o Supervisor. Inexistente → 404.
+- `PATCH /consultas/{id}` — Operador (ajuste 2026-12-05): edita la consulta en `ABIERTA`,
+  `PENDIENTE_SUGERENCIA` o `EN_ANALISIS`. 200 `ConsultaDetalle`. Contrato en docs/05.
 - T-21 (solo Operador, todas con `X-Requested-With` y `version_esperada` opcional en el cuerpo; responden
   `ConsultaDetalle`): `PATCH /consultas/{id}/sugerencias/{sid}` (200),
   `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` (200), `PATCH /consultas/{id}/anonimizacion`
@@ -35,6 +37,7 @@ from app.modules.consultas.schemas import (
     CierreConsulta,
     ConsultaCrear,
     ConsultaDetalle,
+    ConsultaModificar,
     DerivacionCrear,
     PaginaConsultas,
     RespuestaCrear,
@@ -84,6 +87,13 @@ def detalle_consulta(
     consulta_id: uuid.UUID, request: Request, usuario: Lector, session: SesionDb
 ) -> ConsultaDetalle:
     return service.obtener_detalle(session, consulta_id, usuario, _contexto(request))
+
+
+@router.patch("/{consulta_id}", response_model=ConsultaDetalle)
+def modificar_consulta(
+    consulta_id: uuid.UUID, datos: ConsultaModificar, request: Request, usuario: Operador, session: SesionDb
+) -> ConsultaDetalle:
+    return service.modificar_consulta(session, consulta_id, datos, usuario, _contexto(request))
 
 
 # ---------------------------------------------------------------------------- T-21: acciones del operador

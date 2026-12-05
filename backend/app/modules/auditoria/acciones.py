@@ -41,6 +41,12 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   `ACCESO_DENEGADO` con `recurso=conocimiento` y `motivo_codigo=AUTOR_IGUAL_APROBADOR`. Aprobadas por
   la desarrolladora (2026-12-05); documentadas en docs/07.
 
+- `CONSULTA_MODIFICADA`: ajuste 2026-12-05 (`PATCH /consultas/{id}`, edición de la consulta mientras no
+  está resuelta). Detalle: `estado` (final), `campo` (lista de **nombres** de los campos cambiados, nunca
+  valores), `cantidad` (sugerencias descartadas por la edición) y `motivo_codigo`
+  (`ANONIMIZACION_INCOMPLETA` si el texto nuevo quedó incompleto). Aprobada por la desarrolladora el
+  2026-12-05 (también que editar no cambie el estado de la consulta); documentada en docs/07.
+
 Acciones que la documentación pide auditar pero todavía **sin nombre** (no se inventan acá; se
 agregan cuando docs/05 o docs/07 las nombren, en la tarea que las use):
 - cambios de catálogos y perfiles (HU-13) — post-MVP.
@@ -63,6 +69,7 @@ class Accion(StrEnum):
     LOGOUT = "LOGOUT"
     CONSULTA_REGISTRADA = "CONSULTA_REGISTRADA"
     CONSULTA_ESTADO_CAMBIADO = "CONSULTA_ESTADO_CAMBIADO"
+    CONSULTA_MODIFICADA = "CONSULTA_MODIFICADA"
     SUGERENCIA_GENERADA = "SUGERENCIA_GENERADA"
     SUGERENCIA_NO_GENERADA = "SUGERENCIA_NO_GENERADA"
     SUGERENCIA_ACEPTADA = "SUGERENCIA_ACEPTADA"

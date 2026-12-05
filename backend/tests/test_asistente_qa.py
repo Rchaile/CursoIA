@@ -324,9 +324,9 @@ async def test_entrada_incompleta_con_completo_ausente_en_entidades(conn, sesion
     assert gen.mensajes == [] and emb.textos == [] and r.estado_consulta == "REVISION_ANONIMIZACION"
 
 
-@pytest.mark.parametrize(
-    "estado", ["EN_ANALISIS", "REVISION_ANONIMIZACION", "DERIVADA", "RESPONDIDA", "CERRADA"]
-)
+# EN_ANALISIS sin sugerencia utilizable admite volver a pedir (ajuste 2026-12-05): el 409 de ese estado
+# con una sugerencia utilizable se prueba en tests/test_asistente_api.py.
+@pytest.mark.parametrize("estado", ["REVISION_ANONIMIZACION", "DERIVADA", "RESPONDIDA", "CERRADA"])
 async def test_estados_que_no_admiten_sugerencia_409_sin_llamar_a_la_ia(conn, sesion, mundo, estado):
     mundo.manual_dos_versiones()
     cid = _consulta(sesion, mundo)

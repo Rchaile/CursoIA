@@ -110,6 +110,14 @@ async def _validacion(request: Request, exc: RequestValidationError) -> JSONResp
     # Nunca se devuelve el `input` recibido (podría ser texto del afiliado).
     errores = exc.errors()
     campo = None
+    if errores and errores[0].get("type") == "extra_forbidden":
+        # El nombre de un campo desconocido lo eligió el cliente (podría ser "DNI 30.111.222"): no se
+        # devuelve ni en `campo` ni en el mensaje.
+        return _respuesta(
+            422,
+            cuerpo_error("DATOS_INVALIDOS", "La solicitud tiene campos que no se admiten.", None),
+            request,
+        )
     if errores:
         loc = [str(p) for p in errores[0].get("loc", ()) if p not in ("body", "query", "path", "header")]
         campo = ".".join(loc) or None

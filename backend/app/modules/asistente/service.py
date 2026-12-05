@@ -2,8 +2,16 @@
 
 FLUJO (`solicitar_sugerencia`), en **una** transacción que se confirma al final:
 1. `consultas.obtener_para_actuar` (mesa compartida: cualquier OPERADOR; otro perfil → 403; inexistente
-   → 404). Solo se admite desde `ABIERTA` o `PENDIENTE_SUGERENCIA` (reintento); otro estado → 409
-   `ESTADO_NO_ADMITE_SUGERENCIA`. El estado manda: `reintento` solo se registra en el log.
+   → 404). Se admite desde `ABIERTA` o `PENDIENTE_SUGERENCIA` (reintento) y, desde el 2026-12-05
+   (decisión de la desarrolladora), desde `EN_ANALISIS` **solo si la anterior no sirvió**
+   (`_admite_repedir`): no hay sugerencia (p. ej. EX-10, que no guarda fila), o ninguna está `ACEPTADA`
+   ni `GENERADA` utilizable (con texto, revisada y sin EX-01). Una entrada revisada a mano
+   (`revisada_manualmente`) sigue sin IA (docs/05). Otro caso → 409 `ESTADO_NO_ADMITE_SUGERENCIA`.
+   Al guardar la nueva, las anteriores `GENERADA` que no sirvieron pasan a `DESCARTADA` en la misma
+   transacción (auditoría `SUGERENCIA_DESCARTADA`, `motivo_codigo=SUGERENCIA_REEMPLAZADA`) y la `version`
+   de la consulta sube aunque no cambie de estado (bloqueo optimista: dos re-pedidos a la vez → uno 409).
+   Un EX-03 o EX-10 en el re-pedido no guarda fila ni descarta nada: la consulta sigue `EN_ANALISIS`.
+   El estado manda: `reintento` solo se registra en el log.
 2. **EX-10**: módulo fuera del piloto → `EN_ANALISIS`, `sin_informacion`, aviso `FUERA_DE_ALCANCE`. No
    se llama a la IA.
 3. **Anonimización de entrada incompleta** (decisión de la desarrolladora, 2026-12-04): el texto no va a
@@ -94,6 +102,9 @@ log = logging.getLogger("aima.asistente")
 
 E = EstadoConsulta
 ESTADOS_ADMITIDOS = frozenset({E.ABIERTA, E.PENDIENTE_SUGERENCIA})
+ESTADOS_REPEDIR = frozenset({E.EN_ANALISIS})  # solo si la anterior no sirvió (`_admite_repedir`)
+MOTIVO_REEMPLAZO = "SUGERENCIA_REEMPLAZADA"  # motivo_codigo de la auditoría
+MOTIVO_DESCARTE_REEMPLAZO = "Reemplazada por una nueva sugerencia"  # sugerencias.motivo_descarte
 
 UMBRAL_CONFIANZA = 0.55  # docs/06 / docs/04 `parametros`
 K_CONOCIMIENTO_DEFECTO = 2  # docs/04 `parametros` (T-23)
@@ -264,7 +275,22 @@ async def solicitar_sugerencia(
     inicio = time.perf_counter()
     consulta = consultas.obtener_para_actuar(session, consulta_id, usuario, contexto)
     estado_actual = consulta.estado
-    if estado_actual not in ESTADOS_ADMITIDOS:
+    anon_entrada: dict[str, Any] = consulta.entidades_detectadas or {}
+    repedir = estado_actual in ESTADOS_REPEDIR
+    if repedir:
+        if anon_entrada.get("revisada_manualmente"):
+            raise Conflicto(
+                "ESTADO_NO_ADMITE_SUGERENCIA",
+                "La consulta tiene el texto revisado a mano: se resuelve sin sugerencia o se deriva.",
+                campo="estado",
+            )
+        if not _admite_repedir(session, consulta_id):
+            raise Conflicto(
+                "ESTADO_NO_ADMITE_SUGERENCIA",
+                "La consulta ya tiene una sugerencia utilizable: descartala si querés pedir otra.",
+                campo="estado",
+            )
+    elif estado_actual not in ESTADOS_ADMITIDOS:
         raise Conflicto(
             "ESTADO_NO_ADMITE_SUGERENCIA",
             "La consulta no admite pedir una sugerencia en su estado actual.",
@@ -276,7 +302,6 @@ async def solicitar_sugerencia(
     modulo_id = consulta.modulo_id
     texto_anon = consulta.texto_anonimizado or ""
     texto_original = consulta.texto_original
-    anon_entrada: dict[str, Any] = consulta.entidades_detectadas or {}
     entidades_entrada = [str(e) for e in anon_entrada.get("entidades", [])]
 
     try:
@@ -291,6 +316,12 @@ async def solicitar_sugerencia(
             generador=generador or generar_texto,
         )
         estado_final = _aplicar_estado(session, consulta_id, estado_actual, version, resultado, usuario.id)
+        if repedir and resultado.persistir:
+            if estado_final == estado_actual:
+                # Sin transición no hubo `UPDATE ... WHERE version`: se sube igual (bloqueo optimista, así
+                # dos re-pedidos simultáneos no guardan dos sugerencias: el segundo recibe 409).
+                consultas.tocar_version(session, consulta_id, version_esperada=version, usuario_id=usuario.id)
+            _reemplazar_anteriores(session, consulta_id, estado_final, usuario.id)
         sugerencia_id = (
             _persistir(session, consulta_id, resultado, usuario.id) if resultado.persistir else None
         )
@@ -399,6 +430,79 @@ async def _resolver(
     return _Resultado(R_OK, E.EN_ANALISIS, texto=salida.texto, **comun)
 
 
+def _utilizable(s: Sugerencia) -> bool:
+    """Sirve para responder: `ACEPTADA`, o `GENERADA` con texto, revisada (EX-08) y sin EX-01."""
+    if s.estado == EstadoSugerencia.ACEPTADA:
+        return True
+    return (
+        s.estado == EstadoSugerencia.GENERADA
+        and s.texto is not None
+        and bool(s.anonimizacion_ok)
+        and not s.sin_informacion
+    )
+
+
+def _admite_repedir(session: Session, consulta_id: uuid.UUID) -> bool:
+    """`EN_ANALISIS`: se puede volver a pedir si ninguna sugerencia de la consulta es utilizable (no hay
+    ninguna —EX-10 no guarda fila—, la última fue EX-01, o las que hay están `DESCARTADA`)."""
+    sugerencias = session.scalars(
+        select(Sugerencia)
+        .where(Sugerencia.consulta_id == consulta_id)
+        .execution_options(populate_existing=True)
+    ).all()
+    return not any(_utilizable(s) for s in sugerencias)
+
+
+def _reemplazar_anteriores(
+    session: Session, consulta_id: uuid.UUID, estado_consulta: EstadoConsulta, usuario_id: uuid.UUID
+) -> None:
+    """Re-pedido con fila nueva: las `GENERADA` anteriores (que no sirvieron, ya validado) → `DESCARTADA`,
+    con `UPDATE ... WHERE estado = GENERADA` y auditoría en la misma transacción. Un texto que el
+    anonimizador marcó inseguro (`anonimizacion_ok = false`) no se conserva en la fila descartada
+    (`texto = NULL`), igual que en el descarte del operador y en la edición de la consulta."""
+    session.execute(
+        update(Sugerencia)
+        .where(
+            Sugerencia.consulta_id == consulta_id,
+            Sugerencia.estado == EstadoSugerencia.GENERADA,
+            Sugerencia.anonimizacion_ok.is_(False),
+        )
+        .values(texto=None)
+        .execution_options(synchronize_session=False)
+    )
+    filas = (
+        session.execute(
+            update(Sugerencia)
+            .where(Sugerencia.consulta_id == consulta_id, Sugerencia.estado == EstadoSugerencia.GENERADA)
+            .values(
+                estado=EstadoSugerencia.DESCARTADA,
+                motivo_descarte=MOTIVO_DESCARTE_REEMPLAZO,
+                modificado_por=usuario_id,
+                modificado_en=func.now(),
+            )
+            .returning(Sugerencia.id)
+            .execution_options(synchronize_session=False)
+        )
+        .scalars()
+        .all()
+    )
+    for sugerencia_id in filas:
+        registrar(
+            session,
+            accion=Accion.SUGERENCIA_DESCARTADA,
+            usuario_id=usuario_id,
+            entidad="sugerencia",
+            entidad_id=sugerencia_id,
+            valor_anterior={"estado": EstadoSugerencia.GENERADA.value},
+            detalle={
+                "estado": estado_consulta.value,
+                "estado_anterior": EstadoSugerencia.GENERADA.value,
+                "estado_nuevo": EstadoSugerencia.DESCARTADA.value,
+                "motivo_codigo": MOTIVO_REEMPLAZO,
+            },
+        )
+
+
 def _ex03() -> _Resultado:
     return _Resultado(R_EX03, E.PENDIENTE_SUGERENCIA, avisos=[AVISO_IA_NO_DISPONIBLE], liberar_texto=False)
 
@@ -492,9 +596,13 @@ def _aplicar_estado(
     destino = resultado.estado_destino
     if destino is None or destino == actual:
         return actual
-    if not consultas.transicion_valida(actual, destino):
-        # Solo EX-08 desde PENDIENTE_SUGERENCIA (docs/04 no tiene esa transición): no se libera nada y la
-        # consulta queda donde estaba.
+    if not consultas.transicion_valida(actual, destino) or (
+        # ADR-016: EX-08 desde PENDIENTE_SUGERENCIA no transiciona aunque la tabla tenga la arista
+        # PENDIENTE_SUGERENCIA → REVISION_ANONIMIZACION (que existe solo para la edición de la consulta).
+        actual == E.PENDIENTE_SUGERENCIA and destino == E.REVISION_ANONIMIZACION
+    ):
+        # EX-03 desde EN_ANALISIS (no hay arista a PENDIENTE_SUGERENCIA) y EX-08 desde
+        # PENDIENTE_SUGERENCIA: no se libera nada y la consulta queda donde estaba.
         resultado.liberar_texto = False
         return actual
     return consultas.transicionar(
@@ -782,6 +890,30 @@ def obtener_para_accion(
         anonimizacion_ok=s.anonimizacion_ok,
         baja_confianza=AVISO_BAJA_CONFIANZA in (s.avisos or []),
     )
+
+
+def vigentes_de_consulta(session: Session, consulta_id: uuid.UUID) -> list[SugerenciaParaAccion]:
+    """Sugerencias `GENERADA`/`ACEPTADA` de la consulta (las que una edición de la consulta descarta)."""
+    filas = session.scalars(
+        select(Sugerencia)
+        .where(
+            Sugerencia.consulta_id == consulta_id,
+            Sugerencia.estado.in_((EstadoSugerencia.GENERADA, EstadoSugerencia.ACEPTADA)),
+        )
+        .order_by(Sugerencia.creado_en, Sugerencia.id)
+        .execution_options(populate_existing=True)
+    ).all()
+    return [
+        SugerenciaParaAccion(
+            id=s.id,
+            estado=s.estado,
+            texto=s.texto,
+            sin_informacion=s.sin_informacion,
+            anonimizacion_ok=s.anonimizacion_ok,
+            baja_confianza=AVISO_BAJA_CONFIANZA in (s.avisos or []),
+        )
+        for s in filas
+    ]
 
 
 def cambiar_estado(

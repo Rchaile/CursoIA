@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { respuestaSugerenciaMock } from "../api/mocks/consultas";
+import { respuestaSugerenciaMock, sugerenciaGuardada } from "../api/mocks/consultas";
 import type { SugerenciaRespuesta } from "../api/tipos";
 import { hoyArgentina } from "../consultas/formato";
 import { MAX_SOLICITANTE, MAX_TEXTO } from "../consultas/validacion";
@@ -265,8 +265,10 @@ describe("T-19 QA · doble envío", () => {
     expect(postsSug(pedidos)).toHaveLength(1);
   });
 
-  it("con pedirSugerencia y consulta que ya no admite sugerencia (EN_ANALISIS), no se pide", async () => {
-    const { pedidos } = backend({ consulta: () => ok(consultaDetalle({ estado: "EN_ANALISIS" })) });
+  it("con pedirSugerencia y consulta que ya no admite sugerencia (EN_ANALISIS con una utilizable), no se pide", async () => {
+    // Ajuste 2026-12-05: EN_ANALISIS sin sugerencia utilizable sí admite re-pedido; acá hay una GENERADA con texto.
+    const utilizable = sugerenciaGuardada(respuestaSugerenciaMock("OK"));
+    const { pedidos } = backend({ consulta: () => ok(consultaDetalle({ estado: "EN_ANALISIS", sugerencias: [utilizable] })) });
     montarEstricto({ initialEntries: [{ pathname: RUTA, state: { registrada: 1024, pedirSugerencia: true } }] });
     await screen.findByRole("heading", { level: 1, name: "Consulta #1024" });
     expect(postsSug(pedidos)).toHaveLength(0);

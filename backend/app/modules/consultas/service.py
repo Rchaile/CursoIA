@@ -41,6 +41,9 @@ sugerencias se tocan por `asistente.service` y los casos de conocimiento por `co
 
 RESOLUCIÓN, DERIVACIÓN Y CIERRE (T-21): ver la sección "acciones del operador" al final.
 
+EDICIÓN (`modificar_consulta`, `PATCH /consultas/{id}`, ajuste 2026-12-05): mientras la consulta está
+`ABIERTA`, `PENDIENTE_SUGERENCIA` o `EN_ANALISIS`. Ver su docstring.
+
 ASUNTO: título corto obligatorio. Se anonimiza con `anonimizar(asunto, "entrada")` y **solo se guarda la
 versión anonimizada**; si se detecta cualquier dato personal (`completo=False` o algo reemplazado) → 422 `ASUNTO_CON_DATOS_PERSONALES` y no se registra nada. No va
 a logs, auditoría ni al prompt de la IA.
@@ -74,6 +77,7 @@ from app.modules.consultas.schemas import (
     CierreConsulta,
     ConsultaCrear,
     ConsultaDetalle,
+    ConsultaModificar,
     ConsultaResumen,
     DerivacionCrear,
     DerivacionDetalle,
@@ -99,11 +103,14 @@ MENSAJE_NO_ENCONTRADA = "La consulta no existe."
 MOTIVO_ANONIMIZACION_INCOMPLETA = "ANONIMIZACION_INCOMPLETA"
 
 E = EstadoConsulta
+# Aristas `PENDIENTE_SUGERENCIA`/`EN_ANALISIS` → `REVISION_ANONIMIZACION` (ajuste 2026-12-05): la edición de
+# la consulta (`PATCH /consultas/{id}`) que deja la entrada incompleta. El asistente también usa la de
+# `EN_ANALISIS` (EX-08 al volver a pedir); la de `PENDIENTE_SUGERENCIA` no (ADR-016 sigue vigente).
 TRANSICIONES: dict[EstadoConsulta, frozenset[EstadoConsulta]] = {
     E.ABIERTA: frozenset({E.EN_ANALISIS, E.PENDIENTE_SUGERENCIA, E.REVISION_ANONIMIZACION}),
-    E.PENDIENTE_SUGERENCIA: frozenset({E.EN_ANALISIS, E.DERIVADA, E.RESPONDIDA}),
+    E.PENDIENTE_SUGERENCIA: frozenset({E.EN_ANALISIS, E.DERIVADA, E.RESPONDIDA, E.REVISION_ANONIMIZACION}),
     E.REVISION_ANONIMIZACION: frozenset({E.EN_ANALISIS}),
-    E.EN_ANALISIS: frozenset({E.DERIVADA, E.RESPONDIDA}),
+    E.EN_ANALISIS: frozenset({E.DERIVADA, E.RESPONDIDA, E.REVISION_ANONIMIZACION}),
     E.DERIVADA: frozenset({E.EN_ANALISIS}),
     E.RESPONDIDA: frozenset({E.CERRADA}),
     E.CERRADA: frozenset(),
@@ -179,16 +186,11 @@ def _validar_alta(session: Session, datos: ConsultaCrear, hoy: date) -> str:
     return codigo_modulo
 
 
-def registrar_consulta(
-    session: Session, datos: ConsultaCrear, usuario_id: uuid.UUID, *, hoy: date | None = None
-) -> ConsultaDetalle:
-    """Registra la consulta (ver docstring del módulo). Hace commit; ante cualquier error, rollback."""
-    codigo_modulo = _validar_alta(session, datos, hoy or hoy_argentina())
-    resultado = anonimizar(datos.texto, "entrada")
-    asunto = anonimizar(datos.asunto, "entrada")
+def _asunto_seguro(asunto_recibido: str) -> str:
+    """Asunto anonimizado listo para guardar. Regla estricta: cualquier dato personal detectado
+    (incompleto o reemplazado) lo rechaza; el asunto se guarda siempre sin marcadores (Ley 25.326)."""
+    asunto = anonimizar(asunto_recibido, "entrada")
     if not asunto.completo or sum(asunto.cantidades.values()) > 0:
-        # Regla estricta: cualquier dato personal detectado en el asunto (incompleto o reemplazado) lo
-        # rechaza; el asunto se guarda siempre sin marcadores (Ley 25.326). No se registra la consulta.
         raise AppError(
             "ASUNTO_CON_DATOS_PERSONALES",
             "El asunto no debe incluir datos personales del afiliado (nombre, DNI, teléfono…). "
@@ -196,21 +198,36 @@ def registrar_consulta(
             422,
             campo="asunto",
         )
+    return asunto.texto[:LARGO_MAX_ASUNTO]
+
+
+def _entidades(resultado: Any) -> dict[str, Any]:
+    """`entidades_detectadas`: tipos, cantidades, `completo` y `motivos`; nunca valores."""
+    return {
+        "entidades": list(resultado.entidades),
+        "cantidades": dict(resultado.cantidades),
+        "completo": resultado.completo,
+        "motivos": list(resultado.motivos),
+    }
+
+
+def registrar_consulta(
+    session: Session, datos: ConsultaCrear, usuario_id: uuid.UUID, *, hoy: date | None = None
+) -> ConsultaDetalle:
+    """Registra la consulta (ver docstring del módulo). Hace commit; ante cualquier error, rollback."""
+    codigo_modulo = _validar_alta(session, datos, hoy or hoy_argentina())
+    resultado = anonimizar(datos.texto, "entrada")
+    asunto = _asunto_seguro(datos.asunto)
     consulta = Consulta(
         fecha_problema=datos.fecha_problema,
         canal_id=datos.canal_id,
         area_id=datos.area_id,
         modulo_id=datos.modulo_id,
         solicitante=datos.solicitante,
-        asunto=asunto.texto[:LARGO_MAX_ASUNTO],
+        asunto=asunto,
         texto_original=datos.texto,
         texto_anonimizado=resultado.texto,
-        entidades_detectadas={
-            "entidades": list(resultado.entidades),
-            "cantidades": dict(resultado.cantidades),
-            "completo": resultado.completo,
-            "motivos": list(resultado.motivos),
-        },
+        entidades_detectadas=_entidades(resultado),
         estado=ESTADO_INICIAL,
         operador_id=usuario_id,
         creado_por=usuario_id,
@@ -368,6 +385,7 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             entidades=list(anon.get("entidades", [])),
             cantidades=dict(anon.get("cantidades", {})),
             motivos=list(anon.get("motivos", [])),
+            revisada_manualmente=bool(anon.get("revisada_manualmente", False)),
         ),
         estado=consulta.estado,
         operador_id=consulta.operador_id,
@@ -538,6 +556,25 @@ def transicionar(
         detalle=detalle,
     )
     return destino
+
+
+def tocar_version(
+    session: Session, consulta_id: uuid.UUID, *, version_esperada: int, usuario_id: uuid.UUID | None
+) -> None:
+    """Sube `version` sin cambiar el estado (`UPDATE ... WHERE version = :esperada`); 0 filas → 409
+    `CONFLICTO_CONCURRENTE`. **Sin commit.** La usa `asistente` al volver a pedir la sugerencia en
+    `EN_ANALISIS` (no hay transición que haga de guarda)."""
+    resultado = session.execute(
+        update(Consulta)
+        .where(Consulta.id == consulta_id, Consulta.version == version_esperada)
+        .values(version=Consulta.version + 1, modificado_por=usuario_id, modificado_en=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    if resultado.rowcount != 1:  # type: ignore[attr-defined]
+        raise _conflicto_estado()
+    en_memoria = session.identity_map.get(session.identity_key(Consulta, consulta_id))  # type: ignore[arg-type]
+    if en_memoria is not None:
+        session.expire(en_memoria)
 
 
 def _transicion_invalida(mensaje: str = "La consulta no admite ese cambio en su estado actual.") -> Conflicto:
@@ -1242,6 +1279,179 @@ def cerrar(
         ),
     )
     log.info("consulta cerrada", extra={"evento": "consultas.cerrada"})
+    return _detalle_fresco(session, consulta_id)
+
+
+# ---------------------------------------------------------------------------- edición (ajuste 2026-12-05)
+ESTADOS_EDITABLES = frozenset({E.ABIERTA, E.PENDIENTE_SUGERENCIA, E.EN_ANALISIS})
+# Cambiar alguno de estos invalida la sugerencia: cambia lo que se busca (texto), la vigencia (fecha) o el
+# módulo (filtro de la recuperación y EX-10).
+CAMPOS_QUE_INVALIDAN = frozenset({"texto", "fecha_problema", "modulo_id"})
+MOTIVO_DESCARTE_MODIFICADA = "Consulta modificada"  # texto de `sugerencias.motivo_descarte`
+MOTIVO_CODIGO_MODIFICADA = "CONSULTA_MODIFICADA"
+
+
+def _cambios_validados(
+    session: Session, consulta: Consulta, datos: ConsultaModificar, hoy: date
+) -> dict[str, Any]:
+    """Campos enviados que cambian, ya validados con las reglas del alta (solo se validan los que
+    cambian: un catálogo que se desactivó después del alta no impide editar otro campo)."""
+    enviados = datos.model_dump(exclude_unset=True, exclude={"version_esperada"})
+    actuales = {
+        "asunto": consulta.asunto,
+        "texto": consulta.texto_original,
+        "fecha_problema": consulta.fecha_problema,
+        "modulo_id": consulta.modulo_id,
+        "canal_id": consulta.canal_id,
+        "area_id": consulta.area_id,
+        "solicitante": consulta.solicitante,
+    }
+    cambios = {campo: valor for campo, valor in enviados.items() if valor != actuales[campo]}
+    if "fecha_problema" in cambios and cambios["fecha_problema"] > hoy:
+        raise _fecha_futura()
+    if "canal_id" in cambios and not _catalogo_activo(session, cambios["canal_id"], TIPO_CATALOGO_CANAL):
+        raise AppError("CANAL_INVALIDO", "El canal indicado no existe o no está activo.", 422, "canal_id")
+    if "area_id" in cambios and not _catalogo_activo(session, cambios["area_id"], TIPO_CATALOGO_AREA):
+        raise AppError("AREA_INVALIDA", "El área indicada no existe o no está activa.", 422, "area_id")
+    if "modulo_id" in cambios and _codigo_modulo(session, cambios["modulo_id"], solo_activos=True) is None:
+        raise AppError("MODULO_INVALIDO", "El módulo indicado no existe o no está activo.", 422, "modulo_id")
+    if "asunto" in cambios:
+        asunto = _asunto_seguro(cambios["asunto"])
+        if asunto == consulta.asunto:
+            del cambios["asunto"]
+        else:
+            cambios["asunto"] = asunto
+    return cambios
+
+
+def _descartar_por_modificacion(
+    session: Session, consulta_id: uuid.UUID, usuario_id: uuid.UUID, estado_consulta: EstadoConsulta
+) -> int:
+    """Edición que invalida: sugerencias `GENERADA`/`ACEPTADA` → `DESCARTADA`, con auditoría."""
+    vigentes = _asistente().vigentes_de_consulta(session, consulta_id)
+    for sug in vigentes:
+        if not _asistente().cambiar_estado(
+            session,
+            sug.id,
+            desde=frozenset({_es().GENERADA, _es().ACEPTADA}),
+            hacia=_es().DESCARTADA,
+            usuario_id=usuario_id,
+            motivo_descarte=MOTIVO_DESCARTE_MODIFICADA,
+            borrar_texto=not sug.anonimizacion_ok,  # un texto marcado sin revisar no se conserva
+        ):
+            raise _conflicto_estado()
+        registrar(
+            session,
+            accion=Accion.SUGERENCIA_DESCARTADA,
+            usuario_id=usuario_id,
+            entidad="sugerencia",
+            entidad_id=sug.id,
+            valor_anterior={"estado": sug.estado.value},
+            detalle={
+                "estado": estado_consulta.value,
+                "estado_anterior": sug.estado.value,
+                "estado_nuevo": _es().DESCARTADA.value,
+                "motivo_codigo": MOTIVO_CODIGO_MODIFICADA,
+            },
+        )
+    return len(vigentes)
+
+
+def modificar_consulta(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: ConsultaModificar,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+    *,
+    hoy: date | None = None,
+) -> ConsultaDetalle:
+    """`PATCH /consultas/{id}`: edita la consulta mientras no esté resuelta (decisión de la desarrolladora,
+    2026-12-05). Solo OPERADOR (mesa compartida, ADR-015), en `ABIERTA`, `PENDIENTE_SUGERENCIA` o
+    `EN_ANALISIS`; otro estado → 409 `TRANSICION_INVALIDA`. Una transacción:
+
+    - Mismas validaciones que el alta para los campos que cambian (fecha no futura, catálogos activos,
+      asunto sin datos personales → 422 `ASUNTO_CON_DATOS_PERSONALES`, guardado solo anonimizado).
+    - `texto` nuevo: se guarda en `texto_original` (donde ya vive hoy) y se re-anonimiza en modo entrada
+      (`texto_anonimizado` y `entidades_detectadas` nuevos; se pierde `revisada_manualmente`). Si queda
+      incompleto, la consulta pasa a `REVISION_ANONIMIZACION` (`motivo_codigo=ANONIMIZACION_INCOMPLETA`).
+    - Cambia `texto`, `fecha_problema` o `modulo_id` → las sugerencias `GENERADA`/`ACEPTADA` pasan a
+      `DESCARTADA` (motivo "Consulta modificada"). La consulta **no cambia de estado** por eso: en
+      `EN_ANALISIS` se puede volver a pedir porque ya no hay una sugerencia utilizable.
+    - `version` sube siempre (`UPDATE ... WHERE estado AND version`; 0 filas o `version_esperada`
+      distinta → 409 `CONFLICTO_CONCURRENTE`). Sin cambios reales → 200 sin tocar nada.
+    - Auditoría `CONSULTA_MODIFICADA` con `campo` = nombres de los campos cambiados (nunca valores),
+      `estado` final y `cantidad` de sugerencias descartadas; más `SUGERENCIA_DESCARTADA` por cada una y
+      `CONSULTA_ESTADO_CAMBIADO` si hubo transición.
+    """
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    estado, version = consulta.estado, consulta.version
+    if estado not in ESTADOS_EDITABLES:
+        raise _transicion_invalida(
+            "La consulta solo se puede editar mientras está abierta, pendiente de sugerencia o en análisis."
+        )
+    cambios = _cambios_validados(session, consulta, datos, hoy or hoy_argentina())
+    if not cambios:
+        return _detalle(session, consulta)
+    valores: dict[str, Any] = dict(cambios)
+    incompleta = False
+    if "texto" in cambios:
+        resultado = anonimizar(cambios["texto"], "entrada")
+        valores["texto_original"] = valores.pop("texto")
+        valores["texto_anonimizado"] = resultado.texto
+        valores["entidades_detectadas"] = _entidades(resultado)
+        incompleta = not resultado.completo
+    invalida = bool(CAMPOS_QUE_INVALIDAN & cambios.keys())
+
+    def guardar() -> None:
+        try:
+            filas = session.execute(
+                update(Consulta)
+                .where(Consulta.id == consulta_id, Consulta.estado == estado, Consulta.version == version)
+                .values(
+                    **valores,
+                    version=Consulta.version + 1,
+                    modificado_por=usuario.id,
+                    modificado_en=func.now(),
+                )
+                .execution_options(synchronize_session=False)
+            ).rowcount  # type: ignore[attr-defined]
+        except IntegrityError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "23514":  # CHECK fecha_problema_no_futura
+                raise _fecha_futura() from None
+            raise
+        if filas != 1:
+            raise _conflicto_estado()
+        descartadas = _descartar_por_modificacion(session, consulta_id, usuario.id, estado) if invalida else 0
+        estado_final = estado
+        if incompleta:
+            estado_final = transicionar(
+                session,
+                consulta_id,
+                E.REVISION_ANONIMIZACION,
+                usuario_id=usuario.id,
+                version_esperada=version + 1,
+                motivo_codigo=MOTIVO_ANONIMIZACION_INCOMPLETA,
+            )
+        registrar(
+            session,
+            accion=Accion.CONSULTA_MODIFICADA,
+            usuario_id=usuario.id,
+            entidad="consulta",
+            entidad_id=consulta_id,
+            detalle={
+                "estado": estado_final.value,
+                "campo": sorted(cambios),
+                "cantidad": descartadas,
+                "motivo_codigo": MOTIVO_ANONIMIZACION_INCOMPLETA if incompleta else None,
+            },
+        )
+
+    _ejecutar(session, guardar)
+    log.info(
+        "consulta modificada",
+        extra={"evento": "consultas.modificada_incompleta" if incompleta else "consultas.modificada"},
+    )
     return _detalle_fresco(session, consulta_id)
 
 

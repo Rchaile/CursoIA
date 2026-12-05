@@ -9,6 +9,7 @@ import {
   cerrarConsultaMock,
   derivarConsultaMock,
   listarConsultasMock,
+  modificarConsultaMock,
   obtenerConsultaMock,
   pedirSugerenciaMock,
   registrarConsultaMock,
@@ -22,6 +23,7 @@ import type {
   CierreConsulta,
   ConsultaCrear,
   ConsultaDetalle,
+  ConsultaModificar,
   ConsultaResumen,
   DerivacionCrear,
   FiltrosBandeja,
@@ -100,6 +102,15 @@ export async function obtenerConsulta(id: string, signal?: AbortSignal): Promise
 export function registrarConsulta(datos: ConsultaCrear): Promise<ConsultaDetalle> {
   if (usarMocks()) return registrarConsultaMock(datos);
   return pedir<ConsultaDetalle>("/consultas", { method: "POST", body: datos });
+}
+
+/**
+ * Edita la consulta (solo OPERADOR; `ABIERTA`, `PENDIENTE_SUGERENCIA` o `EN_ANALISIS`). 200 `ConsultaDetalle`;
+ * 409 `CONFLICTO_CONCURRENTE` / `TRANSICION_INVALIDA` y 422 con `campo` llegan como `ErrorApi`.
+ */
+export async function modificarConsulta(id: string, cuerpo: ConsultaModificar): Promise<ConsultaDetalle> {
+  if (usarMocks()) return modificarConsultaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`/consultas/${encodeURIComponent(id)}`, { method: "PATCH", body: cuerpo }));
 }
 
 /**

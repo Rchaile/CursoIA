@@ -95,6 +95,8 @@ describe("estados y motivos", () => {
     expect(textoMotivo("REQUIERE_OCR")).toBe("El archivo es una imagen o un PDF escaneado: no se puede leer el texto.");
     expect(textoMotivo("CODIGO_NUEVO")).toBe("El documento necesita revisión.");
     expect(textoMotivo(null)).toBe("El documento necesita revisión.");
+    // Ajuste 2026-12-05: el worker antepone la página del problema; se muestra tal cual.
+    expect(textoMotivo("Página 3: el documento no tiene texto para indexar.")).toBe("Página 3: el documento no tiene texto para indexar.");
   });
 });
 

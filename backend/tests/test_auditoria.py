@@ -57,6 +57,7 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "LOGOUT",
         "CONSULTA_REGISTRADA",
         "CONSULTA_ESTADO_CAMBIADO",
+        "CONSULTA_MODIFICADA",
         "SUGERENCIA_GENERADA",
         "SUGERENCIA_NO_GENERADA",
         "SUGERENCIA_ACEPTADA",

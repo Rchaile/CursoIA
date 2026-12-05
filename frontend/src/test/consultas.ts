@@ -30,7 +30,7 @@ export function consultaDetalle(parcial: Partial<ConsultaDetalle> = {}): Consult
     solicitante: "Filial Sintética Norte",
     texto_original: "Rechazo B-412 para el afiliado 30123456.",
     texto_anonimizado: "Rechazo B-412 para el afiliado <DNI>.",
-    anonimizacion: { completa: true, entidades: ["DNI"], cantidades: { DNI: 1 }, motivos: [] },
+    anonimizacion: { completa: true, entidades: ["DNI"], cantidades: { DNI: 1 }, motivos: [], revisada_manualmente: false },
     estado: "ABIERTA",
     operador_id: "00000000-0000-4000-8000-000000000001",
     fecha_cierre: null,
@@ -77,6 +77,8 @@ export interface OpcionesBackend {
    * `/respuesta`, `/sugerencias/{sid}`, `/derivaciones/{did}`, `/anonimizacion`, `/cierre`) y cuerpo.
    */
   accion?: (metodo: string, subruta: string, cuerpo: unknown) => Respuesta;
+  /** Ajuste 2026-12-05: `PATCH /consultas/{id}` (editar la consulta). */
+  editar?: (cuerpo: unknown) => Respuesta;
 }
 
 /**
@@ -112,6 +114,12 @@ export function backend(o: OpcionesBackend = {}) {
       if (!o.sugerencia) return { status: 500, body: undefined };
       const r = await o.sugerencia(cuerpo, init);
       if (r.status === 200) ultima = r.body as SugerenciaRespuesta;
+      return r;
+    }
+    if (metodo === "PATCH" && /^\/consultas\/[^/]+$/.test(ruta)) {
+      if (!o.editar) return { status: 500, body: undefined };
+      const r = await o.editar(cuerpo);
+      if (r.status === 200) ultima = null; // desde ahora manda el detalle que devolvió la edición
       return r;
     }
     if (metodo === "GET" && /^\/consultas\/[^/]+$/.test(ruta)) {

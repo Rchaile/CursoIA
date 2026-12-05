@@ -622,6 +622,22 @@ h1:focus {
   max-width: 56rem;
 }
 
+/* Agrupa los campos del diálogo "Editar consulta" (se deshabilita entero ante un 409). */
+.formulario__grupo {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.datos-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
 .formulario__grilla {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

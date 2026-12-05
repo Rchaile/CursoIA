@@ -4,10 +4,13 @@ Reusa las fixtures de `tests/test_ingesta.py` sin modificarlas. Se saltean sin `
 Todos los datos son sintéticos.
 """
 
+import logging
+from types import SimpleNamespace
+
 import pytest
+from sqlalchemy import text
 
 from app.modules.anonimizacion.service import TIPOS, anonimizar
-from app.workers import ingesta
 from tests.test_ingesta import (  # noqa: F401 — fixtures `engine` y `esc` reutilizadas
     EmbeddingsFalsos,
     Escenario,
@@ -61,14 +64,101 @@ async def test_ningun_dato_sintetico_llega_a_embeddings_ni_a_fragmentos(esc: Esc
     assert any(f.titulo_seccion and "<DNI>" in f.titulo_seccion for f in frags)  # título anonimizado
 
 
-async def test_documento_con_dato_dudoso_va_a_revision_sin_embeddings(esc: Escenario) -> None:  # noqa: F811
+async def test_documento_con_cuil_dv_invalido_se_indexa_con_marcador(esc: Escenario) -> None:  # noqa: F811
+    """ADR-018: antes iba a PARA_REVISION. El CUIL con DV inválido se reemplaza igual por `<CUIL>`, así
+    que el motivo residual `CUIL_DV_INVALIDO` ya no frena la ingesta de un documento."""
     contenido = ("NORMATIVA DUDOSA\n" + _palabras(60) + "\nCUIL 20-30111222-5 mal cargado.\n").encode()
     v = esc.version(contenido, "txt")
     emb = EmbeddingsFalsos()
     await esc.correr(esc.deps(anonimizar=anonimizar, embeddings=emb))
+    assert esc.estado(v).estado == "INDEXADA"
+    enviados = " ".join(t for lote in emb.lotes for t in lote)
+    assert "20-30111222-5" not in enviados and "<CUIL>" in enviados
+    assert all("20-30111222-5" not in f.texto for f in esc.fragmentos(v))
+    assert _auditoria_indexada(esc, v) == ["CUIL_DV_INVALIDO"]
+
+
+async def test_norma_iso_con_numero_largo_se_indexa(esc: Escenario, caplog) -> None:  # noqa: F811
+    """El caso de "Autorizaciones": "ISO 9001-2015" da NUMERO_RESIDUAL y antes trababa el documento."""
+    contenido = (
+        "AUTORIZACIONES\n" + _palabras(60) + "\nEl circuito cumple la norma ISO 9001-2015 vigente.\n"
+    ).encode()
+    v = esc.version(contenido, "txt")
+    emb = EmbeddingsFalsos()
+    caplog.set_level(logging.INFO, logger="aima.worker.ingesta")
+    await esc.correr(esc.deps(anonimizar=anonimizar, embeddings=emb))
     estado = esc.estado(v)
-    assert (estado.estado, estado.motivo_revision) == ("PARA_REVISION", ingesta.MOTIVO_ANONIMIZACION)
+    assert (estado.estado, estado.motivo_revision) == ("INDEXADA", None)
+    frags = esc.fragmentos(v)
+    assert frags and any("ISO 9001-2015" in f.texto for f in frags)  # no es un dato personal: queda
+    assert _auditoria_indexada(esc, v) == ["NUMERO_RESIDUAL"]
+    residual = [r.getMessage() for r in caplog.records if "anonimizacion_residual" in r.getMessage()]
+    assert residual and "NUMERO_RESIDUAL:" in residual[0]
+    assert all("9001" not in r.getMessage() for r in caplog.records)  # solo códigos, nunca el valor
+
+
+async def test_dni_con_formato_se_indexa_con_marcador(esc: Escenario) -> None:  # noqa: F811
+    contenido = (
+        "PROCEDIMIENTO\n" + _palabras(60) + "\nEjemplo: el afiliado con DNI 30.111.222 pide el turno.\n"
+    ).encode()
+    v = esc.version(contenido, "txt")
+    emb = EmbeddingsFalsos()
+    await esc.correr(esc.deps(anonimizar=anonimizar, embeddings=emb))
+    assert esc.estado(v).estado == "INDEXADA"
+    frags = esc.fragmentos(v)
+    assert any("<DNI>" in f.texto for f in frags)
+    assert all("30.111.222" not in f.texto for f in frags)
+    assert all("30.111.222" not in t for lote in emb.lotes for t in lote)
+
+
+async def test_documento_vacio_sigue_en_para_revision(esc: Escenario) -> None:  # noqa: F811
+    v = esc.version(b"   \n  ", "txt")
+    emb = EmbeddingsFalsos()
+    await esc.correr(esc.deps(anonimizar=anonimizar, embeddings=emb))
+    estado = esc.estado(v)
+    assert estado.estado == "PARA_REVISION" and estado.motivo_revision
     assert emb.lotes == [] and esc.fragmentos(v) == []
+
+
+async def test_texto_excedido_bloquea_con_motivo_simple_y_pagina(esc: Escenario) -> None:  # noqa: F811
+    """`TEXTO_EXCEDIDO` sigue bloqueando; el motivo dice el porqué y la página, sin ningún valor."""
+
+    def excedido(texto: str, modo: str) -> SimpleNamespace:
+        return SimpleNamespace(texto="", completo=False, motivos=("TEXTO_EXCEDIDO",))
+
+    v = esc.sintetico("manual_circuitos_sia_v1.pdf")
+    emb = EmbeddingsFalsos()
+    await esc.correr(esc.deps(anonimizar=excedido, embeddings=emb))
+    estado = esc.estado(v)
+    assert estado.estado == "PARA_REVISION"
+    assert estado.motivo_revision.startswith("Página 1: ")
+    assert "demasiado larga" in estado.motivo_revision
+    assert emb.lotes == [] and esc.fragmentos(v) == []
+
+
+async def test_residual_informado_por_el_anonimizador_no_bloquea(esc: Escenario) -> None:  # noqa: F811
+    def residual(texto: str, modo: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            texto=texto, completo=False, motivos=("CONTEXTO_SIN_MARCAR", "NUMERO_RESIDUAL")
+        )
+
+    v = esc.version(("DOC\n" + _palabras(80)).encode(), "txt")
+    await esc.correr(esc.deps(anonimizar=residual))
+    assert esc.estado(v).estado == "INDEXADA"
+    assert _auditoria_indexada(esc, v) == ["CONTEXTO_SIN_MARCAR", "NUMERO_RESIDUAL"]
+
+
+def _auditoria_indexada(esc: Escenario, version_id) -> list[str] | None:  # noqa: F811
+    with esc.engine.connect() as c:
+        detalle = c.execute(
+            text(
+                "SELECT valor_nuevo FROM auditoria WHERE accion = 'VERSION_PROCESADA' AND entidad_id = :v "
+                "ORDER BY id DESC LIMIT 1"
+            ),
+            {"v": str(version_id)},
+        ).scalar_one()
+    assert detalle["estado"] == "INDEXADA"
+    return detalle["motivo_codigo"]
 
 
 @pytest.mark.parametrize(

@@ -32,7 +32,8 @@ export interface VistaSugerencia {
 
 export type Situacion =
   | { tipo: "sin_pedir" }
-  | { tipo: "ia_no_disponible" }
+  /** `anterior`: EX-03 al re-pedir en EN_ANALISIS (la consulta no cambia y se sigue viendo lo que había). */
+  | { tipo: "ia_no_disponible"; anterior?: Situacion }
   | { tipo: "sin_documentacion" }
   | { tipo: "fuera_de_alcance" }
   | { tipo: "revision_anonimizacion" }
@@ -76,8 +77,15 @@ function deFuenteGuardada(f: FuenteCitadaDetalle, fechaProblema: string): VistaF
   };
 }
 
-export function situacionDeRespuesta(r: SugerenciaRespuesta): Situacion {
-  if (r.avisos.includes("IA_NO_DISPONIBLE")) return { tipo: "ia_no_disponible" };
+/**
+ * `consulta`: el detalle vigente. Si el EX-03 llega en EN_ANALISIS (re-pedido), la consulta sigue igual
+ * (docs/05): se avisa y se mantiene a la vista la situación anterior (p. ej. EX-01).
+ */
+export function situacionDeRespuesta(r: SugerenciaRespuesta, consulta?: ConsultaDetalle): Situacion {
+  if (r.avisos.includes("IA_NO_DISPONIBLE")) {
+    if (r.estado_consulta === "EN_ANALISIS" && consulta) return { tipo: "ia_no_disponible", anterior: situacionDeConsulta(consulta) };
+    return { tipo: "ia_no_disponible" };
+  }
   if (r.avisos.includes("FUERA_DE_ALCANCE")) return { tipo: "fuera_de_alcance" };
   // El estado manda (igual que `situacionDeConsulta`): en revisión nunca se muestra el texto.
   if (!r.anonimizacion.ok || r.estado_consulta === "REVISION_ANONIMIZACION") {

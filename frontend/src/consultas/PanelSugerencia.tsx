@@ -181,62 +181,82 @@ export const PanelSugerencia = forwardRef<HTMLHeadingElement, PropsPanel>(functi
   tituloRef,
 ) {
   const idTitulo = useId();
-  const boton = (etiqueta: string, reintento: boolean) =>
-    onPedir ? (
+  const botonPedir = (etiqueta: string, reintento: boolean, conPedir: boolean) =>
+    onPedir && conPedir ? (
       <button type="button" className="boton boton--primario" onClick={() => onPedir(reintento)} disabled={generando}>
         {etiqueta}
       </button>
     ) : null;
 
-  let contenido: ReactNode;
-  switch (situacion.tipo) {
-    case "sin_pedir":
-      contenido = <EstadoVacio mensaje={MSJ.sinPedir} accion={boton("Pedir sugerencia", false)} />;
-      break;
-    case "ia_no_disponible":
-      contenido = (
-        <Banner titulo="El asistente no está disponible" mensaje={MSJ.ex03}>
-          {boton("Reintentar", true)}
-        </Banner>
-      );
-      break;
-    case "sin_documentacion":
-      contenido = <Banner titulo="Sin documentación que respalde una respuesta" mensaje={MSJ.ex01} icono="○" variante="info" />;
-      break;
-    case "fuera_de_alcance":
-      contenido = <Banner titulo="Fuera del alcance del asistente" mensaje={MSJ.ex10(nombreModulo)} icono="ℹ" variante="info" />;
-      break;
-    case "revision_anonimizacion":
-      contenido = (
-        <Banner titulo="Sugerencia en revisión de datos personales" mensaje={MSJ.ex08SinTexto}>
-          {boton("Pedir sugerencia de nuevo", true)}
-          {acciones}
-        </Banner>
-      );
-      break;
-    case "entrada_incompleta":
-      contenido = (
-        <Banner titulo="Consulta en revisión de anonimización" mensaje={MSJ.entradaIncompleta}>
-          {acciones}
-        </Banner>
-      );
-      break;
-    case "sin_sugerencia":
-      contenido = <EstadoVacio mensaje={MSJ.sinSugerencia} accion={boton("Pedir sugerencia", false)} />;
-      break;
-    case "descartada":
-      contenido = <Banner titulo="Sugerencia descartada" mensaje={MSJ.descartada} icono="✕" variante="info" />;
-      break;
-    case "sugerencia":
-      contenido = (
-        <>
-          <Sugerencia sugerencia={situacion.sugerencia} />
-          {acciones ? <div className="acciones acciones--sugerencia">{acciones}</div> : null}
-          {onPedir ? <div className="acciones">{boton("Pedir otra sugerencia", true)}</div> : null}
-        </>
-      );
-      break;
-  }
+  // Ajuste 2026-12-05: en EN_ANALISIS se puede volver a pedir si la anterior no sirvió (EX-01, EX-10,
+  // descartada o sin sugerencia). `onPedir` llega solo si `admiteSugerencia` lo permite.
+  const contenidoDe = (sit: Situacion, conPedir = true): ReactNode => {
+    const boton = (etiqueta: string, reintento: boolean) => botonPedir(etiqueta, reintento, conPedir);
+    const repedir = boton("Pedir sugerencia de nuevo", true);
+    switch (sit.tipo) {
+      case "sin_pedir":
+        return <EstadoVacio mensaje={MSJ.sinPedir} accion={boton("Pedir sugerencia", false)} />;
+      case "ia_no_disponible":
+        if (sit.anterior) {
+          // EX-03 al re-pedir en EN_ANALISIS: la consulta no cambió; se avisa y se sigue viendo lo anterior.
+          return (
+            <>
+              <Banner titulo="El asistente no está disponible" mensaje={MSJ.ex03EnAnalisis}>
+                {boton("Reintentar", true)}
+              </Banner>
+              {contenidoDe(sit.anterior, false)}
+            </>
+          );
+        }
+        return (
+          <Banner titulo="El asistente no está disponible" mensaje={MSJ.ex03}>
+            {boton("Reintentar", true)}
+          </Banner>
+        );
+      case "sin_documentacion":
+        return (
+          <Banner titulo="Sin documentación que respalde una respuesta" mensaje={MSJ.ex01} icono="○" variante="info">
+            {repedir}
+          </Banner>
+        );
+      case "fuera_de_alcance":
+        return (
+          <Banner titulo="Fuera del alcance del asistente" mensaje={MSJ.ex10(nombreModulo)} icono="ℹ" variante="info">
+            {repedir}
+          </Banner>
+        );
+      case "revision_anonimizacion":
+        return (
+          <Banner titulo="Sugerencia en revisión de datos personales" mensaje={MSJ.ex08SinTexto}>
+            {boton("Pedir sugerencia de nuevo", true)}
+            {acciones}
+          </Banner>
+        );
+      case "entrada_incompleta":
+        return (
+          <Banner titulo="Consulta en revisión de anonimización" mensaje={MSJ.entradaIncompleta}>
+            {acciones}
+          </Banner>
+        );
+      case "sin_sugerencia":
+        return <EstadoVacio mensaje={MSJ.sinSugerencia} accion={repedir} />;
+      case "descartada":
+        return (
+          <Banner titulo="Sugerencia descartada" mensaje={MSJ.descartada} icono="✕" variante="info">
+            {repedir}
+          </Banner>
+        );
+      case "sugerencia":
+        return (
+          <>
+            <Sugerencia sugerencia={sit.sugerencia} />
+            {acciones ? <div className="acciones acciones--sugerencia">{acciones}</div> : null}
+            {onPedir && conPedir ? <div className="acciones">{boton("Pedir otra sugerencia", true)}</div> : null}
+          </>
+        );
+    }
+  };
+  const contenido = contenidoDe(situacion);
 
   return (
     <section className="panel panel--sugerencia" aria-labelledby={idTitulo} aria-busy={generando}>

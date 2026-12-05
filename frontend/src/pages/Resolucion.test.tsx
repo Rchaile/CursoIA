@@ -585,7 +585,12 @@ describe("Pantalla 5 · Revisión de anonimización", () => {
       anonimizacion: { completa: false, entidades: [], cantidades: {}, motivos: ["NOMBRE_DUDOSO"] },
     };
     const { user, llamadas, container } = montar(incompleta, () =>
-      ok({ estado: "EN_ANALISIS", version: 2, texto_anonimizado: "Pide el alta, la madre se llama <NOMBRE>." }),
+      ok({
+        estado: "EN_ANALISIS",
+        version: 2,
+        texto_anonimizado: "Pide el alta, la madre se llama <NOMBRE>.",
+        anonimizacion: { completa: true, entidades: ["NOMBRE"], cantidades: { NOMBRE: 1 }, motivos: [], revisada_manualmente: true },
+      }),
     );
     await user.click(await screen.findByRole("button", { name: "Revisar texto anonimizado" }));
     const d = dialogo();

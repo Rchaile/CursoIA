@@ -44,6 +44,11 @@ Usuarios del login mock (contraseña única de demo en `.env`, no en el repo):
 | CP-13 | Archivos | EICAR / CSV con `=CMD()` | Rechazo / celdas escapadas | pytest | ◐ (sin ClamAV) |
 | CP-15 | Rendimiento | 10 consultas simultáneas | Medir p90; documentar | `locust` o script async | ◐ |
 
+**Ajustes del 2026-12-05 (pedidos por la desarrolladora al probar la app; sin commit, en revisión):**
+- *Ingesta no bloqueante (ADR-018)* — `tests/test_anonimizacion_ingesta.py`: un documento con "ISO 9001-2015" se indexa (auditoría `motivo_codigo=["NUMERO_RESIDUAL"]`, log solo con códigos); uno con un DNI con formato se indexa con `<DNI>` en los fragmentos y en los embeddings; el CUIL con DV inválido se indexa como `<CUIL>`; uno vacío sigue en `PARA_REVISION`; `TEXTO_EXCEDIDO` sigue bloqueando con "Página N: …" en `motivo_revision`.
+- *Volver a pedir en `EN_ANALISIS`* — `tests/test_asistente_api.py`: tras EX-01 da 200 y la anterior queda `DESCARTADA` (con auditoría y `version` + 1, una sola transición en la secuencia); con una `ACEPTADA` o una `GENERADA` utilizable → 409 sin llamar a la IA; con `DESCARTADA` o sin ninguna (EX-10) se admite; EX-03 no descarta nada; EX-08 pasa a `REVISION_ANONIMIZACION`; lock optimista (conflicto → todo revertido); entrada revisada a mano → 409; supervisor → 403.
+- *Edición de la consulta* — `tests/test_consultas_api.py` (sección "edición"): edición válida (versión + 1, auditoría solo con nombres de campos); sin cambios no audita; 409 por estado no editable; 403 por perfil (HTTP y servicio) y 401/CSRF; conflicto de versión y carrera; asunto con datos personales 422; validaciones del alta; cambiar la fecha descarta la sugerencia `GENERADA`/`ACEPTADA` y deja volver a pedir; cambiar el asunto no la descarta; texto que queda incompleto → `REVISION_ANONIMIZACION` desde los tres estados y se destraba con la revisión de entrada; texto completo se re-anonimiza.
+
 Estrategia: `pytest` con PostgreSQL real (servicio `db` de test) y **gateway IA simulado** (fixture que devuelve embeddings deterministas y respuestas armadas), para que los tests no dependan de Ollama.
 
 ## Prueba con usuario real (Nielsen + rúbrica)

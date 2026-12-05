@@ -1,4 +1,5 @@
 /** Validación previa de la pantalla 2 (heurística 5). El backend vuelve a validar todo. */
+import { CODIGO_CONSULTA } from "../api/consultas";
 import { esFechaValida } from "./formato";
 
 /** Topes de `ConsultaCrear` (backend/app/modules/consultas/schemas.py). */
@@ -47,3 +48,18 @@ export function validarConsulta(v: Valores, hoy: string): Errores {
   else if (largo(texto) > MAX_TEXTO) e.texto = `El texto puede tener hasta ${miles(MAX_TEXTO)} caracteres (tiene ${miles(largo(texto))}).`;
   return e;
 }
+
+/** Campo del backend (`campo` del error; Pydantic puede mandar "body.texto") → campo del formulario. */
+export function campoDeError(campo: string | null): Campo | null {
+  const ultimo = campo ? (campo.split(".").pop() ?? null) : null;
+  return ultimo && (ORDEN_CAMPOS as string[]).includes(ultimo) ? (ultimo as Campo) : null;
+}
+
+/** 422 cuyo mensaje del backend se muestra tal cual junto al campo (el resto: "Revisá este dato."). */
+export const CODIGOS_DE_CAMPO: string[] = [
+  CODIGO_CONSULTA.ASUNTO_CON_DATOS_PERSONALES,
+  CODIGO_CONSULTA.FECHA_PROBLEMA_FUTURA,
+  CODIGO_CONSULTA.CANAL_INVALIDO,
+  CODIGO_CONSULTA.AREA_INVALIDA,
+  CODIGO_CONSULTA.MODULO_INVALIDO,
+];

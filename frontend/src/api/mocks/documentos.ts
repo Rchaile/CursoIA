@@ -4,7 +4,8 @@
  *
  * Cómo provocar cada caso en la demo:
  * - Carga OK: cualquier PDF/CSV/TXT → "Procesando" ~6 s y después "Indexada" (la pantalla se refresca sola).
- * - Para revisión: una imagen (PNG/JPG, sin OCR) o un archivo cuyo nombre contenga "escaneado".
+ * - Para revisión: una imagen (PNG/JPG, sin OCR), un archivo cuyo nombre contenga "escaneado", o "largo"
+ *   (motivo con "Página N: …" al inicio, como lo escribe el worker).
  * - Duplicado: volver a subir el mismo archivo (mismo nombre y tamaño) o uno cuyo nombre contenga "duplicado".
  * - 413: un archivo cuyo nombre contenga "grande" (el front ya corta los > 20 MB antes de enviar).
  * - Vigencia solapada: fechas que se crucen con otra versión del documento (incluidas las archivadas, ADR-009).
@@ -26,6 +27,9 @@ export const MOTIVO_REQUIERE_OCR =
   "La imagen solo es legible con OCR, que todavía no está disponible. Revisar el documento o cargarlo en un formato con texto.";
 export const MOTIVO_TEXTO_INSUFICIENTE =
   "El documento tiene menos de 200 caracteres de texto extraíble (puede ser un escaneo o estar vacío).";
+/** Con la página del problema al inicio ("Página N: …", `motivo_con_pagina` del worker). */
+export const MOTIVO_PAGINA_ANONIMIZACION =
+  "Página 3: una parte del texto del documento es demasiado larga para anonimizarla de forma segura. Dividí el documento en archivos más chicos y volvé a cargarlos.";
 
 interface VersionMock {
   id: string;
@@ -240,7 +244,9 @@ export async function cargarVersionMock(documentoId: string, nueva: VersionNueva
     ? { estado: "PARA_REVISION", motivo: MOTIVO_REQUIERE_OCR }
     : nombre.includes("escaneado")
       ? { estado: "PARA_REVISION", motivo: MOTIVO_TEXTO_INSUFICIENTE }
-      : { estado: "INDEXADA", motivo: null };
+      : nombre.includes("largo")
+        ? { estado: "PARA_REVISION", motivo: MOTIVO_PAGINA_ANONIMIZACION }
+        : { estado: "INDEXADA", motivo: null };
   const v: VersionMock = {
     id: uuid(),
     numero: Math.max(0, ...d.versiones.map((x) => x.numero)) + 1,

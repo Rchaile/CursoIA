@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.modules.asistente.schemas import SugerenciaDetalle
 from app.modules.consultas.models import EstadoConsulta, OrigenRespuesta
@@ -126,6 +126,9 @@ class AnonimizacionEntrada(BaseModel):
     entidades: list[str]
     cantidades: dict[str, int]
     motivos: list[str]
+    # La entrada incompleta se revisó a mano (`PATCH /consultas/{id}/anonimizacion`): la consulta sigue
+    # sin IA (volver a pedir la sugerencia → 409). Se pierde si se edita el texto.
+    revisada_manualmente: bool = False
 
 
 class ConsultaDetalle(BaseModel):
@@ -221,6 +224,29 @@ class RespuestaCrear(_Entrada):
     motivo: Motivo | None = None
     confirmo_baja_confianza: bool = False
     version_esperada: VersionEsperada = None
+
+
+class ConsultaModificar(_Entrada):
+    """`PATCH /consultas/{id}` (ajuste 2026-12-05): todos los campos opcionales; los que no vienen no se
+    tocan. Mismas reglas de formato que el alta. `null` explícito → 422 (ningún campo es anulable)."""
+
+    asunto: Asunto | None = None
+    texto: TextoConsulta | None = None
+    fecha_problema: date | None = None
+    modulo_id: IdCatalogo | None = None
+    canal_id: IdCatalogo | None = None
+    area_id: IdCatalogo | None = None
+    solicitante: Solicitante | None = None
+    version_esperada: VersionEsperada = None
+
+    @field_validator(
+        "asunto", "texto", "fecha_problema", "modulo_id", "canal_id", "area_id", "solicitante", mode="before"
+    )
+    @classmethod
+    def _no_nulo(cls, valor: object) -> object:
+        if valor is None:
+            raise ValueError("El campo no puede quedar vacío.")
+        return valor
 
 
 class CierreConsulta(_Entrada):

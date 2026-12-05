@@ -69,7 +69,8 @@ def test_uuid_mal_formado_nunca_es_500(valor):
         assert r.json()["error"]["codigo"] in {"NO_ENCONTRADO", "DATOS_INVALIDOS"}
 
 
-@pytest.mark.parametrize("metodo", ["put", "patch", "delete"])
+# `PATCH /consultas/{id}` existe desde el ajuste 2026-12-05 (edición de la consulta).
+@pytest.mark.parametrize("metodo", ["put", "delete"])
 def test_metodos_no_soportados_no_son_500(metodo):
     from fastapi.testclient import TestClient
 

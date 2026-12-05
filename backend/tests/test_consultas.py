@@ -164,8 +164,8 @@ def test_router_montado_en_main_y_csrf(client):
         ({"canal_id": 0}, "canal_id"),
         ({"area_id": 40000}, "area_id"),
         ({"fecha_problema": "10/08/2025"}, "fecha_problema"),
-        ({"operador_id": str(uuid.uuid4())}, "operador_id"),
-        ({"estado": "CERRADA"}, "estado"),
+        ({"operador_id": str(uuid.uuid4())}, None),  # campo desconocido: sin eco del nombre (`campo` null)
+        ({"estado": "CERRADA"}, None),
     ],
 )
 def test_cuerpo_invalido_es_422_sin_eco_del_valor(cambios, campo):
@@ -236,6 +236,9 @@ def test_tabla_de_transiciones_segun_docs_04():
         (E.EN_ANALISIS, E.RESPONDIDA),
         (E.PENDIENTE_SUGERENCIA, E.RESPONDIDA),
         (E.RESPONDIDA, E.CERRADA),
+        # Ajuste 2026-12-05: edición de la consulta que deja la entrada incompleta.
+        (E.PENDIENTE_SUGERENCIA, E.REVISION_ANONIMIZACION),
+        (E.EN_ANALISIS, E.REVISION_ANONIMIZACION),
     }
     reales = {(o, d) for o, destinos in service.TRANSICIONES.items() for d in destinos}
     assert reales == esperadas
@@ -417,6 +420,7 @@ def test_registro_feliz_anonimiza_y_queda_abierta(conn, http, datos):
         "entidades": ["DNI"],
         "cantidades": {"DNI": 1},
         "motivos": [],
+        "revisada_manualmente": False,
     }
     assert cuerpo["version"] == 1 and cuerpo["derivaciones"] == [] and cuerpo["respuesta"] is None
     fila = conn.execute(

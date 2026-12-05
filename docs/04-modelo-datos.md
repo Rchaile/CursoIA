@@ -55,16 +55,22 @@ stateDiagram-v2
   DERIVADA --> EN_ANALISIS: retorno de Nivel 2
   EN_ANALISIS --> RESPONDIDA: registrar respuesta
   PENDIENTE_SUGERENCIA --> RESPONDIDA: resolución manual
+  PENDIENTE_SUGERENCIA --> REVISION_ANONIMIZACION: edición con texto incompleto
+  EN_ANALISIS --> REVISION_ANONIMIZACION: edición con texto incompleto / EX-08 al volver a pedir
   RESPONDIDA --> CERRADA: cerrar (confirmación)
   CERRADA --> [*]
 ```
 **EX-08 desde `PENDIENTE_SUGERENCIA` no transiciona** (decisión de la desarrolladora, T-18): el diagrama no tiene esa arista y no se agrega. Si el reintento produce una salida insegura, la consulta queda en `PENDIENTE_SUGERENCIA`, la sugerencia se guarda sin texto y nada se muestra. Solo desde `ABIERTA` el EX-08 lleva a `REVISION_ANONIMIZACION`.
 
+**Ajustes de la desarrolladora (2026-12-05, sin estados nuevos):**
+- *Edición de la consulta* (`PATCH /consultas/{id}`, docs/05) en `ABIERTA`, `PENDIENTE_SUGERENCIA` o `EN_ANALISIS`. Si el texto nuevo queda con la anonimización incompleta, la consulta pasa a `REVISION_ANONIMIZACION` (por eso las aristas nuevas `PENDIENTE_SUGERENCIA → REVISION_ANONIMIZACION` y `EN_ANALISIS → REVISION_ANONIMIZACION`) y se destraba con la revisión de la entrada, como en el alta. Si cambian texto, fecha o módulo, las sugerencias `GENERADA`/`ACEPTADA` pasan a `DESCARTADA` y la consulta **no cambia de estado** (aprobado por la desarrolladora el 2026-12-05): no se agregó `EN_ANALISIS → ABIERTA`, porque el punto siguiente ya permite volver a pedir desde `EN_ANALISIS`.
+- *Volver a pedir la sugerencia en `EN_ANALISIS`* cuando la anterior no sirvió (no hay, EX-01, EX-10 o `DESCARTADA`): no transiciona (salvo EX-08, que usa `EN_ANALISIS → REVISION_ANONIMIZACION`), pero sube `version`. La arista `PENDIENTE_SUGERENCIA → REVISION_ANONIMIZACION` la usa **solo** la edición: EX-08 desde `PENDIENTE_SUGERENCIA` sigue sin transicionar (ADR-016).
+
 Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consultas/service.py`; toda transición inválida → HTTP 409.
 
 **Disparadores de las transiciones de resolución (T-21, contrato en docs/05 "Resolución, derivación y cierre").** `REVISION_ANONIMIZACION → EN_ANALISIS`: el operador guarda una revisión segura de la sugerencia EX-08, **o** la descarta (el texto marcado se borra, `texto = NULL`, y no se libera), **o** —si el estado vino de la entrada incompleta— guarda una revisión segura del texto anonimizado de la consulta (`texto_anonimizado` reemplazado, `entidades_detectadas.completo = true` y `revisada_manualmente = true`). `EN_ANALISIS`/`PENDIENTE_SUGERENCIA → DERIVADA`: derivación a un área `AREA_NIVEL2`. `DERIVADA → EN_ANALISIS`: retorno de Nivel 2. `EN_ANALISIS → RESPONDIDA`: respuesta final con cualquier origen; `PENDIENTE_SUGERENCIA → RESPONDIDA`: solo origen `MANUAL`. `RESPONDIDA → CERRADA`: cierre (fija `fecha_cierre`).
 
-**Estado de la sugerencia (T-21):** `GENERADA → ACEPTADA` (aceptar, o responder con origen `ACEPTADA`); `GENERADA`/`ACEPTADA → CORREGIDA` (responder con origen `CORREGIDA`); `GENERADA`/`ACEPTADA → DESCARTADA` (descartar, o resolución `MANUAL`, que descarta las pendientes de la consulta). `CORREGIDA` y `DESCARTADA` son finales. Cada cambio usa `UPDATE ... WHERE estado IN (esperados)` (0 filas → 409).
+**Estado de la sugerencia (T-21):** `GENERADA → ACEPTADA` (aceptar, o responder con origen `ACEPTADA`); `GENERADA`/`ACEPTADA → CORREGIDA` (responder con origen `CORREGIDA`); `GENERADA`/`ACEPTADA → DESCARTADA` (descartar, o resolución `MANUAL`, que descarta las pendientes de la consulta; desde el 2026-12-05 también la edición de texto, fecha o módulo de la consulta, con `motivo_descarte = "Consulta modificada"`, y el re-pedido en `EN_ANALISIS`, que descarta la `GENERADA` que no sirvió con `motivo_descarte = "Reemplazada por una nueva sugerencia"`). `CORREGIDA` y `DESCARTADA` son finales. Cada cambio usa `UPDATE ... WHERE estado IN (esperados)` (0 filas → 409).
 
 **Marcas por origen (T-21):** `MANUAL` → `SIN_DOCUMENTACION`, `RESOLUCION_MANUAL` o `FUERA_DE_ALCANCE` (elegida, con motivo obligatorio); `NIVEL_2` → `RESOLUCION_NIVEL_2` (automática); `ACEPTADA`/`CORREGIDA` → ninguna, salvo `CONTROL_SUPERVISOR` automática si la sugerencia tuvo `BAJA_CONFIANZA` (EX-07). `respuestas_finales` no tiene versión anonimizada del texto: lo anonimizado vive en `conocimiento` (`pregunta_anonimizada`, `respuesta`), que se crea con origen `CORREGIDA`, `MANUAL` o `NIVEL_2` (docs/06).
 

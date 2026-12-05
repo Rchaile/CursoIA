@@ -114,7 +114,11 @@ def test_csrf_en_todos_los_endpoints(client):
     ("ruta", "cuerpo", "campo"),
     [
         ("sugerencias/{u}", {"accion": "BORRAR"}, "accion"),
-        ("sugerencias/{u}", {"accion": "ACEPTAR", "extra": 1}, "extra"),
+        (
+            "sugerencias/{u}",
+            {"accion": "ACEPTAR", "extra": 1},
+            None,
+        ),  # campo desconocido: sin eco del nombre (`campo` null)
         ("sugerencias/{u}/anonimizacion", {"texto_revisado": "   "}, "texto_revisado"),
         ("derivaciones", {"area_destino_id": 0, "motivo": "m"}, "area_destino_id"),
         ("derivaciones", {"area_destino_id": 1, "motivo": f"DNI {DNI_SINTETICO} \x00"}, "motivo"),
@@ -814,6 +818,7 @@ def test_entrada_incompleta_revision_segura_pasa_a_en_analisis(conn, sesion, htt
     cid = _consulta_entrada_incompleta(sesion, datos)
     antes = http.get(str(cid)).json()
     assert antes["anonimizacion"]["completa"] is False
+    assert antes["anonimizacion"]["revisada_manualmente"] is False
     r = http.patch(
         f"{cid}/anonimizacion",
         {"texto_revisado": "No valida el CUIL <CUIL> del afiliado.", "version_esperada": antes["version"]},
@@ -823,6 +828,7 @@ def test_entrada_incompleta_revision_segura_pasa_a_en_analisis(conn, sesion, htt
     assert cuerpo["estado"] == "EN_ANALISIS" and cuerpo["anonimizacion"]["completa"] is True
     assert cuerpo["texto_anonimizado"] == "No valida el CUIL <CUIL> del afiliado."
     assert cuerpo["anonimizacion"]["motivos"] == []
+    assert cuerpo["anonimizacion"]["revisada_manualmente"] is True  # el front oculta "Pedir sugerencia"
     (fila,) = [f for f in _acciones(conn) if f[0] == "ANONIMIZACION_REVISADA"]
     assert fila[1] == str(cid)
     _sin_sensibles(caplog.text, json.dumps([list(map(str, f)) for f in _acciones(conn)]))
@@ -885,3 +891,254 @@ def test_detalle_no_devuelve_sugerencia_cacheada_en_la_sesion(conn, sesion, dato
         service.ContextoPedido("PATCH", "/x"),
     )
     assert detalle.sugerencias[0].estado.value == "ACEPTADA"
+
+
+# ============================================================================ edición (ajuste 2026-12-05)
+# `PATCH /consultas/{id}`: solo OPERADOR, en ABIERTA / PENDIENTE_SUGERENCIA / EN_ANALISIS; mismas
+# validaciones que el alta; texto nuevo re-anonimizado (incompleto → REVISION_ANONIMIZACION); cambiar
+# texto, fecha o módulo descarta las sugerencias GENERADA/ACEPTADA; auditoría CONSULTA_MODIFICADA solo
+# con nombres de campos.
+@pytest.mark.parametrize("perfil", ["SUPERVISOR", "REFERENTE", "ADMIN", "AUDITOR"])
+def test_edicion_otro_perfil_403_y_audita(monkeypatch, perfil):
+    auditados: list[str] = []
+    monkeypatch.setattr(
+        deps.service,
+        "registrar_acceso_denegado",
+        lambda session, usuario, perfiles, metodo, ruta, ip=None: auditados.append(metodo),
+    )
+    with TestClient(_app(lambda: _usuario(perfil)), raise_server_exceptions=False) as c:
+        r = c.patch(f"{URL}/{uuid.uuid4()}", json={"asunto": "Otro asunto"}, headers=CSRF)
+    assert r.status_code == 403 and r.json()["error"]["codigo"] == "SIN_PERMISO"
+    assert auditados == ["PATCH"]
+
+
+def test_edicion_sin_sesion_401_y_sin_csrf_403(client):
+    with TestClient(_app(None), raise_server_exceptions=False) as c:
+        assert c.patch(f"{URL}/{uuid.uuid4()}", json={}, headers=CSRF).status_code == 401
+    r = client.patch(f"{URL}/{uuid.uuid4()}", json={}, headers={"Cookie": f"{NOMBRE_COOKIE}=x"})
+    assert r.status_code == 403 and r.json()["error"]["codigo"] == "CSRF_INVALIDO"
+
+
+@pytest.mark.parametrize(
+    ("cuerpo", "campo"),
+    [
+        ({"texto": None}, "texto"),
+        ({"asunto": "ab"}, "asunto"),
+        ({"modulo_id": 0}, "modulo_id"),
+        ({"texto": f"DNI {DNI_SINTETICO} \x00"}, "texto"),
+        ({"estado": "CERRADA"}, None),  # campo desconocido: sin eco del nombre (`campo` null)
+        ({"version_esperada": 0}, "version_esperada"),
+    ],
+)
+def test_edicion_cuerpo_invalido_422_sin_eco(cuerpo, campo):
+    with TestClient(_app(lambda: _usuario("OPERADOR")), raise_server_exceptions=False) as c:
+        r = c.patch(f"{URL}/{uuid.uuid4()}", json=cuerpo, headers=CSRF)
+    assert r.status_code == 422 and r.json()["error"]["campo"] == campo
+    assert DNI_SINTETICO not in r.text
+
+
+def _modificaciones(conn: Connection, cid: uuid.UUID) -> list[dict]:
+    return [v for a, e, v in _acciones(conn) if a == "CONSULTA_MODIFICADA" and e == str(cid)]
+
+
+def test_edicion_valida_actualiza_sube_version_y_audita_sin_valores(conn, sesion, http, datos, caplog):
+    caplog.set_level(logging.DEBUG)
+    cid = _consulta(sesion, datos, E.ABIERTA)
+    otro_canal = _catalogo(conn, "CANAL", "EMAIL_T")
+    v = _version(conn, cid)
+    r = http.patch(
+        str(cid),
+        {
+            "asunto": "Rechazo al validar",
+            "canal_id": otro_canal,
+            "solicitante": "Delegación 98 (ficticia)",
+            "version_esperada": v,
+        },
+    )
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert (cuerpo["asunto"], cuerpo["canal_id"], cuerpo["solicitante"]) == (
+        "Rechazo al validar",
+        otro_canal,
+        "Delegación 98 (ficticia)",
+    )
+    assert cuerpo["estado"] == "ABIERTA" and cuerpo["version"] == v + 1 == _version(conn, cid)
+    (detalle,) = _modificaciones(conn, cid)
+    assert detalle == {
+        "estado": "ABIERTA",
+        "campo": ["asunto", "canal_id", "solicitante"],
+        "cantidad": 0,
+        "motivo_codigo": None,
+    }
+    volcado = json.dumps(detalle)
+    assert "Rechazo" not in volcado and "Delegación" not in volcado
+    _sin_sensibles(caplog.text)
+
+
+def test_edicion_sin_cambios_no_audita_ni_sube_version(conn, sesion, http, datos):
+    cid = _consulta(sesion, datos, E.EN_ANALISIS)
+    v = _version(conn, cid)
+    r = http.patch(str(cid), {"asunto": "Error al autorizar", "modulo_id": datos.modulo})
+    assert r.status_code == 200 and r.json()["version"] == v
+    assert _modificaciones(conn, cid) == []
+
+
+@pytest.mark.parametrize("estado", [E.REVISION_ANONIMIZACION, E.DERIVADA, E.RESPONDIDA, E.CERRADA])
+def test_edicion_en_estado_no_editable_409(conn, sesion, http, datos, estado):
+    cid = _consulta(sesion, datos, estado)
+    v = _version(conn, cid)
+    r = http.patch(str(cid), {"asunto": "Otro asunto"})
+    assert r.status_code == 409 and _error(r) == "TRANSICION_INVALIDA"
+    assert _version(conn, cid) == v and _modificaciones(conn, cid) == []
+
+
+def test_edicion_version_vieja_409_y_no_cambia_nada(conn, sesion, http, datos):
+    cid = _consulta(sesion, datos, E.EN_ANALISIS)
+    v = _version(conn, cid)
+    r = http.patch(str(cid), {"asunto": "Otro asunto", "version_esperada": v - 1 if v > 1 else v + 5})
+    assert r.status_code == 409 and _error(r) == "CONFLICTO_CONCURRENTE"
+    assert conn.scalar(text("SELECT asunto FROM consultas WHERE id = :i"), {"i": cid}) == "Error al autorizar"
+
+
+def test_edicion_carrera_entre_lectura_y_update_409(conn, sesion, http, datos, monkeypatch):
+    cid = _consulta(sesion, datos, E.EN_ANALISIS)
+    original = service._cambios_validados
+
+    def y_otro_cambia(*args, **kwargs):
+        conn.execute(text("UPDATE consultas SET version = version + 1 WHERE id = :i"), {"i": cid})
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service, "_cambios_validados", y_otro_cambia)
+    r = http.patch(str(cid), {"asunto": "Otro asunto"})
+    assert r.status_code == 409 and _error(r) == "CONFLICTO_CONCURRENTE"
+    assert _modificaciones(conn, cid) == []
+
+
+def test_edicion_asunto_con_datos_personales_422(conn, sesion, http, datos):
+    cid = _consulta(sesion, datos, E.ABIERTA)
+    v = _version(conn, cid)
+    r = http.patch(str(cid), {"asunto": f"DNI {DNI_SINTETICO} no puede"})
+    assert r.status_code == 422 and _error(r) == "ASUNTO_CON_DATOS_PERSONALES"
+    assert r.json()["error"]["campo"] == "asunto" and DNI_SINTETICO not in r.text
+    assert _version(conn, cid) == v
+
+
+def test_edicion_validaciones_del_alta(conn, sesion, http, datos):
+    from datetime import timedelta
+
+    cid = _consulta(sesion, datos, E.ABIERTA)
+    futura = (service.hoy_argentina() + timedelta(days=3)).isoformat()
+    r = http.patch(str(cid), {"fecha_problema": futura})
+    assert r.status_code == 422 and _error(r) == "FECHA_PROBLEMA_FUTURA"
+    inactivo = _id(
+        conn,
+        "INSERT INTO modulos (codigo, nombre, activo) VALUES (:c, 'X', false) RETURNING id",
+        c=f"X{uuid.uuid4().hex[:6]}".translate(str.maketrans("0123456789", "ghijklmnop")),
+    )
+    r = http.patch(str(cid), {"modulo_id": inactivo})
+    assert r.status_code == 422 and _error(r) == "MODULO_INVALIDO"
+    assert http.patch(str(cid), {"canal_id": 32000}).json()["error"]["codigo"] == "CANAL_INVALIDO"
+    assert http.patch(str(cid), {"area_id": 32000}).json()["error"]["codigo"] == "AREA_INVALIDA"
+    assert _modificaciones(conn, cid) == []
+
+
+@pytest.mark.parametrize("estado_sugerencia", ["GENERADA", "ACEPTADA"])
+def test_edicion_de_fecha_descarta_la_sugerencia_y_permite_repedir(
+    conn, sesion, http, datos, estado_sugerencia
+):
+    cid = _consulta(sesion, datos, E.EN_ANALISIS)
+    sid = _sugerencia(conn, cid, estado=estado_sugerencia)
+    r = http.patch(str(cid), {"fecha_problema": "2025-11-03", "version_esperada": _version(conn, cid)})
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["estado"] == "EN_ANALISIS" and cuerpo["fecha_problema"] == "2025-11-03"
+    assert [s["estado"] for s in cuerpo["sugerencias"]] == ["DESCARTADA"]
+    fila = _fila(conn, "SELECT estado::text, motivo_descarte FROM sugerencias WHERE id = :i", i=sid)
+    assert tuple(fila) == ("DESCARTADA", service.MOTIVO_DESCARTE_MODIFICADA)
+    descarte = [v for a, e, v in _acciones(conn) if a == "SUGERENCIA_DESCARTADA" and e == str(sid)]
+    assert descarte == [
+        {
+            "estado": "EN_ANALISIS",
+            "estado_anterior": estado_sugerencia,
+            "estado_nuevo": "DESCARTADA",
+            "motivo_codigo": "CONSULTA_MODIFICADA",
+        }
+    ]
+    (detalle,) = _modificaciones(conn, cid)
+    assert detalle["campo"] == ["fecha_problema"] and detalle["cantidad"] == 1
+    # La regla del re-pedido (asistente) ve que no queda ninguna sugerencia utilizable.
+    from app.modules.asistente import service as asistente
+
+    assert asistente._admite_repedir(sesion, cid)
+
+
+def test_edicion_de_asunto_no_descarta_la_sugerencia(conn, sesion, http, datos):
+    cid = _consulta(sesion, datos, E.EN_ANALISIS)
+    sid = _sugerencia(conn, cid)
+    assert http.patch(str(cid), {"asunto": "Otro asunto"}).status_code == 200
+    assert conn.scalar(text("SELECT estado::text FROM sugerencias WHERE id = :i"), {"i": sid}) == "GENERADA"
+
+
+@pytest.mark.parametrize("estado", [E.ABIERTA, E.PENDIENTE_SUGERENCIA, E.EN_ANALISIS])
+def test_edicion_texto_incompleto_pasa_a_revision_y_se_destraba(conn, sesion, http, datos, estado, caplog):
+    caplog.set_level(logging.DEBUG)
+    cid = _consulta(sesion, datos, estado)
+    sid = _sugerencia(conn, cid) if estado == E.EN_ANALISIS else None
+    texto = f"Ahora el CUIL {CUIL_DV_INVALIDO} no valida."
+    r = http.patch(str(cid), {"texto": texto, "version_esperada": _version(conn, cid)})
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["estado"] == "REVISION_ANONIMIZACION"
+    assert cuerpo["texto_original"] == texto  # mismo lugar donde ya se guarda el original
+    assert CUIL_DV_INVALIDO not in cuerpo["texto_anonimizado"] and "<CUIL>" in cuerpo["texto_anonimizado"]
+    assert cuerpo["anonimizacion"]["completa"] is False
+    assert "CUIL_DV_INVALIDO" in cuerpo["anonimizacion"]["motivos"]
+    if sid is not None:
+        assert (
+            conn.scalar(text("SELECT estado::text FROM sugerencias WHERE id = :i"), {"i": sid})
+            == "DESCARTADA"
+        )
+    (detalle,) = _modificaciones(conn, cid)
+    assert detalle["campo"] == ["texto"] and detalle["motivo_codigo"] == "ANONIMIZACION_INCOMPLETA"
+    cambio = [v for a, e, v in _acciones(conn) if a == "CONSULTA_ESTADO_CAMBIADO" and e == str(cid)][-1]
+    assert (cambio["estado_anterior"], cambio["estado_nuevo"]) == (estado.value, "REVISION_ANONIMIZACION")
+    # Se destraba con la revisión manual de la entrada (camino existente).
+    r = http.patch(f"{cid}/anonimizacion", {"texto_revisado": "Ahora el CUIL <CUIL> no valida."})
+    assert r.status_code == 200 and r.json()["estado"] == "EN_ANALISIS"
+    assert r.json()["anonimizacion"]["revisada_manualmente"] is True
+    # Editar el texto otra vez pierde la marca de revisión manual.
+    r = http.patch(str(cid), {"texto": "Rechazo B-412 al autorizar."})
+    assert r.json()["anonimizacion"]["revisada_manualmente"] is False
+    _sin_sensibles(caplog.text, json.dumps([list(map(str, f)) for f in _acciones(conn)]))
+
+
+def test_edicion_texto_completo_se_reanonimiza(conn, sesion, http, datos):
+    cid = _consulta(sesion, datos, E.ABIERTA, texto=f"No valida el CUIL {CUIL_DV_INVALIDO}.")
+    assert http.get(str(cid)).json()["anonimizacion"]["completa"] is False
+    r = http.patch(str(cid), {"texto": f"Rechazo B-412 para el DNI {DNI_SINTETICO}."})
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert cuerpo["estado"] == "ABIERTA" and cuerpo["anonimizacion"]["completa"] is True
+    assert cuerpo["texto_anonimizado"] == "Rechazo B-412 para el DNI <DNI>."
+    assert cuerpo["anonimizacion"]["entidades"] == ["DNI"]
+
+
+def test_edicion_supervisor_403_en_el_servicio(conn, sesion, datos):
+    from app.modules.consultas.schemas import ConsultaModificar
+
+    cid = _consulta(sesion, datos, E.ABIERTA)
+    with pytest.raises(AppError) as exc:
+        service.modificar_consulta(
+            sesion,
+            cid,
+            ConsultaModificar(asunto="Otro asunto"),
+            datos.supervisor,
+            service.ContextoPedido("PATCH", "/api/v1/x"),
+        )
+    assert exc.value.status_code == 403
+    assert "ACCESO_DENEGADO" in [a for a, _, _ in _acciones(conn)]
+
+
+def test_edicion_inexistente_404(http):
+    r = http.patch(str(uuid.uuid4()), {"asunto": "Otro asunto"})
+    assert r.status_code == 404
