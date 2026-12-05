@@ -17,7 +17,7 @@ from app.modules.seguridad.schemas import UsuarioAutenticado
 router = APIRouter(tags=["catalogos"])
 
 
-@router.get("/catalogos/{tipo}", response_model=list[ItemCatalogo])
+@router.get("/catalogos/{tipo}", response_model=list[ItemCatalogo], response_model_exclude_none=True)
 def obtener_catalogo(
     tipo: str,
     _usuario: Annotated[UsuarioAutenticado, Depends(require_sesion)],

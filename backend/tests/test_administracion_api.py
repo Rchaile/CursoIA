@@ -133,3 +133,44 @@ def test_catalogo_modulo_solo_activos(sesion: Session) -> None:
 def test_otros_tipos_responden_lista(sesion: Session, tipo: str) -> None:
     r = TestClient(_app(_usuario("SUPERVISOR"), sesion)).get(f"{URL}/{tipo}")
     assert r.status_code == 200 and isinstance(r.json(), list)
+
+
+def test_catalogo_tipo_documento_forma_basica(sesion: Session) -> None:
+    c = sesion.connection()
+    c.execute(text("DELETE FROM catalogos WHERE tipo = 'TIPO_DOCUMENTO' AND codigo LIKE 'T14_%'"))
+    c.execute(
+        text(
+            "INSERT INTO catalogos (tipo, codigo, nombre, activo) VALUES "
+            "('TIPO_DOCUMENTO', 'T14_A', 'Tipo activo', true), ('TIPO_DOCUMENTO', 'T14_X', 'Tipo baja', false)"
+        )
+    )
+    r = TestClient(_app(_usuario("REFERENTE"), sesion)).get(f"{URL}/tipo_documento")
+    assert r.status_code == 200
+    assert all(set(i) == {"id", "codigo", "nombre"} for i in r.json())
+    codigos = [i["codigo"] for i in r.json()]
+    assert "T14_A" in codigos and "T14_X" not in codigos
+
+
+def test_catalogo_seccion_con_modulo_id_solo_activas(sesion: Session) -> None:
+    c = sesion.connection()
+    c.execute(text("DELETE FROM modulos WHERE codigo = 'T14_M'"))
+    mid = c.execute(
+        text("INSERT INTO modulos (codigo, nombre, activo) VALUES ('T14_M', 'Modulo T14', true) RETURNING id")
+    ).scalar_one()
+    c.execute(
+        text(
+            "INSERT INTO secciones (modulo_id, nombre, activo) VALUES "
+            "(:m, 'T14 Alfa', true), (:m, 'T14 Baja', false)"
+        ),
+        {"m": mid},
+    )
+    r = TestClient(_app(_usuario("OPERADOR"), sesion)).get(f"{URL}/seccion")
+    assert r.status_code == 200
+    mias = [i for i in r.json() if i["nombre"].startswith("T14 ")]
+    assert [i["nombre"] for i in mias] == ["T14 Alfa"]
+    assert set(mias[0]) == {"id", "codigo", "nombre", "modulo_id"}
+    assert mias[0]["modulo_id"] == mid and mias[0]["codigo"] == str(mias[0]["id"])
+
+
+def test_catalogo_seccion_sin_sesion_401() -> None:
+    assert TestClient(_app(None)).get(f"{URL}/seccion").status_code == 401

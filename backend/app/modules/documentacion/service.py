@@ -458,10 +458,16 @@ def listar_documentos(session: Session, pagina: int, tamano: int) -> PaginaDocum
                 )
             )
         }
+    secciones = {
+        sec.id: sec
+        for sec in session.scalars(select(Seccion).where(Seccion.id.in_({d.seccion_id for d in documentos})))
+    }
     items = [
         DocumentoResumen(
             id=d.id,
             seccion_id=d.seccion_id,
+            seccion_nombre=secciones[d.seccion_id].nombre if d.seccion_id in secciones else None,
+            modulo_id=secciones[d.seccion_id].modulo_id if d.seccion_id in secciones else None,
             tipo_documento_id=d.tipo_documento_id,
             titulo=d.titulo,
             activo=d.activo,
@@ -568,6 +574,19 @@ def listar_modulos_activos(session: Session) -> list[tuple[int, str, str]]:
         .order_by(Modulo.nombre, Modulo.id)
     ).all()
     return [(f.id, f.codigo, f.nombre) for f in filas]
+
+
+def listar_secciones_activas(session: Session) -> list[tuple[int, str, str, int]]:
+    """Secciones activas `(id, codigo, nombre, modulo_id)` ordenadas por nombre.
+
+    `secciones` no tiene columna `codigo` (docs/04): se devuelve el `id` como texto.
+    """
+    filas = session.execute(
+        select(Seccion.id, Seccion.nombre, Seccion.modulo_id)
+        .where(Seccion.activo.is_not(False))
+        .order_by(Seccion.nombre, Seccion.id)
+    ).all()
+    return [(f.id, str(f.id), f.nombre, f.modulo_id) for f in filas]
 
 
 def versiones_actuales(session: Session, version_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:

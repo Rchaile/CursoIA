@@ -777,6 +777,8 @@ def test_listar_documentos_paginado_con_ultima_version(conn, sesion, datos, tmp_
     assert por_id[doc_a].ultima_version.estado == EstadoVersion.CARGADA
     assert por_id[doc_b].cantidad_versiones == 0
     assert por_id[doc_b].ultima_version is None
+    assert por_id[doc_a].seccion_nombre == "Seccion de prueba"
+    assert por_id[doc_a].modulo_id is not None
     assert "ruta_archivo" not in pagina.model_dump_json()
 
     primera = service.listar_documentos(sesion, pagina=1, tamano=1)

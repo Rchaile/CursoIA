@@ -918,3 +918,68 @@ def test_qa_documento_creado_tiene_responsable_igual_al_creador(conn, sesion, da
         text("SELECT responsable_id, creado_por FROM documentos WHERE id = :i"), {"i": doc_id}
     ).one()
     assert fila.responsable_id == fila.creado_por == datos.usuario
+
+
+# ---------------------------------------------------------------------------- T-14: seccion_nombre y modulo_id
+def _seccion_extra(conn: Connection, datos: SimpleNamespace, nombre: str, activo: bool = True) -> int:
+    modulo_id = conn.scalar(text("SELECT modulo_id FROM secciones WHERE id = :s"), {"s": datos.seccion_id})
+    return conn.scalar(
+        text("INSERT INTO secciones (modulo_id, nombre, activo) VALUES (:m, :n, :a) RETURNING id"),
+        {"m": modulo_id, "n": nombre, "a": activo},
+    )
+
+
+def test_qa_t14_documento_en_seccion_dada_de_baja_sigue_mostrando_su_seccion(conn, sesion, datos):
+    """Una sección inactiva sale del catálogo, pero sus documentos conservan nombre y módulo en la lista."""
+    baja = _seccion_extra(conn, datos, "Seccion QA14 baja", activo=False)
+    doc_id = service.crear_documento(
+        sesion,
+        DocumentoCrear(seccion_id=datos.seccion_id, tipo_documento_id=datos.tipo_manual, titulo="Doc T14"),
+        datos.usuario,
+    ).id
+    conn.execute(text("UPDATE documentos SET seccion_id = :s WHERE id = :i"), {"s": baja, "i": doc_id})
+    por_id = {d.id: d for d in service.listar_documentos(sesion, pagina=1, tamano=100).items}
+    assert por_id[doc_id].seccion_nombre == "Seccion QA14 baja"
+    assert por_id[doc_id].modulo_id is not None
+    assert "Seccion QA14 baja" not in [n for _, _, n, _ in service.listar_secciones_activas(sesion)]
+
+
+def test_qa_t14_nombres_por_documento_y_sin_n_mas_uno(conn, engine, sesion, datos):
+    otra = _seccion_extra(conn, datos, "Seccion QA14 otra")
+    ids = []
+    for i in range(4):
+        d = service.crear_documento(
+            sesion,
+            DocumentoCrear(
+                seccion_id=datos.seccion_id if i % 2 else otra,
+                tipo_documento_id=datos.tipo_manual,
+                titulo=f"Doc {i}",
+            ),
+            datos.usuario,
+        )
+        ids.append((d.id, "Seccion QA" if i % 2 else "Seccion QA14 otra"))
+    sentencias: list[str] = []
+
+    from sqlalchemy import event
+
+    def contar(_c, _cur, statement, *_a):
+        sentencias.append(statement)
+
+    event.listen(conn, "before_cursor_execute", contar)
+    try:
+        pagina = service.listar_documentos(sesion, pagina=1, tamano=100)
+    finally:
+        event.remove(conn, "before_cursor_execute", contar)
+    por_id = {d.id: d for d in pagina.items}
+    for doc_id, nombre in ids:
+        assert por_id[doc_id].seccion_nombre == nombre
+    assert len(sentencias) <= 5, f"consultas por listado: {len(sentencias)} (¿N+1?)"
+
+
+def test_qa_t14_catalogo_de_secciones_ordenado_y_con_modulo(conn, sesion, datos):
+    _seccion_extra(conn, datos, "AAA QA14 primera")
+    filas = service.listar_secciones_activas(sesion)
+    nombres = [n for _, _, n, _ in filas]
+    assert "AAA QA14 primera" in nombres
+    assert all(isinstance(m, int) for *_, m in filas)
+    assert all(codigo == str(i) for i, codigo, _, _ in filas)

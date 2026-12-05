@@ -75,6 +75,8 @@ class DocumentoResumen(BaseModel):
 
     id: uuid.UUID
     seccion_id: int
+    seccion_nombre: str | None = None
+    modulo_id: int | None = None
     tipo_documento_id: int
     titulo: str
     activo: bool | None

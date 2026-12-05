@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NoEncontrado
 from app.modules.administracion.models import Catalogo
 from app.modules.administracion.schemas import ItemCatalogo
-from app.modules.documentacion.service import listar_modulos_activos
+from app.modules.documentacion.service import listar_modulos_activos, listar_secciones_activas
 
 # Segmento de URL -> `catalogos.tipo`. `modulo` no es de `catalogos`: lo resuelve `documentacion`.
 TIPOS_URL: dict[str, str] = {
@@ -15,15 +15,22 @@ TIPOS_URL: dict[str, str] = {
     "area": "AREA",
     "marca": "MARCA_RESOLUCION",
     "area_nivel2": "AREA_NIVEL2",
+    "tipo_documento": "TIPO_DOCUMENTO",
 }
 TIPO_MODULO = "modulo"
-TIPOS_DISPONIBLES: tuple[str, ...] = (*TIPOS_URL, TIPO_MODULO)
+TIPO_SECCION = "seccion"
+TIPOS_DISPONIBLES: tuple[str, ...] = (*TIPOS_URL, TIPO_MODULO, TIPO_SECCION)
 
 
 def listar_catalogo(session: Session, tipo: str) -> list[ItemCatalogo]:
     """Ítems activos del catálogo `tipo`, ordenados por nombre. Tipo desconocido → 404."""
     if tipo == TIPO_MODULO:
         return [ItemCatalogo(id=i, codigo=c, nombre=n) for i, c, n in listar_modulos_activos(session)]
+    if tipo == TIPO_SECCION:
+        return [
+            ItemCatalogo(id=i, codigo=c, nombre=n, modulo_id=m)
+            for i, c, n, m in listar_secciones_activas(session)
+        ]
     tipo_db = TIPOS_URL.get(tipo)
     if tipo_db is None:
         raise NoEncontrado(
