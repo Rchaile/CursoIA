@@ -81,6 +81,20 @@ Implementada en `backend/app/recuperador/pgvector.py` (T-17). Contrato en docs/0
 5. **Umbral:** se descarta todo hallazgo con similitud coseno `< umbral` (parámetro `umbral_recuperacion`, inicial 0.45; calibrar con el set de evaluación). Se aplica también a los que llegan **solo por la vía léxica** (se les calcula el coseno igual). Se devuelven los `k` mejores por RRF. Sin hallazgos → lista vacía → EX-01.
 6. **HNSW:** con un filtro selectivo, el índice puede devolver menos filas de las pedidas. Por eso se fija `hnsw.iterative_scan = relaxed_order` (pgvector ≥ 0.8) y el resultado se reordena por distancia exacta; `hnsw.ef_search = máx(40, candidatos, k)` y `hnsw.scan_mem_multiplier = 4`. Se fijan con `SET LOCAL` (`set_config(..., true)`), que **dura hasta el fin de la transacción del llamador** (commit o rollback) y solo afecta a escaneos HNSW. Con `iterative_scan=False` queda en `off`.
 
+- **Calibración del umbral (T-26; umbral 0,45 y k=3 confirmados por la desarrolladora el 2026-12-12).** Set `eval.jsonl` (22 preguntas, 6 documentos), `python -m app.scripts.evaluar`, 2026-12-12. Similitud de las fuentes correctas: 0,49 a 0,77 (las más bajas: planilla, EV-16 0,492 y EV-17 0,523). Similitud máxima de las preguntas sin respuesta: cercanas 0,51 a 0,56; lejanas 0,41 y 0,42. Con k=3:
+
+  | Umbral | Fuente en top-3 | EX-01 correctos (de 5) | Sin sustento | Fuentes perdidas |
+  |---|---|---|---|---|
+  | 0,30 a 0,40 | 17/17 | 0 | 5 | 0 |
+  | **0,45 (actual)** | 17/17 | 2 | 3 | 0 |
+  | 0,50 | 16/17 | 2 | 3 | 1 |
+  | 0,55 | 15/17 | 4 | 1 | 2 |
+  | 0,60 | 10/17 | 5 | 0 | 7 |
+  | 0,70 | 6/17 | 5 | 0 | 11 |
+
+  Recomendación: **mantener `umbral_recuperacion = 0,45` y `k = 3`.** Subir a 0,50 pierde una fuente sin ganar ningún EX-01; 0,55 cierra 2 de las 3 preguntas cercanas sin respuesta pero pierde 2 de 17 fuentes correctas (12 %), y las distribuciones se solapan (una pregunta sin respuesta con 0,557 supera a dos fuentes correctas), así que **ningún umbral de recuperación las separa**. k=2 ya trae 17/17 y k=1 pierde una; se deja k=3 por margen. El 1.er puesto acierta 16/17.
+
+  **Segunda barrera, medida con el set completo y `qwen2.5:3b-instruct` (`--con-llm 22`):** las 5 preguntas sin respuesta quedan frenadas (2 sin hallazgos; 3 cercanas porque el modelo escribió texto **sin ninguna cita válida**, regla 2 de "Validación de salida"), y ninguna llega al operador sin sustento. La conclusión sobre el umbral se sostiene, pero el costo es alto: de las 17 preguntas con fuente solo 8 (47 %) se entregan con cita válida y 9 (53 %) salen como SIN_INFORMACION falso, 4 de ellas con la respuesta correcta pero sin cita. El cuello de botella no es el umbral sino que el modelo de 3B no cita de forma fiable (y la barrera de las cercanas depende de esa misma carencia). Para decidir el modelo conviene probar `llama3.1:8b` / `qwen2.5:14b` con este set (no se cambió prompt, umbral ni preguntas). Con el 3B: p50 5,3 s y p90 16,2 s por respuesta en CPU; 3 citas inventadas descartadas en 22. La generación varía entre corridas (±1-2 preguntas). Evidencia limitada: 22 preguntas y 6 documentos; recalibrar con el corpus real. No se cambiaron los defaults del código.
 - **k = 3** fragmentos en VPS sin GPU (ADR-003, actualización 2026-12-03): cada fragmento suma ~350 tokens de prompt y en CPU el prompt se procesa a ~600 tok/s.
 - **EX-06:** si el módulo no tiene **ningún fragmento activo con embedding vigente** a la fecha, se repite la búsqueda tomando, por documento, la versión de vigencia más cercana a la fecha (en días) **que tenga fragmentos** recuperables. En empate, la más antigua (la última que estuvo en vigor). Nunca una `ARCHIVADA`. Esos hallazgos llevan el aviso `VERSION_NO_VIGENTE_A_LA_FECHA` y `vigente_a_la_fecha = false`. Con `permitir_no_vigente=False` se devuelve lista vacía.
 - **RF-11 (CP-02):** cada fragmento informa `version_actual` = el `numero` más alto entre las versiones del documento en estado `INDEXADA` o `VIGENCIA_CERRADA`, y `es_version_actual` si coincide con la citada.

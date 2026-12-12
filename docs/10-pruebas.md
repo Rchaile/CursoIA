@@ -24,7 +24,28 @@ Usuarios del login mock (contraseña única de demo en `.env`, no en el repo):
 | auditor1 | AUDITOR |
 
 ## Set de evaluación del RAG (`eval.jsonl`)
-~20 preguntas: `{pregunta, fecha_problema, fuente_esperada (documento+versión), palabras_clave_respuesta}`. Script `python -m app.scripts.evaluar` reporta: % fuente correcta en top-k, % respuestas con cita válida, % "SIN_INFORMACION" correctos, latencia p50/p90. Sirve para elegir modelo y umbrales y como evidencia en la entrega.
+22 preguntas en `data/sinteticos/eval.jsonl` (T-26): `{id, modulo, tipo, pregunta, fecha_problema, fuente_esperada {documento, version} | null, palabras_clave_respuesta}`. `tipo`: `vigencia` (9: la misma pregunta con dos fechas, manual v1/v2 y normativa v1/v2), `unica` (8: guía de errores, planilla, manual y normativa), `sin_respuesta_cercano` (3) y `sin_respuesta_lejano` (2), estas con `fuente_esperada: null` (se espera EX-01). `palabras_clave_respuesta`: cada elemento debe aparecer en la respuesta (sin tildes ni mayúsculas); `a|b` admite alternativas.
+
+**Cómo correrlo** (base con los documentos sintéticos válidos ya indexados: manual v1/v2, normativa v1/v2, guía y planilla; Ollama disponible para embeddings):
+```bash
+python -m app.scripts.evaluar [--k 3] [--umbral 0.45] [--con-llm N] [--salida-json informe.json]
+```
+Usa el recuperador, el prompt y la validación de citas reales de la app. Es de solo lectura (transacción `READ ONLY`, siempre revertida) y no imprime texto de documentos ni de respuestas. Cada pregunta se recupera una vez con umbral -1 y el barrido de umbral y de k reutiliza esas similitudes (el umbral se aplica después de fusionar por RRF, así que el recorte es equivalente). Reporta: fuente correcta en el top-k y en el 1.er puesto, versión vigente correcta (SQL, debe dar 100 %), EX-01 correctos / sin sustento / falsos, similitud por pregunta, barrido de umbral 0,30 a 0,70 y de k 1 a 6. Con `--con-llm N` genera la respuesta de N preguntas repartidas por el set y mide citas válidas, palabras clave y latencia p50/p90.
+
+**Resultados medidos** (2026-12-12, `qwen2.5:3b-instruct` + `bge-m3`, CPU, base aislada con los 6 documentos válidos, k=3, umbral 0,45):
+
+| Métrica | Resultado |
+|---|---|
+| Fuente correcta en top-3 | 17/17 (100 %) |
+| Fuente correcta en 1.er puesto | 16/17 (94,1 %); EV-10 queda 2.º (la planilla gana con filas de "internación domiciliaria") |
+| Versión vigente correcta | 22/22 (100 %) |
+| EX-01 correctos (sin respuesta en el corpus) | 2/5 (las 2 lejanas); las 3 cercanas pasan el umbral (sim 0,51 a 0,56) |
+| EX-01 falsos (con fuente, quedan sin hallazgos) | 0 |
+| Recuperación (embedding + SQL) p50 / p90 | 67 / 70 ms |
+| Con LLM, las 17 con fuente (set completo, `--con-llm 22`) | Respuesta entregada con cita válida: 8/17 (47 %); SIN_INFORMACION falsos: 9/17 (53 %), 4 de ellos con la respuesta correcta pero sin ninguna cita (el modelo no cita); palabras clave en las entregadas 6/8 (75 %), sobre las 17: 10/17 (59 %); 3 citas inventadas (descartadas); latencia p50 5,3 s, p90 16,2 s (CPU) |
+| Con LLM, las 5 sin respuesta | 5/5 frenadas al final del flujo (2 sin hallazgos, 3 por respuesta sin cita válida); 0 respuestas sin sustento mostradas al operador |
+
+**Limitaciones del set:** 22 preguntas y un corpus de 6 documentos (27 fragmentos): los porcentajes tienen mucha varianza y no generalizan al corpus real. Las preguntas las redactó QA mirando los documentos. Solo módulo SIA. No cubre conocimiento aprobado (casos), EX-06 (sin versión vigente) ni el circular de afiliaciones (OCR diferido: las preguntas sobre alta de adherentes figuran como "sin respuesta"). La generación es no determinística (temperatura 0,1): en dos corridas completas de 22 las entregadas fueron 7 y 8 de 17 (la primera corrida: p50 9,2 s, p90 18,4 s), así que las cifras con LLM tienen ±1-2 preguntas. No se probó con el modelo de GPU. Para ver el texto generado (sintético) usar `--salida-json` con `--guardar-textos`.
 
 ## Casos de prueba
 | ID | Tipo | Caso | Esperado | Automatizado | MVP |
