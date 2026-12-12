@@ -1,4 +1,4 @@
-# 16 · Runbook de despliegue en el servidor (09/12)
+# 16 · Runbook de despliegue en el servidor
 
 Pasos exactos para dejar AIMA en un servidor Linux del que todavía no sabemos sus características. Todo lo que sigue **se ensayó el 2026-12-04 en la PC de desarrollo** (Windows 11 + Docker Desktop, T-20a), con los mismos archivos del repo. Lo único que no se pudo probar ahí es lo propio de Linux: la instalación de Docker, la GPU, `ufw` y el certificado público. Esas partes están marcadas **(sin ensayar)**.
 
