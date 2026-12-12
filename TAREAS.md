@@ -33,7 +33,7 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | T-26 | 3 | Set de evaluación RAG + script evaluar; calibrar umbrales | qa-pruebas | T-18 | eval.jsonl | HECHA |
 | T-27 | 3 | (Si hay tiempo) Tablero, visor de auditoría, clasificación por catálogo | backend-api + frontend-ux | T-21 | HU-09, HU-11, HU-14 | PENDIENTE |
 | T-28 | 4 | Capturas, logs con tokens/ms, captura de Ollama | devops + documentador-entrega | T-20 | sección 3 | HECHA |
-| T-29 | 4 | Checklist entrega, reflexión IA local, registro co-work, documento final | documentador-entrega | T-28 | docs/12 | PENDIENTE |
+| T-29 | 4 | Checklist entrega, reflexión IA local, registro co-work, documento final | documentador-entrega | T-28 | docs/12 | EN_CURSO |
 | T-30 | 4 | Verificación final: app viva, healthcheck, restart, video plan B | devops | T-29 | docs/12 | PENDIENTE |
 | T-31 | — | (Si hay tiempo) OCR de imágenes y PDF escaneados (ADR-011) | ia-rag | T-13 | — | DIFERIDA |
 

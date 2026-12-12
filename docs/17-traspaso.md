@@ -88,7 +88,7 @@ Para cambios de backend en el stack local: `docker compose --profile app up -d -
 
 ## 7. Próximas tareas (qué hacer y cómo)
 
-1. **T-29 · Documento final** (`documentador-entrega`): completar docs/12 (checklist de la rúbrica), reflexión sobre IA local (latencias medidas en docs/11, hallazgo RNF-06 en CPU), cierre de docs/14 y documento final de entrega. Actualizar README (tabla de URLs) con la URL real.
+1. **T-29 · Documento final:** hay un borrador completo en `docs/19-documento-final.md`; su lista final dice qué falta y quién lo aporta. Contexto: completar docs/12 (checklist de la rúbrica), reflexión sobre IA local (latencias medidas en docs/11, hallazgo RNF-06 en CPU), cierre de docs/14 y documento final de entrega. Actualizar README (tabla de URLs) con la URL real.
 2. **T-20 · Servidor:** seguir `docs/16-runbook-servidor.md` paso a paso (empieza con diagnóstico de hardware). Correr el humo y anotar la URL para el profesor.
 3. **T-30 · Verificación final:** app viva, `/api/v1/salud`, reinicio (`docker compose restart`) y video de plan B grabado desde la PC.
 

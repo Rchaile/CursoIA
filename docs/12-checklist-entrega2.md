@@ -2,10 +2,12 @@
 
 Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corrección · repo público con **commits progresivos** (un solo commit = desaprobado) · prohibido subir .zip · con confidencialidad: código sanitizado + **datos sintéticos**.
 
+**Documento final (borrador, T-29):** [`19-documento-final.md`](19-documento-final.md), con la lista de lo que falta al final.
+
 ## Primera página: tabla de acceso directo
 | Recurso | Estado | Dónde se obtiene |
 |---|---|---|
-| Repositorio GitHub público | ☐ | — |
+| Repositorio GitHub público | ☐ | <https://github.com/Rchaile/CursoIA>: al 2026-12-12 da 404 sin iniciar sesión; hay que hacerlo público |
 | Aplicación en vivo | ☐ | `11-despliegue.md` |
 | Swagger / logs / dashboard | ☐ | `/api/docs` (apagado por defecto: `API_DOCS_HABILITADA=true` solo para la captura, docs/11); opcional Grafana o endpoint `/salud` |
 | Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
@@ -45,7 +47,7 @@ Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organ
 Completar desde `14-registro-cowork.md` (herramienta, uso, evaluación crítica) + reflexión: qué hubiera tardado el triple sin IA y qué fallo grave tuvo que corregir la programadora.
 
 ## Sección 7 · IA local — borrador de respuestas
-1. **Sustitución de componentes.** En AIMA no hay llamadas a la nube: generación, embeddings y clasificación corren en Ollama. Analizar qué haría un diseño cloud típico (GPT-4o para generar, `text-embedding-3` para vectores) y el costo evitado (~7,7 M tokens de entrada y 1,3 M de salida al mes según la Primera Entrega).
+1. **Sustitución de componentes.** En AIMA no hay llamadas a la nube: generación y embeddings corren en Ollama (la clasificación está en el gateway, pero el flujo no la usa). Analizar qué haría un diseño cloud típico (GPT-4o para generar, `text-embedding-3` para vectores) y el costo evitado (~7,7 M tokens de entrada y 1,3 M de salida al mes según la Primera Entrega).
 2. **Aporte al negocio.** Datos de salud bajo Ley 25.326: operar sin internet convierte un proyecto inviable en viable; además costo marginal cero por consulta y repago del hardware estimado en < 45 días hábiles.
 3. **Transformación profesional.** Aprendizajes concretos medidos en el VPS: VRAM/RAM por modelo, cuantización Q4, efecto de `num_ctx` y `keep_alive`, latencia de carga en frío vs. en caliente, tokens/s en CPU vs. GPU.
 4. **Limitaciones.** Latencia real medida (p50/p90) frente a RNF-06; degradación de razonamiento de un 3B (6/17 respuestas con cita válida contra 16/16 y 17/17 del 7B, que en CPU tarda 4 veces más; `10-pruebas.md`); respuestas con cita real a un dato parecido (EV-19, EV-26), que obligan a que el operador lea la fuente; límite de contexto que obliga a k=3–4 fragmentos; concurrencia limitada (`OLLAMA_NUM_PARALLEL`). Mitigaciones: confianza determinística, validación de citas, timeout + modo manual.

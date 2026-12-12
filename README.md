@@ -10,7 +10,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 
 | Recurso | URL |
 |---|---|
-| Repositorio | https://github.com/... |
+| Repositorio | https://github.com/Rchaile/CursoIA |
 | Aplicación en vivo | https://... |
 | Swagger / OpenAPI | https://.../api/docs (solo con `API_DOCS_HABILITADA=true`) |
 | Video demo (opcional, ≤ 3 min) | https://... |
@@ -30,7 +30,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 | Backend + workers | Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic |
 | Base de datos | PostgreSQL 16 + pgvector (vectores) + tsvector (texto completo) |
 | IA local | Ollama: LLM 3B–8B cuantizado + embeddings `bge-m3` |
-| Anonimización | Reglas regex propias (DNI, CUIL, afiliado, matrícula, teléfono) + Presidio/spaCy (opcional) |
+| Anonimización | Reglas regex propias (DNI, CUIL, afiliado, matrícula, teléfono); sin NER en esta etapa (ADR-014) |
 | Extracción | pypdf (PDF con texto), CSV/TXT nativo. OCR (Tesseract) diferido (ADR-011, T-31): imágenes y PDF escaneados van a revisión manual (EX-09) |
 | Despliegue | Docker Compose en VPS Linux + reverse proxy HTTPS |
 
@@ -56,6 +56,7 @@ Etapa 1 (piloto): módulo **SIA – Sistema Asistencial**.
 | [docs/15-orquestacion.md](docs/15-orquestacion.md) | Orquestador + agentes especializados: roles, ciclo, formatos de brief y reporte |
 | [docs/16-runbook-servidor.md](docs/16-runbook-servidor.md) | Instalación en el servidor Linux paso a paso, probada en el ensayo local |
 | [docs/17-traspaso.md](docs/17-traspaso.md) | Traspaso: estado, reglas de trabajo y próximas tareas para retomar desde otra sesión de IA |
+| [docs/19-documento-final.md](docs/19-documento-final.md) | Documento de la Entrega 2 (borrador, T-29) |
 | [TAREAS.md](TAREAS.md) | Tablero de tareas que gestiona el orquestador |
 
 ## Desarrollo con agentes (Claude Code)

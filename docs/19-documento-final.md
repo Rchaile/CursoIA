@@ -1,0 +1,241 @@
+# AIMA · Asistente Inteligente para Mesa de Ayuda
+**Trabajo de Fin de Ciclo · Curso de IA para Programadores (UTN FRBA) · Entrega 2**
+
+> **Borrador (T-29).** Lo marcado con ⏳ falta completar: la lista está al final. Antes de entregar, quitar este aviso, los ⏳ y la lista.
+
+## Acceso directo
+| Recurso | Dónde |
+|---|---|
+| Repositorio | <https://github.com/Rchaile/CursoIA> |
+| Aplicación en vivo | ⏳ URL del servidor (T-20) |
+| Estado de la aplicación | ⏳ `https://DOMINIO/api/v1/salud` |
+| API (Swagger) | [Captura](evidencias/capturas/15-swagger.png). Apagada en el servidor por seguridad |
+| Registros con tiempos y tokens | [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl) |
+| Video de demostración | ⏳ (T-30) |
+
+El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, documento o normativa es real.
+
+## 1. Ficha técnica
+| | |
+|---|---|
+| Nombre | AIMA – Asistente Inteligente para Mesa de Ayuda |
+| Integrantes y roles | ⏳ de la Primera Entrega |
+| Organización | Obra Social Provincial ⏳ confirmar cómo nombrarla |
+| Dominio | Salud: mesa de ayuda interna, módulo SIA (Sistema Asistencial) |
+| Estado | Aplicación completa para el flujo central. Probada en la PC de desarrollo; ⏳ servidor |
+
+**Resumen.** La Mesa de Ayuda de una obra social provincial responde consultas de delegaciones, centros de atención y prestadores. La documentación está dispersa y cambia con el tiempo: un problema de agosto de 2025 se resuelve con la norma de esa fecha, no con la actual. AIMA es un asistente para el operador. Registra la consulta, oculta los datos personales, busca la documentación **vigente a la fecha del problema** y propone una respuesta que cita sus fuentes. El operador la usa, la corrige, resuelve a mano o deriva a Nivel 2. Las respuestas corregidas pueden aprobarse y alimentar sugerencias futuras, sin reentrenar el modelo. Todo corre en equipos propios con modelos locales, porque los datos de salud no pueden salir a la nube. El modelo solo redacta: permisos, vigencias, estados y validación de citas los decide el código. En la evaluación con 30 preguntas, la búsqueda encontró el documento correcto en las 17 que tenían respuesta, siempre en la versión vigente. Con el modelo de 7B, el sistema entregó una respuesta con cita válida en todas las preguntas con respuesta que llegó a procesar a tiempo. Quedan dos límites medidos: sin placa de video una sugerencia tarda unos 40 segundos, y a veces el modelo cita un dato parecido que no responde la pregunta. Por eso ninguna respuesta se envía sin que una persona la revise.
+
+### Objetivos de la Primera Entrega y qué se puede afirmar hoy
+| Indicador | Situación inicial | Meta | Hoy |
+|---|---|---|---|
+| Tiempo por consulta | 15 min | 3 min | Sin medir: requiere el piloto con operadores |
+| Derivación a Nivel 2 | 25 % | 5 % | Sin medir: requiere el piloto |
+| Sugerencia generada | — | ≤ 10 s en el 90 % | **No se cumple sin GPU**: unos 40 s de mediana (sección 7) |
+
+### Qué quedó hecho y qué no
+| Hecho | Fuera de esta entrega |
+|---|---|
+| Ingreso con cinco perfiles contra un simulador del login institucional | Integración con el login real |
+| Registro, sugerencia con citas, corrección, resolución manual, derivación y cierre | Clasificación automática de consultas: el gateway la soporta, pero el flujo no la usa |
+| Documentos con versiones, vigencias e indexación en segundo plano | OCR: los escaneos quedan "Para revisión" |
+| Aprobación de conocimiento con separación de funciones | Consultas similares en pantalla |
+| Anonimización de entrada y de salida | Tablero de indicadores y visor de auditoría (la auditoría se registra y se consulta por API) |
+
+## 2. Arquitectura y tecnología
+**Monolito modular** en FastAPI: cada módulo es dueño de sus tablas y los demás lo usan a través de su servicio. Las tareas largas van a un proceso aparte, y los modelos corren en Ollama detrás de un gateway propio. Se descartaron los microservicios, por exceso para un solo módulo y un equipo chico, y las plataformas RAG ya armadas, porque no manejan estados, vigencias ni aprobaciones.
+
+```mermaid
+flowchart LR
+  UI[React + TypeScript] -->|HTTPS| RP[Caddy]
+  subgraph Servidor con Docker Compose
+    RP --> API[Backend FastAPI<br/>seguridad · consultas · asistente<br/>anonimización · documentación<br/>conocimiento · auditoría]
+    API --> DB[(PostgreSQL 16<br/>+ pgvector)]
+    API --> GW[[Gateway de IA<br/>timeout + circuit breaker]] --> OL[Ollama<br/>LLM + bge-m3]
+    API --> LM[Login institucional<br/>simulado]
+    WK[Worker<br/>ingesta e indexación] --> DB
+    WK --> GW
+  end
+```
+
+**Qué decide el código y qué hace la IA**
+| Tema | Código y SQL | IA |
+|---|---|---|
+| Permisos y estados | Siempre | Nunca |
+| Vigencia | Filtro por fecha del problema, **antes** de ordenar por similitud | Nunca |
+| Anonimización | Reglas propias; si hay dudas, la salida no se libera | Nunca |
+| Búsqueda | Texto completo, umbral y orden | Vectores de la pregunta y los documentos |
+| Respuesta | Valida que cada cita exista y calcula la confianza | Redacta |
+
+**Pedido de una sugerencia**
+```mermaid
+sequenceDiagram
+  actor O as Operador
+  participant W as Interfaz
+  participant A as Backend
+  participant D as PostgreSQL
+  participant I as Ollama
+  O->>W: Registra consulta y fecha del problema
+  W->>A: POST /consultas
+  A->>A: Anonimiza el texto
+  A->>D: Guarda consulta y auditoría (misma transacción)
+  W->>A: POST /consultas/{id}/sugerencias
+  A->>I: Vector del texto anonimizado
+  A->>D: Busca solo versiones vigentes a esa fecha
+  alt Nada supera el umbral
+    A-->>W: "No encontré documentación" (EX-01)
+  else Hay fuentes
+    A->>I: Fuentes + texto anonimizado
+    alt IA caída o fuera de tiempo
+      A-->>W: Pendiente de sugerencia (EX-03)
+    else Responde
+      A->>A: Valida citas, calcula confianza, anonimiza la salida
+      A->>D: Guarda sugerencia, fuentes y auditoría
+      A-->>W: Respuesta con citas, vigencia y avisos
+    end
+  end
+  O->>W: Usa, corrige, resuelve a mano o deriva
+```
+
+| Componente | Tecnología | Por qué esta y no otra |
+|---|---|---|
+| Interfaz | React + TypeScript (Vite) | Bandejas por perfil y control fino de accesibilidad. Streamlit no lo permite |
+| Backend | Python 3.12 + FastAPI | Ecosistema de IA y documentos en un solo lenguaje, y OpenAPI automático. Con PHP haría falta un segundo entorno para la IA |
+| Base de datos | PostgreSQL 16 + pgvector | Vigencia, vectores y transacciones en la **misma consulta**. Pinecone es un servicio en la nube; FAISS y ChromaDB no dan esas garantías |
+| IA | Ollama, `qwen2.5` de 3B o 7B y `bge-m3` | Sin costo por uso y sin sacar datos de la red |
+| Orquestación de la IA | Código propio | Vigencia, anonimización y citas son reglas propias: LangChain sumaba dependencias sin resolverlas |
+| Cola de trabajos | Tabla en PostgreSQL | Evita operar Redis o RabbitMQ |
+| Despliegue | Docker Compose + Caddy | Mismo entorno en la PC y en el servidor, con HTTPS |
+
+**Sobre la caché:** no se guardan respuestas, porque cada una depende de la fecha y del texto. Sí se aprovechan el modelo precargado en memoria y la caché interna de PostgreSQL y de Ollama. Las decisiones de diseño están en [13-decisiones.md](13-decisiones.md) (ADR-001 a ADR-019).
+
+## 3. Evidencia de funcionamiento
+Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026, con datos sintéticos. El índice completo está en [evidencias/README.md](evidencias/README.md). ⏳ Repetir la URL, los tiempos y Ollama en el servidor.
+
+**1. Ingreso**
+![Pantalla de ingreso](evidencias/capturas/01-ingreso.png)
+
+**2. Nueva consulta.** El texto incluye un nombre y un DNI ficticios.
+![Nueva consulta](evidencias/capturas/04-nueva-consulta.png)
+
+**3. Sugerencia con cita, vigencia y anonimización.** El problema es del 10/08/2025: cita la versión 1 del manual y avisa que la actual es la 2.
+![Sugerencia con fuentes](evidencias/capturas/07-sugerencia-citas-vigencia.png)
+
+**4. La IA puede caerse; la mesa no.** Con Ollama desconectado a propósito, la consulta queda guardada y se puede resolver a mano.
+![IA no disponible](evidencias/capturas/11-ia-caida-ex03.png)
+
+**Registro real de un pedido** (campos seleccionados; los tres comparten `request_id`):
+```text
+ia.embeddings  bge-m3               tokens_in=31   tokens_out=0    216 ms     ok
+ia.generar     qwen2.5:7b-instruct  tokens_in=742  tokens_out=52   25.742 ms  ok
+POST /api/v1/consultas/{id}/sugerencias                            25.997 ms  200
+```
+
+**Pruebas automáticas:** 2.227 del backend, con PostgreSQL real e IA simulada (12/12/2026), y 616 de la interfaz, con revisión de accesibilidad (05/12/2026).
+
+### Evaluación de la IA
+Son 30 preguntas sobre 6 documentos: 17 con respuesta y 13 sin ella. El modelo de 7B se midió dos veces porque sus respuestas varían.
+
+| | 3B | 7B, primera | 7B, segunda |
+|---|---|---|---|
+| Respuestas entregadas con cita válida | 6 de 17 | 16 de 16 | 17 de 17 |
+| De ellas, con los datos esperados | 4 de 6 | 15 de 16 | 16 de 17 |
+| Citas inventadas (todas descartadas) | 12 | 0 | 0 |
+| Respuestas sin sustento mostradas | 1 de 13 | 2 de 13 | 1 de 11 |
+| Tiempo habitual (mediana) | 10 s | 40 s | 36 s |
+
+Los totales del 7B son menores porque 3 de las 60 preguntas superaron los 180 segundos. **El conjunto es chico:** sirve para comparar configuraciones, no para predecir el comportamiento con la documentación real. El detalle está en [10-pruebas.md](10-pruebas.md).
+
+## 4. Experiencia de usuario
+| Heurística de Nielsen | Cómo se aplica | Captura |
+|---|---|---|
+| 1. Visibilidad del estado | "Buscando en la documentación vigente al 05/05/2026…"; estados con texto e ícono | [06](evidencias/capturas/06-generando-sugerencia.png), [03](evidencias/capturas/03-bandeja.png) |
+| 2. Lenguaje del usuario | Fecha del problema, versión vigente, derivar a Nivel 2; sin códigos técnicos | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
+| 3. Control y libertad | Cancelar la generación sin perder la consulta; confirmar antes de registrar | [09](evidencias/capturas/09-dialogo-usar.png) |
+| 5. Prevención de errores | Campos obligatorios señalados uno por uno; fecha futura no permitida | [05](evidencias/capturas/05-nueva-consulta-validacion.png) |
+| 6. Reconocer antes que recordar | Consulta, respuesta y fuentes con su vigencia, juntas en una pantalla | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
+| 9. Recuperarse de errores | Cada aviso dice qué pasó y qué se puede hacer | [11](evidencias/capturas/11-ia-caida-ex03.png), [14](evidencias/capturas/14-login-caido-ex04.png) |
+
+**Accesibilidad.** El objetivo es WCAG 2.2 AA: contraste medido, uso completo con teclado, foco visible y avisos para lectores de pantalla.
+
+**Prueba con un usuario real.** ⏳ Perfil, tiempo por tarea, dudas y qué se corrigió (guía de 15 minutos en [10-pruebas.md](10-pruebas.md)).
+
+## 5. Seguridad
+| Riesgo | Referencia | Medida en el código | Dónde (`backend/app/`) |
+|---|---|---|---|
+| Instrucciones maliciosas en la consulta o en un documento | OWASP LLM01 | Los datos van delimitados y escapados; el modelo no tiene herramientas ni acceso a la base | `modules/asistente/prompt.py` |
+| Fuga de datos personales | OWASP LLM02, Ley 25.326 | Anonimización antes de la IA y sobre su respuesta; si la salida no es segura, no se muestra | `modules/anonimizacion/` |
+| Confiar en la salida del modelo | OWASP LLM05 | Las citas inventadas se borran, sin cita válida no hay respuesta y el texto se muestra sin HTML | `modules/asistente/prompt.py` |
+| Acceso indebido | OWASP API1 y API5 | Perfil exigido en cada operación; nadie aprueba lo que redactó | `modules/seguridad/deps.py`, `modules/conocimiento/service.py` |
+| Abuso de recursos y fuerza bruta | OWASP API2 y API4 | Límites de pedidos y de intentos de ingreso, tiempo máximo y circuit breaker | `core/ratelimit.py`, `gateway_ia/` |
+| Inyección SQL y XSS | OWASP A03 | Consultas parametrizadas y política de contenido estricta | `recuperador/pgvector.py`, `core/security_headers.py` |
+| Archivos maliciosos | OWASP A08 | Formatos permitidos, verificación del contenido y máximo de 20 MB | `modules/documentacion/service.py` |
+| Secretos expuestos | OWASP A05 | `.env` fuera del repositorio y búsqueda de secretos en cada commit | `.pre-commit-config.yaml` (raíz) |
+
+**Riesgo aceptado (ADR-018).** Los documentos institucionales se anonimizan, pero un dato mal escrito no frena su carga: traen muchos números de normas que parecen datos personales. El referente que los sube es responsable de que no incluyan datos de afiliados. La tabla completa está en [07-seguridad.md](07-seguridad.md).
+
+## 6. Trabajo con IA
+El desarrollo se organizó con un **orquestador y nueve agentes especializados** de Claude Code. Las tareas de código se especificaron, se delegaron y las revisaron agentes que no las habían escrito. La desarrolladora tomó las decisiones de producto y autorizó cada commit.
+
+| Herramienta | Uso | Evaluación crítica |
+|---|---|---|
+| Claude | Pasar el relevamiento a especificación y plan | Ordenó el trabajo, pero documentó archivos y funciones que nunca existieron |
+| Claude Code | Código, pruebas, revisión, despliegue y documentación | Rápido y con buena cobertura; los errores más serios los detectó la revisión independiente |
+| Otras (ChatGPT, Gemini, Copilot…) | ⏳ Completar o quitar | ⏳ |
+
+**Errores de la IA que se corrigieron**
+| Qué propuso | Por qué era grave | Cómo se resolvió |
+|---|---|---|
+| Un anonimizador que daba por seguro un texto con un DNI escrito con comas o en dos líneas | El dato llegaba al modelo y a la pantalla | Normalización previa y bloqueo ante la duda |
+| Guardar un texto inseguro que se había decidido no mostrar | Otra pantalla lo devolvía | Ese texto ya no se guarda (`bdb1672`) |
+| Una redirección después del ingreso que aceptaba direcciones externas | Permitía llevar al usuario a un sitio falso | Se valida la dirección final (`fca23ca`) |
+| Instrucciones que duplicaban las respuestas "con cita" de 6 a 12 | Las 12 eran solo referencias, sin texto | Se descartaron y se corrigió el control (`94486e5`) |
+| Concluir, con pocas preguntas, que la IA nunca respondía sin sustento | Con más preguntas apareció un caso | Se amplió la evaluación y se corrigió la afirmación (`68d25e6`) |
+
+La bitácora completa está en [14-registro-cowork.md](14-registro-cowork.md).
+
+**Reflexión personal.** ⏳ La escribe la desarrolladora. Preguntas de la cátedra: qué hubiera demorado el triple sin IA y qué fallo grave tuvo que corregir. Puntos de partida tomados del registro:
+- *Demorado el triple:* las más de 2.800 pruebas automáticas, la revisión de seguridad o el ensayo del despliegue.
+- *Decisión propia:* el anonimizador frenaba un documento institucional porque "ISO 9001-2015" parecía un número personal. La desarrolladora definió que la protección estricta va en la consulta y no en el documento.
+
+## 7. Reflexión sobre la IA local
+**1. Qué componentes de la nube se reemplazaron.** Un diseño habitual usaría un modelo comercial para redactar y otro servicio para los vectores. En AIMA las dos tareas corren en Ollama, en el mismo servidor. La Primera Entrega estimó unos 7,7 millones de tokens de entrada y 1,3 millones de salida por mes: con modelos locales no hay costo por uso, aunque sí de equipo, energía y mantenimiento.
+
+**2. Qué aporta al negocio.** Las consultas pueden traer diagnósticos y datos de afiliados, protegidos por la Ley 25.326. Que no salgan de la red es lo que hace viable el proyecto. Además, el servicio sigue funcionando sin internet y no depende de los precios de un proveedor.
+
+**3. Qué cambió en la forma de trabajar.** Elegir un modelo pasó a ser una decisión de ingeniería que se mide:
+- **Memoria:** el de 3B ocupa 2,4 GB y el de 7B, 5,5 GB, más 1,2 GB del modelo de vectores. Con 8 GB para Docker, el de 7B entra justo.
+- **Arranque en frío:** la primera respuesta tarda entre 40 y 97 segundos, así que un servicio precarga los modelos.
+- **Velocidad en CPU:** 7,9 tokens por segundo con 3B y 3,6 con 7B.
+- **Tamaño del pedido:** se usan 3 fragmentos en lugar de 4 y respuestas de hasta 120 tokens, porque cada uno suma espera.
+
+**4. Qué límites tiene y cómo se mitigan.**
+- **Velocidad:** no se cumple la meta de 10 segundos sin placa de video. El registro de consultas no espera a la IA y el operador siempre puede resolver a mano.
+- **Calidad:** el modelo de 3B no cita de forma confiable. Cambiar las instrucciones no alcanzó, y sí el modelo de 7B, a costa de cuadruplicar la espera.
+- **Respuestas convincentes y equivocadas:** ante "¿cuánto tiempo tengo para usar una autorización aprobada?", el de 7B contestó con el plazo que tiene Auditoría para responderla, citando un documento real y con 83 % de confianza. La validación de citas no puede detectarlo, así que la revisión humana es parte del diseño.
+- **Concurrencia:** en CPU, varias sugerencias a la vez se frenan entre sí. No se midió con varios operadores.
+
+**Evidencia del modelo en ejecución:** [`evidencias/ollama.txt`](evidencias/ollama.txt) y [`evidencias/verificar-ollama.txt`](evidencias/verificar-ollama.txt). ⏳ Captura de pantalla de `ollama ps`.
+
+## 8. Conclusión y próximos pasos
+AIMA muestra que se puede asistir a una mesa de ayuda de salud sin enviar datos a la nube, siempre que el modelo tenga un papel acotado. Lo que debe ser exacto lo resuelve el código; el modelo redacta y una persona decide.
+
+Próximos pasos:
+1. Piloto con operadores, para medir tiempo por consulta y derivaciones.
+2. Servidor con placa de video, para acercarse a los 10 segundos.
+3. Detectar respuestas que citan un dato real pero no contestan la pregunta.
+4. OCR, tablero de indicadores e integración con el login institucional.
+
+---
+## ⏳ Pendientes para cerrar este documento
+| Falta | Quién | Cuándo |
+|---|---|---|
+| Integrantes, roles y nombre de la organización (Primera Entrega) | Desarrolladora | Ahora |
+| Confirmar el formato pedido por la cátedra | Desarrolladora | Ahora |
+| Otras herramientas de IA usadas | Desarrolladora | Ahora |
+| Reflexión personal de la sección 6 | Desarrolladora | Ahora |
+| Repositorio público: hoy, sin iniciar sesión, la dirección da error 404 | Dueño de la cuenta de GitHub | Antes de entregar |
+| Prueba con un usuario real | Desarrolladora | Antes de entregar |
+| Captura de pantalla de `ollama ps` | Desarrolladora | Antes de entregar |
+| URL, tiempos y Ollama del servidor | T-20 | Al instalar |
+| Video | T-30 | Al final |
