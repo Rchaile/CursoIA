@@ -49,11 +49,13 @@ _TOKEN_CORCHETE = re.compile(
 )
 # Cualquier corchete con forma de referencia: uno o varios IDs F/C, sin límite de dígitos, separados por
 # coma, punto y coma, barra o "y" (`[F1]`, `[F1000]`, `[F1, F9]`, `[c2; F3]`). Cada ID se valida aparte.
-_ID_REF = r"[FC]\s*\d+"
+# También las que el modelo inventa con otra sigla de 1 o 2 letras pegada al número (`[V1]`, `[CF1]`): nunca
+# se enviaron, así que se eliminan y cuentan como inválidas. Un código como `[B-412]` no tiene esa forma.
+_ID_REF = r"(?:[FC]\s*\d+|[A-Z]{1,2}\d+)"
 _CORCHETE_REF = re.compile(
     r"\[\s*" + _ID_REF + r"(?:\s*(?:[,;/]|\by\b)\s*" + _ID_REF + r")*\s*\]", re.IGNORECASE
 )
-_ID_EN_CORCHETE = re.compile(r"([FC])\s*(\d+)", re.IGNORECASE)
+_ID_EN_CORCHETE = re.compile(r"([A-Z]{1,2})\s*(\d+)", re.IGNORECASE)
 # Cita ya validada y normalizada (lo único que queda en el texto limpio).
 _CITA = re.compile(r"\[[FC]\d+\]")
 # Corte de oración: signo final seguido de espacio, o salto de línea.
@@ -174,7 +176,9 @@ def validar_citas(texto: str, refs_enviadas: Sequence[str]) -> ResultadoCitas:
 
     limpio = _CORCHETE_REF.sub(reemplazo, texto)
     limpio = _ESPACIO_ANTES_PUNTUACION.sub(r"\1", _ESPACIOS_DOBLES.sub(" ", limpio)).strip()
-    sin_info = RESPUESTA_SIN_INFORMACION in texto.upper() or not validas
+    # Una respuesta que es solo referencias (`[F1] [F2]`) no dice nada: es EX-01, no una sugerencia.
+    sin_contenido = not any(c.isalnum() for c in _CITA.sub("", limpio))
+    sin_info = RESPUESTA_SIN_INFORMACION in texto.upper() or not validas or sin_contenido
     return ResultadoCitas(limpio, tuple(validas), total, invalidas, sin_info)
 
 

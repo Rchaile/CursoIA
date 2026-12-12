@@ -128,11 +128,12 @@ Reglas:
 <consulta_usuario>…texto anonimizado…</consulta_usuario>
 ```
 El idioma se fija en el mensaje de sistema (primera línea y regla 6): en la medición en CPU el `qwen2.5:3b-instruct` mezcló portugués. Prompt compacto: k=3 fuentes, sin texto de relleno.
+Prueba de prompt (2026-12-12, detalle en `docs/10-pruebas.md`): con el 3B, un recordatorio de citas al final del mensaje de usuario (variantes A, B y C) no mejoró las respuestas con cita y contenido: A hace que el modelo devuelva solo la lista de referencias, y B y C bajan de 6 a 3 de 17. Por eso la plantilla no cambió. Si se prueba otra variante, el ejemplo de formato no debe usar temas, códigos ni formularios del corpus.
 Antes de insertar texto en el prompt: eliminar cualquier secuencia `</fuente`, `</consulta_usuario`, etc. (escape de delimitadores) y truncar la consulta a `MAX_CHARS_CONSULTA` (2000).
 
 ## Validación de salida y confianza
-1. Extraer todo corchete con forma de referencia (`prompt.py`): uno o varios IDs `F`/`C`, sin tope de dígitos, separados por coma, punto y coma, barra o "y" (`[F1]`, `[F1000]`, `[F1, F9]`). Cada ID se valida por separado: los enviados se normalizan a `[F1] [F9]`; los que no existan en el payload se eliminan del texto y cada uno cuenta como **cita inválida** (baja la confianza).
-2. Si la respuesta es `SIN_INFORMACION` o no tiene ninguna cita válida → `sin_informacion=true` (EX-01).
+1. Extraer todo corchete con forma de referencia (`prompt.py`): uno o varios IDs `F`/`C`, sin tope de dígitos, separados por coma, punto y coma, barra o "y" (`[F1]`, `[F1000]`, `[F1, F9]`). Cada ID se valida por separado: los enviados se normalizan a `[F1] [F9]`; los que no existan en el payload se eliminan del texto y cada uno cuenta como **cita inválida** (baja la confianza). Lo mismo con las que el modelo inventa con otra sigla de 1 o 2 letras pegada al número (`[V1]`, `[CF1]`, vistas en T-26); un código como `[B-412]` no tiene esa forma y se conserva.
+2. Si la respuesta es `SIN_INFORMACION`, no tiene ninguna cita válida o es **solo referencias sin contenido** (`[F1] [F2]`) → `sin_informacion=true` (EX-01).
 3. **Confianza** (determinística, nunca preguntada al modelo):
    `confianza = 0.5·sim_max + 0.3·cobertura_citas + 0.2·(1 − citas_invalidas/total_citas)`
    donde `cobertura_citas` = oraciones con cita / oraciones totales.

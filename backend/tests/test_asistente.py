@@ -920,6 +920,25 @@ def test_http_post_y_detalle_con_sugerencias(conn, sesion, mundo, monkeypatch, c
     _sin_sensibles(r1.text, r2.text, r3.text, caplog.text)
 
 
+@pytest.mark.parametrize("texto", ["[F1] [F2]", "[F1, F2].", " [F1]\n[F2] ; ", "- [F1]"])
+def test_respuesta_de_solo_referencias_es_sin_informacion(texto: str):
+    """T-26: una respuesta sin contenido no es una sugerencia, aunque las citas existan."""
+    assert P.validar_citas(texto, ["F1", "F2"]).sin_informacion
+
+
+def test_referencias_inventadas_con_otra_sigla_se_eliminan_y_cuentan():
+    """T-26: el modelo inventó `[V1]` y `[CF1]`; no se enviaron, así que no pueden quedar en el texto."""
+    r = P.validar_citas("Adjuntá F-60 [F1] [V1]. Son 45 días [CF1].", ["F1"])
+    assert r.texto == "Adjuntá F-60 [F1]. Son 45 días."
+    assert (r.validas, r.total, r.invalidas, r.sin_informacion) == (("F1",), 3, 2, False)
+
+
+def test_codigos_entre_corchetes_que_no_son_referencias_se_conservan():
+    texto = "El error [B-412] se resuelve en [paso 2] con [F-60] [F1]."
+    r = P.validar_citas(texto, ["F1"])
+    assert r.texto == texto and (r.total, r.invalidas) == (1, 0)
+
+
 def test_validar_citas_compuestas_y_sin_tope_de_digitos():
     r = P.validar_citas("Adjuntá F-60 [F1, F9]. Ver [F1000] y [c2 y F1].", ["F1", "C2"])
     assert r.texto == "Adjuntá F-60 [F1]. Ver y [C2] [F1]."

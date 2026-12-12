@@ -46,9 +46,9 @@ def _resultados() -> list[ResultadoPregunta]:
 # ---------------------------------------------------------------------------- formato de eval.jsonl
 def test_eval_jsonl_tiene_formato_valido() -> None:
     preguntas = ev.cargar_set(EVAL)
-    assert 18 <= len(preguntas) <= 26
+    assert 18 <= len(preguntas) <= 32
     assert len({p.id for p in preguntas}) == len(preguntas)
-    assert 4 <= sum(p.sin_respuesta for p in preguntas) <= 5
+    assert 4 <= sum(p.sin_respuesta for p in preguntas) <= 13
     assert {p.tipo for p in preguntas} >= {
         "vigencia",
         "unica",

@@ -24,7 +24,7 @@ Usuarios del login mock (contraseña única de demo en `.env`, no en el repo):
 | auditor1 | AUDITOR |
 
 ## Set de evaluación del RAG (`eval.jsonl`)
-22 preguntas en `data/sinteticos/eval.jsonl` (T-26): `{id, modulo, tipo, pregunta, fecha_problema, fuente_esperada {documento, version} | null, palabras_clave_respuesta}`. `tipo`: `vigencia` (9: la misma pregunta con dos fechas, manual v1/v2 y normativa v1/v2), `unica` (8: guía de errores, planilla, manual y normativa), `sin_respuesta_cercano` (3) y `sin_respuesta_lejano` (2), estas con `fuente_esperada: null` (se espera EX-01). `palabras_clave_respuesta`: cada elemento debe aparecer en la respuesta (sin tildes ni mayúsculas); `a|b` admite alternativas.
+30 preguntas en `data/sinteticos/eval.jsonl` (T-26; EV-23 a EV-30 se agregaron el 2026-12-12 como `sin_respuesta_cercano` para medir el prompt): `{id, modulo, tipo, pregunta, fecha_problema, fuente_esperada {documento, version} | null, palabras_clave_respuesta}`. `tipo`: `vigencia` (9: la misma pregunta con dos fechas, manual v1/v2 y normativa v1/v2), `unica` (8: guía de errores, planilla, manual y normativa), `sin_respuesta_cercano` (11) y `sin_respuesta_lejano` (2), estas con `fuente_esperada: null` (se espera EX-01). `palabras_clave_respuesta`: cada elemento debe aparecer en la respuesta (sin tildes ni mayúsculas); `a|b` admite alternativas.
 
 **Cómo correrlo** (base con los documentos sintéticos válidos ya indexados: manual v1/v2, normativa v1/v2, guía y planilla; Ollama disponible para embeddings):
 ```bash
@@ -44,6 +44,17 @@ Usa el recuperador, el prompt y la validación de citas reales de la app. Es de 
 | Recuperación (embedding + SQL) p50 / p90 | 67 / 70 ms |
 | Con LLM, las 17 con fuente (set completo, `--con-llm 22`) | Respuesta entregada con cita válida: 8/17 (47 %); SIN_INFORMACION falsos: 9/17 (53 %), 4 de ellos con la respuesta correcta pero sin ninguna cita (el modelo no cita); palabras clave en las entregadas 6/8 (75 %), sobre las 17: 10/17 (59 %); 3 citas inventadas (descartadas); latencia p50 5,3 s, p90 16,2 s (CPU) |
 | Con LLM, las 5 sin respuesta | 5/5 frenadas al final del flujo (2 sin hallazgos, 3 por respuesta sin cita válida); 0 respuestas sin sustento mostradas al operador |
+
+**Prueba de prompt para citar mejor (2026-12-12, set de 30, `--con-llm 30`, `qwen2.5:3b-instruct`, CPU, base aislada, k=3, umbral 0,45).** Se agregaron 8 preguntas "sin respuesta cercana" (EV-23 a EV-30; se verificó contra los 6 documentos que la respuesta no está) y se midió la línea de base y 3 variantes de prompt. "Sin sustento" = respuesta mostrada al operador para una pregunta sin respuesta en el corpus.
+
+| Prompt | Entregadas con cita /17 | Palabras clave en las entregadas | Sin sustento mostradas /13 | p50 / p90 |
+|---|---|---|---|---|
+| Línea de base (el vigente) | 6 | 5/6 | 1 (EV-19) | 3,4 / 11,7 s |
+| A: recordatorio final con la lista `[F1] [F2] [F3]` | 12 | **0/12** (el modelo copia la lista: la respuesta es solo `[F1] [F2]`) | 0 | 2,5 / 9,6 s |
+| B: recordatorio final con "Referencias disponibles: F1, F2, F3" + oraciones completas | 3 | 2/3 (17 citas inventadas) | 0 | 5,1 / 13,0 s |
+| C: ejemplo de formato en la regla 2 + recordatorio con la lista entre paréntesis | 3 | 3/3 | 0 | 11,5 / 19,1 s |
+
+Conclusión: ninguna variante entrega más respuestas con cita **y contenido** que la línea de base; A "gana" en cita válida pero son respuestas vacías (solo referencias), que la validación de ese momento aceptaba (corregido el 2026-12-12: una respuesta de solo referencias es EX-01, y las referencias inventadas como `[V1]` o `[CF1]` se eliminan y bajan la confianza). Se dejó el prompt como estaba. Las cifras con LLM varían ±1-2 preguntas entre corridas (la línea de base dio 6 ahora y 7-8 en las corridas del set de 22). Pendiente: probar un modelo más grande (`llama3.1:8b`) y evaluar si `validar_citas` debería exigir texto además de referencias (hoy `[F1] [F2]` solo se entrega).
 
 **Limitaciones del set:** 22 preguntas y un corpus de 6 documentos (27 fragmentos): los porcentajes tienen mucha varianza y no generalizan al corpus real. Las preguntas las redactó QA mirando los documentos. Solo módulo SIA. No cubre conocimiento aprobado (casos), EX-06 (sin versión vigente) ni el circular de afiliaciones (OCR diferido: las preguntas sobre alta de adherentes figuran como "sin respuesta"). La generación es no determinística (temperatura 0,1): en dos corridas completas de 22 las entregadas fueron 7 y 8 de 17 (la primera corrida: p50 9,2 s, p90 18,4 s), así que las cifras con LLM tienen ±1-2 preguntas. No se probó con el modelo de GPU. Para ver el texto generado (sintético) usar `--salida-json` con `--guardar-textos`.
 
