@@ -3,10 +3,10 @@
 ## Modelos
 | Uso | Modelo (VPS sin GPU) | Modelo (con GPU 16–24 GB) | Parámetro |
 |---|---|---|---|
-| Generación | `qwen2.5:3b-instruct` (Q4) | `llama3.1:8b` / `qwen2.5:14b` (Q4_K_M) | `IA_MODELO_LLM` |
+| Generación | `qwen2.5:3b-instruct` (Q4); `qwen2.5:7b-instruct` en la PC de desarrollo (ADR-019) | `llama3.1:8b` / `qwen2.5:14b` (Q4_K_M) | `IA_MODELO_LLM` |
 | Embeddings | `bge-m3` (1024 dim) | `bge-m3` | `IA_MODELO_EMB` |
 | Clasificación | mismo LLM, `temperature=0`, salida JSON | mismo | — |
-Antes de fijar el modelo: correr el **set de evaluación** (`data/sinteticos/eval.jsonl`, ~20 preguntas con respuesta y fuente esperadas) y registrar acierto de fuente y latencia en `14-registro-cowork.md`.
+Antes de fijar el modelo: correr el **set de evaluación** (`data/sinteticos/eval.jsonl`, 30 preguntas con fuente esperada) y registrar los resultados en `10-pruebas.md`. Comparación 3B / 7B del 2026-12-12: 6/17 contra 16/16 y 17/17 respuestas entregadas con cita válida; p50 de 10 s contra 36-40 s.
 
 ## Pipeline de ingesta (worker, asíncrono)
 1. Referente sube archivo → se guarda en `ARCHIVOS_DIR/{documento_id}/{version_id}.{ext}`, se calcula SHA-256 (duplicado → rechazo), versión `CARGADA`, se encola `INGESTA_DOCUMENTO` **en la misma transacción**.

@@ -125,6 +125,14 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Riesgo aceptado por la desarrolladora:** un dato personal mal formateado en un documento institucional (p. ej. "DNI 30,111,222", que la red solo marca como sospecha) puede quedar sin reemplazar e indexarse, y llegar así a fragmentos, embeddings y prompts. Mitigación: la documentación es institucional, la carga un REFERENTE responsable de no subir datos de afiliados, y el valor nunca va a logs ni a auditoría (test `test_adr018_dni_mal_formateado_en_documento_se_indexa_sin_valor_en_log_ni_auditoria`).
 - **Consecuencias:** sin endpoint de reproceso: una versión que ya quedó en `PARA_REVISION` no se re-ingesta sola (ver docs/06).
 
+## ADR-019 · `qwen2.5:7b-instruct` en la PC de desarrollo y la demo
+- **Fecha:** 2026-12-12 (aprobada por la desarrolladora). Complementa ADR-003.
+- **Contexto:** en la evaluación (T-26) el 3B entregó con cita válida 6 de 17 preguntas con respuesta: no cita de forma confiable, y sin cita la respuesta baja a EX-01. Tres variantes de prompt no lo mejoraron.
+- **Decisión:** usar `qwen2.5:7b-instruct` con `IA_TIMEOUT_S=120` en el `.env` de la PC de desarrollo. El valor por defecto del repo (`.env.example`, `config.py`, compose) **sigue siendo el 3B con 8,5 s**. En el servidor se decide al medir su hardware.
+- **Evidencia:** con el 7B, 16/16 y 17/17 con cita válida y 0 citas inventadas (`docs/10-pruebas.md`).
+- **Consecuencias:** p50 de 36-40 s en CPU, muy por encima de los 10 s de RNF-06; alguna pregunta puede superar los 120 s y quedar en EX-03 (se vuelve a pedir). Ollama usa ~6,2 GB de los 7,7 GB de Docker. El circuit breaker tarda más en abrirse (3 timeouts = 6 minutos).
+- **Riesgo que sigue abierto:** respuestas con cita real a un dato parecido pero que no responde la pregunta (EV-19, EV-26), sin avisos. Mitigación: la sugerencia nunca se envía sola; el operador revisa la fuente.
+
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).
 - Contrato real de la API del login.

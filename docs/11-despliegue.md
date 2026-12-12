@@ -88,6 +88,8 @@ Windows 11 + Docker Desktop (WSL2: 16 CPU, 8 GB para Docker, sin GPU), Ollama 0.
 | Ingesta del Manual SIA v1 + v2 (PDF de 2 páginas cada uno) hasta INDEXADA | 12 s |
 La medición del 2026-12-03 en la misma PC había sugerido `IA_TIMEOUT_S≈44` (estimación de ~33 s); la diferencia viene de la velocidad de lectura de prompt medida en cada corrida. Las sugerencias reales quedaron en la mitad del timeout elegido. **Actualización 2026-12-05:** con más documentos indexados (Manual SIA v1/v2, Normativa v1 y Autorizaciones, 13 fragmentos) el prompt crece y las sugerencias del humo tardaron ~23 s, al límite del timeout: en el `.env` local se subió a **`IA_TIMEOUT_S=35`**. En el servidor medir con el corpus completo de la demo ya cargado, no con un solo documento. En CPU, RNF-06 (≤ 10 s) se cumple solo a veces: queda como hallazgo de la reflexión sobre IA local (ADR-003).
 
+**Actualización 2026-12-12 (ADR-019):** la PC pasó a `qwen2.5:7b-instruct` con `IA_TIMEOUT_S=120`. Precarga en frío: 96,5 s. `infra/humo.py`: HUMO OK dos veces, sugerencias de 70,2 s (la primera tras el cambio) y 17,1 s (mismo prompt, con caché); 753 tokens de entrada y 52 de salida. Ollama: ~6,2 GB en uso.
+
 Problemas encontrados en el ensayo y cómo se resolvieron:
 - El puerto 80 del host lo usa IIS/HTTP.sys en Windows (y está en el rango excluido): se parametrizaron los puertos de Caddy (`PROXY_HTTP_PUERTO`/`PROXY_HTTPS_PUERTO`).
 - Primera sugerencia en frío → EX-03: servicio `ia-precarga` (ver "Notas de despliegue").

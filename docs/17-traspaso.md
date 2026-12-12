@@ -52,9 +52,9 @@ Tests al 2026-12-05: backend **2196 passed** (con Postgres temporal), frontend *
 
 ## 5. Entorno local de la desarrolladora
 
-- **Stack:** proyecto compose `aima` (`aima-db-1`, `aima-ollama-1` con `bge-m3` y `qwen2.5:3b-instruct`, más el perfil `app`: login-mock, backend, worker, proxy Caddy, `ia-precarga`). Hay que tener **Docker Desktop abierto**.
+- **Stack:** proyecto compose `aima` (`aima-db-1`, `aima-ollama-1` con `bge-m3`, `qwen2.5:7b-instruct` (en uso) y `qwen2.5:3b-instruct`, más el perfil `app`: login-mock, backend, worker, proxy Caddy, `ia-precarga`). Hay que tener **Docker Desktop abierto**.
 - **URL local:** `https://localhost` (certificado interno de Caddy; aceptarlo en el navegador). El puerto 80 lo ocupa IIS de Windows, por eso en su `.env` `PROXY_HTTP_PUERTO=8080`.
-- **`IA_TIMEOUT_S=35`** en su `.env` local (en CPU las sugerencias tardan ~20 s con el corpus actual). En el servidor se mide de nuevo (runbook 4.3).
+- **`IA_MODELO_LLM=qwen2.5:7b-instruct` e `IA_TIMEOUT_S=120`** en su `.env` local (ADR-019; en CPU las sugerencias tardan ~40 s y algunas más de un minuto). Para volver al 3B: `qwen2.5:3b-instruct` y `35`, y recrear `backend`, `worker` e `ia-precarga`. En el servidor se mide de nuevo (runbook 4.3).
 - **Usuarios de prueba:** `operador1`, `supervisor1`, `referente1`, `auditor1`, `admin1`; la contraseña es `LOGIN_MOCK_PASSWORD` del `.env` (no copiarla en docs ni en el chat).
 - **Datos cargados en `aima-db-1`:** Manual SIA v1/v2, Normativa Internación v1 y "Autorizaciones" indexados, y consultas sintéticas de prueba. **Los tests nunca usan `aima-db-1`**: usan un contenedor temporal.
 - Node local 18.15 (el proyecto pide ≥ 20; funciona, pero conviene actualizar).

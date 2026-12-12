@@ -54,9 +54,24 @@ Usa el recuperador, el prompt y la validación de citas reales de la app. Es de 
 | B: recordatorio final con "Referencias disponibles: F1, F2, F3" + oraciones completas | 3 | 2/3 (17 citas inventadas) | 0 | 5,1 / 13,0 s |
 | C: ejemplo de formato en la regla 2 + recordatorio con la lista entre paréntesis | 3 | 3/3 | 0 | 11,5 / 19,1 s |
 
-Conclusión: ninguna variante entrega más respuestas con cita **y contenido** que la línea de base; A "gana" en cita válida pero son respuestas vacías (solo referencias), que la validación de ese momento aceptaba (corregido el 2026-12-12: una respuesta de solo referencias es EX-01, y las referencias inventadas como `[V1]` o `[CF1]` se eliminan y bajan la confianza). Se dejó el prompt como estaba. Las cifras con LLM varían ±1-2 preguntas entre corridas (la línea de base dio 6 ahora y 7-8 en las corridas del set de 22). Pendiente: probar un modelo más grande (`llama3.1:8b`) y evaluar si `validar_citas` debería exigir texto además de referencias (hoy `[F1] [F2]` solo se entrega).
+Conclusión: ninguna variante entrega más respuestas con cita **y contenido** que la línea de base; A "gana" en cita válida pero son respuestas vacías (solo referencias), que la validación de ese momento aceptaba (corregido el 2026-12-12: una respuesta de solo referencias es EX-01, y las referencias inventadas como `[V1]` o `[CF1]` se eliminan y bajan la confianza). Se dejó el prompt como estaba. Las cifras con LLM varían ±1-2 preguntas entre corridas (la línea de base dio 6 ahora y 7-8 en las corridas del set de 22). El paso siguiente fue probar un modelo más grande (abajo).
 
-**Limitaciones del set:** 22 preguntas y un corpus de 6 documentos (27 fragmentos): los porcentajes tienen mucha varianza y no generalizan al corpus real. Las preguntas las redactó QA mirando los documentos. Solo módulo SIA. No cubre conocimiento aprobado (casos), EX-06 (sin versión vigente) ni el circular de afiliaciones (OCR diferido: las preguntas sobre alta de adherentes figuran como "sin respuesta"). La generación es no determinística (temperatura 0,1): en dos corridas completas de 22 las entregadas fueron 7 y 8 de 17 (la primera corrida: p50 9,2 s, p90 18,4 s), así que las cifras con LLM tienen ±1-2 preguntas. No se probó con el modelo de GPU. Para ver el texto generado (sintético) usar `--salida-json` con `--guardar-textos`.
+**Comparación de modelos (2026-12-12, set de 30, mismo prompt, k=3, umbral 0,45, CPU, base aislada, timeout de medición 180 s, `validar_citas` ya corregido).**
+
+| | `qwen2.5:3b-instruct` | `qwen2.5:7b-instruct`, corrida 1 | `qwen2.5:7b-instruct`, corrida 2 |
+|---|---|---|---|
+| Con fuente: entregadas con cita válida | 6/17 | 16/16 | 17/17 |
+| Palabras clave en las entregadas | 4/6 | 15/16 (falla EV-11) | 16/17 (falla EV-11) |
+| Citas inventadas | 12 | 0 | 0 |
+| Sin respuesta en el corpus: respuestas sin sustento mostradas | 1/13 (EV-19, con aviso `BAJA_CONFIANZA`) | 2/13 (EV-19 y EV-26, sin avisos) | 1/11 (EV-26, sin avisos) |
+| Sin generar por timeout de 180 s | 0 | 1 (EV-01) | 2 (EV-27, EV-28) |
+| Latencia p50 / p90 / máx. (solo las generadas) | 10,2 / 19,6 / 29 s | 39,6 / 73,5 / 108 s | 35,7 / 105,7 / 170 s |
+
+- **Conclusión:** el 7B resuelve la falta de citas y el 3B no; se adopta en la PC de desarrollo (ADR-019). Con `IA_TIMEOUT_S=120` habrían terminado en EX-03 4 de las 60 preguntas (las 3 de arriba y la de 170 s).
+- **Riesgo que sigue:** con el 7B, una pregunta cercana sin respuesta puede recibir un dato parecido con confianza alta y sin avisos. EV-26 confundió el plazo de auditoría para responder una autorización con el plazo para usarla (confianza 0,83 y 0,68); EV-19 dio el tope de internación domiciliaria (0,75). La cita existe, así que la validación no lo detecta: el operador tiene que leer la fuente.
+- **Salvedad:** en la primera corrida del 7B el 3B también estaba cargado en Ollama; parte de la latencia puede venir de la memoria justa (8 GB para Docker).
+
+**Limitaciones del set:** 30 preguntas (22 en la primera medición) y un corpus de 6 documentos (27 fragmentos): los porcentajes tienen mucha varianza y no generalizan al corpus real. Las preguntas las redactó QA mirando los documentos. Solo módulo SIA. No cubre conocimiento aprobado (casos), EX-06 (sin versión vigente) ni el circular de afiliaciones (OCR diferido: las preguntas sobre alta de adherentes figuran como "sin respuesta"). La generación es no determinística (temperatura 0,1): en dos corridas completas de 22 las entregadas fueron 7 y 8 de 17 (la primera corrida: p50 9,2 s, p90 18,4 s), así que las cifras con LLM tienen ±1-2 preguntas. No se probó con GPU. Para ver el texto generado (sintético) usar `--salida-json` con `--guardar-textos`.
 
 ## Casos de prueba
 | ID | Tipo | Caso | Esperado | Automatizado | MVP |

@@ -113,7 +113,9 @@ sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart doc
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile app up -d --build
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml exec ollama ollama ps   # PROCESSOR = "100% GPU"
 ```
-Con GPU, dejar primero `IA_MODELO_LLM=qwen2.5:3b-instruct` (es el que probamos con la app). Pasar a `llama3.1:8b` solo si, después de cambiarlo en `.env` y de `docker compose up -d ollama-init backend worker ia-precarga`, el humo (sección 6) sigue pasando.
+**Modelo recomendado (ADR-019):** `qwen2.5:7b-instruct` si la medición del servidor lo permite (pide ~5,5 GB para el LLM más ~1,2 GB de `bge-m3`): cita la fuente de forma confiable y el 3B no. Cambiar el modelo obliga a medir de nuevo `IA_TIMEOUT_S`.
+
+Con GPU, empezar con `IA_MODELO_LLM=qwen2.5:7b-instruct` (es el que probamos con la app; sin medir en GPU). Pasar a `llama3.1:8b` solo si, después de cambiarlo en `.env` y de `docker compose up -d ollama-init backend worker ia-precarga`, el humo (sección 6) sigue pasando.
 
 `backend` y `worker` dependen solo de `db`: si Ollama no está, la app arranca igual (principio 6). `/api/v1/salud` informa `degradado` con `ia: error`, las sugerencias quedan en `PENDIENTE_SUGERENCIA` (EX-03) y la ingesta se reintenta con backoff hasta que vuelva la IA (probado en T-20a). `ia-precarga` sí espera a que `ollama-init` termine bien.
 
