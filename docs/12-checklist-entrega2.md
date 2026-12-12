@@ -16,7 +16,7 @@ Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y document
 |---|---|---|
 | App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: pantallas 0, 1, 2, 3 (detalle, sugerencia, resolución y edición), 5, 6 y 7 (T-10, T-14, T-19, T-22, T-24), identidad visual con el logo. Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Tablero y visor de auditoría (T-27, opcional), despliegue en el servidor con HTTPS (T-20; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
 | Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-018 | Diagramas finales y UML de secuencia en el documento (T-29) |
-| UX/UI | Pantallas 0 a 3, 5, 6 y 7 con accesibilidad verificada por axe, mensajes en lenguaje del dominio, identidad visual con contraste AA medido (docs/08) | Capturas de 5+ heurísticas y prueba con usuario real |
+| UX/UI | Pantallas 0 a 3, 5, 6 y 7 con accesibilidad verificada por axe, mensajes en lenguaje del dominio, identidad visual con contraste AA medido (docs/08) | Capturas de 6 heurísticas listas (T-28, docs/08); falta la prueba con usuario real |
 | Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el servidor con N≥10 (en la PC, T-20a: N=10, frío 40,6 s, p95 en caliente 9,6 s, sugerencias reales de 8 a 14 s con k=3; docs/11); captura de Ollama (T-28, T-29) |
 | OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Capturas de evidencia (T-28). Rate limit, cabeceras, neutralización de tokens de control y pruebas XSS/SQLi/prompt injection ya hechos (T-25) |
 
@@ -34,11 +34,12 @@ Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organ
 \* Capa de caché: explicar que no se usa caché de respuestas (cada consulta depende de fecha y texto); sí `keep_alive` del modelo en Ollama, `shared_buffers` de PostgreSQL y caché HTTP de estáticos.
 
 ## Sección 3 · Evidencia empírica
-- [ ] Captura 1: Login.
-- [ ] Captura 2: Nueva consulta / flujo central.
-- [ ] Captura 3: Sugerencia con citas, vigencia y anonimización.
-- [ ] Extra: bandeja de aprobación, documento "Para revisión", caso EX-03.
-- [ ] Logs reales: request 200 con ms + `ia.generar` con tokens.
+Índice completo en [`evidencias/README.md`](evidencias/README.md) (T-28, PC de desarrollo, 2026-12-12). Repetir en el servidor la URL, los tiempos y Ollama (T-20).
+- [x] Captura 1: Login (`01`, `02`).
+- [x] Captura 2: Nueva consulta / flujo central (`04`, `05`, `06`, `06b`).
+- [x] Captura 3: Sugerencia con citas, vigencia y anonimización (`07`, `08`).
+- [x] Extra: bandeja de aprobación (`13`, `13b`), documento "Para revisión" (`12`), EX-01 (`08b`), EX-03 (`11`), EX-04 (`14`).
+- [x] Logs reales: request 200 con ms + `ia.generar` con tokens (`evidencias/logs-sugerencias.jsonl`; sugerencias de 26 a 101 s con el 7B en CPU).
 
 ## Sección 6 · Registro de co-work
 Completar desde `14-registro-cowork.md` (herramienta, uso, evaluación crítica) + reflexión: qué hubiera tardado el triple sin IA y qué fallo grave tuvo que corregir la programadora.

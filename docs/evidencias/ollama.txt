@@ -1,0 +1,7 @@
+NAME                   ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen2.5:7b-instruct    845dbda0ea48    5.5 GB    100% CPU     4096       llamacpp    27 minutes from now
+bge-m3:latest          790764642607    1.2 GB    100% CPU     4096       llamacpp    27 minutes from now
+NAME                   ID              SIZE      MODIFIED
+qwen2.5:7b-instruct    845dbda0ea48    4.7 GB    4 hours ago
+qwen2.5:3b-instruct    357c53fb659c    1.9 GB    9 days ago
+bge-m3:latest          790764642607    1.2 GB    9 days ago

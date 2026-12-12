@@ -9,17 +9,18 @@
 - Todo se prepara y ensaya **en la PC** de la desarrolladora (Windows 11 + Docker Desktop). Evidencias y video también salen de la PC.
 - El **servidor Linux** (características desconocidas) se instala con `docs/16-runbook-servidor.md`.
 
-**Ruta crítica restante:** T-28 (evidencias) → T-29 (documento final) → T-20 (servidor) → T-30 (verificación final). T-27 (tablero, visor de auditoría) y T-31 (OCR) son **opcionales** y pueden quedar como trabajo futuro.
+**Ruta crítica restante:** T-29 (documento final) → T-20 (servidor) → T-30 (verificación final). T-27 (tablero, visor de auditoría) y T-31 (OCR) son **opcionales** y pueden quedar como trabajo futuro.
 
 La desarrolladora tiene **tokens semanales limitados**: priorizar la ruta crítica, delegar con modelos económicos (Sonnet) cuando alcance, una sola pasada de verificación por tarea, y hacer uno mismo los cambios chicos de docs.
 
 ## 2. Estado (qué está hecho)
 
-`TAREAS.md` es la fuente de verdad. Al 2026-12-12 están **HECHAS**: T-01 a T-19, T-21 a T-26, más:
+`TAREAS.md` es la fuente de verdad. Al 2026-12-12 están **HECHAS**: T-01 a T-19, T-21 a T-26 y T-28, más:
 - **T-20a** (ensayo de despliegue local, commit `501e346`): stack completo con Ollama real, `infra/humo.py`, runbook `docs/16`.
 - **Ajustes de prueba** (commit `7e1a348`): editar consulta (`PATCH /consultas/{id}`), re-pedir sugerencia en `EN_ANALISIS`, ingesta de documentos no bloqueante (ADR-018).
 - **Identidad visual** (commit `c962b29`): logo en `frontend/src/assets/`, paleta en variables CSS, favicon; insignias de estado con el esquema original.
 - **Evaluación del RAG** (T-26, commits `28771fd`, `94486e5` y `68d25e6`): 30 preguntas, `python -m app.scripts.evaluar`, umbral 0,45 y k=3 confirmados, modelo de 7B en la PC (ADR-019). Resultados y riesgo abierto en `docs/10-pruebas.md`.
+- **Evidencias** (T-28): `docs/evidencias/` (18 capturas, logs y Ollama de la PC). Los documentos de la demo se cargan con `python infra/cargar_demo.py`.
 
 Pantallas implementadas: 0 (ingreso), 1 (bandeja), 2 (nueva consulta), 3 (detalle + sugerencia + resolución + edición), 5 (confirmaciones), 6 (bandeja de aprobación de conocimiento), 7 (documentos). Pendiente opcional: tablero/indicadores y visor de auditoría (T-27). Como referencia visual para un tablero, la desarrolladora aportó un prototipo con datos ficticios (paleta `#092d59 / #087bd5 / #35b9e8`); un tablero real necesita un endpoint de reportes con datos reales.
 
@@ -56,7 +57,7 @@ Tests: backend **2227 passed, 3 skipped** (2026-12-12, con Postgres temporal); f
 - **URL local:** `https://localhost` (certificado interno de Caddy; aceptarlo en el navegador). El puerto 80 lo ocupa IIS de Windows, por eso en su `.env` `PROXY_HTTP_PUERTO=8080`.
 - **`IA_MODELO_LLM=qwen2.5:7b-instruct` e `IA_TIMEOUT_S=120`** en su `.env` local (ADR-019; en CPU las sugerencias tardan ~40 s y algunas más de un minuto). Para volver al 3B: `qwen2.5:3b-instruct` y `35`, y recrear `backend`, `worker` e `ia-precarga`. En el servidor se mide de nuevo (runbook 4.3).
 - **Usuarios de prueba:** `operador1`, `supervisor1`, `referente1`, `auditor1`, `admin1`; la contraseña es `LOGIN_MOCK_PASSWORD` del `.env` (no copiarla en docs ni en el chat).
-- **Datos cargados en `aima-db-1`:** Manual SIA v1/v2, Normativa Internación v1 y "Autorizaciones" indexados, y consultas sintéticas de prueba. **Los tests nunca usan `aima-db-1`**: usan un contenedor temporal.
+- **Datos cargados en `aima-db-1`:** Manual SIA v1/v2, Normativa Internación v1/v2, Guía de Errores, Planilla de Prestaciones y "Autorizaciones" indexados, y consultas sintéticas de prueba. **Los tests nunca usan `aima-db-1`**: usan un contenedor temporal.
 - Node local 18.15 (el proyecto pide ≥ 20; funciona, pero conviene actualizar).
 - `.claude/launch.json` (sin trackear) define el preview `frontend-mocks` en el puerto 5174 (`npm --prefix frontend run dev -- --port 5174`), con datos de prueba sin backend.
 
@@ -87,11 +88,9 @@ Para cambios de backend en el stack local: `docker compose --profile app up -d -
 
 ## 7. Próximas tareas (qué hacer y cómo)
 
-1. **Cargar los documentos de la demo** desde la pantalla 7 con `referente1` (normativa v2, guía de errores, planilla; ver `data/sinteticos/README.md`) y volver a medir el tiempo de sugerencia.
-2. **T-28 · Evidencias** (desde la PC): capturas de cada pantalla por perfil, logs `ia.generar` con tokens y ms (`docker compose logs backend`), captura de `ollama ps`, salida de `infra/verificar-ollama.sh` y del humo. Lista en docs/12, sección 3.
-3. **T-29 · Documento final** (`documentador-entrega`): completar docs/12 (checklist de la rúbrica), reflexión sobre IA local (latencias medidas en docs/11, hallazgo RNF-06 en CPU), cierre de docs/14 y documento final de entrega. Actualizar README (tabla de URLs) con la URL real.
-4. **T-20 · Servidor:** seguir `docs/16-runbook-servidor.md` paso a paso (empieza con diagnóstico de hardware). Correr el humo y anotar la URL para el profesor.
-5. **T-30 · Verificación final:** app viva, `/api/v1/salud`, reinicio (`docker compose restart`) y video de plan B grabado desde la PC.
+1. **T-29 · Documento final** (`documentador-entrega`): completar docs/12 (checklist de la rúbrica), reflexión sobre IA local (latencias medidas en docs/11, hallazgo RNF-06 en CPU), cierre de docs/14 y documento final de entrega. Actualizar README (tabla de URLs) con la URL real.
+2. **T-20 · Servidor:** seguir `docs/16-runbook-servidor.md` paso a paso (empieza con diagnóstico de hardware). Correr el humo y anotar la URL para el profesor.
+3. **T-30 · Verificación final:** app viva, `/api/v1/salud`, reinicio (`docker compose restart`) y video de plan B grabado desde la PC.
 
 ## 8. Deudas conocidas (no bloquean)
 

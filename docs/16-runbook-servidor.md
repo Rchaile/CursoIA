@@ -144,6 +144,10 @@ Por qué hace falta (medido en T-20a): con el modelo en frío la primera generac
 python3 infra/humo.py --url https://DOMINIO --logs                 # cert interno (IP o sin DNS público)
 python3 infra/humo.py --url https://DOMINIO --verificar-tls --logs  # con certificado público
 ```
+Después del humo, cargar los demás documentos sintéticos de la demo (idempotente; `--verificar-tls` con certificado público):
+```bash
+python3 infra/cargar_demo.py --url https://DOMINIO
+```
 Recorre salud → login `referente1` → alta de documento y versiones hasta INDEXADA → login `operador1` → consulta sintética C17 (con asunto) → sugerencia con `[F1]` y confianza → respuesta ACEPTADA → cierre → detalle. Con `--logs`, revisa que los logs de backend y worker no tengan datos personales sintéticos y lista las líneas `ia.*` (tokens, ms) y `http` (status, ms) que sirven de evidencia para T-28. Tiene que terminar en `HUMO OK` (código de salida 0). Cada corrida registra una consulta sintética nueva y reutiliza los documentos que ya estén cargados.
 
 Cabeceras (a mano):
