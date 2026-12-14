@@ -38,10 +38,10 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | HU-08 | Usar documentación vigente a la fecha del problema | Versión vigente a esa fecha; advierte si difiere de la actual; historial sin pérdida | Must | ✅ |
 | HU-09 | Clasificación automática corregible por supervisor | Operador solo ve; guarda sugerida, final y quién cambió | Should | ◐ |
 | HU-10 | Usar historial de consultas al sugerir | Similares aprobadas usadas como fuente y mostradas | Must | ✅ |
-| HU-11 | Tablero de indicadores | Por período, operador, canal, categoría; Excel | Should | ◐ (sin export) |
-| HU-12 | Preguntas sin respuesta | Sin respuesta o baja confianza, agrupadas por tema | Should | ◐ |
+| HU-11 | Tablero de indicadores | Por período, operador, canal, categoría; Excel | Should | ◐ (por período; sin operador, canal, categoría ni export) |
+| HU-12 | Preguntas sin respuesta | Sin respuesta o baja confianza, agrupadas por tema | Should | ◐ (listado sin agrupar) |
 | HU-13 | ABM perfiles y catálogos | Cambios auditados | Should | ⏳ |
-| HU-14 | Consultar log de auditoría | Usuario, fecha-hora, IP, acción; no editable | Should | ◐ |
+| HU-14 | Consultar log de auditoría | Usuario, fecha-hora, IP, acción; no editable | Should | ✅ |
 | HU-15 | Copiar respuesta final | Botón de copia; queda guardada | Must | ✅ |
 | HU-16 | Respuestas anonimizadas | Nombre, DNI, afiliado, domicilio, teléfono, salud → marcadores | Must | ✅ |
 | HU-17 | Registrar solución propia sin documentación | Marca "Sin documentación" → aprobación y faltantes | Must | ✅ |
@@ -69,7 +69,7 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | RF-16 | Documentación | Extraer texto (OCR), fragmentar e indexar conservando módulo y sección | ◐ (OCR diferido, ADR-011 / T-31) |
 | RF-17 | Documentación | Versionar por vigencia, dar de baja sin perder historial | ✅ |
 | RF-18 | Privacidad | Anonimizar datos de afiliados en sugerencias y respuestas | ✅ |
-| RF-19 | Reportes | Tablero por período, canal, categoría, operador, estado; tiempo medio; tasa de aceptación | ◐ |
+| RF-19 | Reportes | Tablero por período, canal, categoría, operador, estado; tiempo medio; tasa de aceptación | ◐ (solo por período) |
 | RF-20 | Reportes | Listado de sin respuesta / baja confianza por tema | ◐ |
 | RF-21 | Reportes | Exportar a Excel y PDF | ⏳ |
 | RF-22 | Admin | ABM de catálogos | ⏳ (seed) |

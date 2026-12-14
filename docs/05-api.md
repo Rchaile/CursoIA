@@ -34,16 +34,25 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `POST /documentos/{id}/versiones` | Referente | multipart: `archivo` + `vigencia_desde`, `vigencia_hasta?` → 201 con `version_cerrada_id` | ✅ |
 | `GET /documentos?pagina=&tamano=` / `GET /documentos/{id}/versiones` | Referente | Lista paginada con última versión y estado de procesamiento / versiones del documento | ✅ |
 | `POST /versiones/{id}/baja` | Referente | Pasa la versión a `ARCHIVADA` y desactiva sus fragmentos | ✅ |
+| `POST /versiones/{id}/reintento` | Referente | Vuelve a encolar la indexación de una versión `PARA_REVISION` → `CARGADA`. Otro estado → 409 `VERSION_NO_REINTENTABLE` | ✅ |
 | `GET /versiones/{id}/original` | Operador, Supervisor, Referente | Abre el archivo original (autorizado por sesión y perfil; post-MVP: Signed URL 5 min) | ✅ |
 | `GET /bandejas/aprobacion?estado=&pagina=&tamano=` | Supervisor, Referente | Casos de conocimiento (default `PENDIENTE_APROBACION`); los propios vienen marcados con `es_propia`. Ver "Conocimiento" | ✅ |
 | `GET /conocimiento/{id}` | Supervisor, Referente | Detalle de un caso (T-23) | ✅ |
 | `POST /conocimiento/{id}/aprobar` | Supervisor, Referente | Autor ≠ aprobador (403 `SEGREGACION_FUNCIONES`); encola indexación | ✅ |
 | `POST /conocimiento/{id}/rechazar` | Supervisor, Referente | `{motivo}` obligatorio | ✅ |
 | `GET /bandejas/control` · `POST /controles/{id}` | Supervisor | Control posterior EX-07 | ◐ |
-| `GET /indicadores?desde=&hasta=` | Supervisor | Tablero | ◐ |
-| `GET /indicadores/faltantes` | Supervisor | Sin respuesta / baja confianza | ◐ |
-| `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`. Ver "Auditoría" | ✅ |
+| `GET /indicadores?desde=&hasta=` | Supervisor | Tablero. Ver "Indicadores" | ✅ |
+| `GET /indicadores/faltantes?desde=&hasta=` | Supervisor | Sin documentación o con confianza baja. Ver "Indicadores" | ✅ |
+| `GET /auditoria?usuario=&accion=&desde=&hasta=&pagina=&tamano=` | Auditor | Logs paginados `{items,total,pagina,tamano}`; cada ítem trae `usuario_nombre` (`null` = acción del sistema). Ver "Auditoría" | ✅ |
+| `GET /auditoria/usuarios` | Auditor | `[{id, nombre}]` de quienes figuran en la auditoría, para el filtro | ✅ |
 | `GET /salud` | Público | DB, Ollama, circuito (sin datos sensibles). Ver "Salud" | ✅ |
+
+**Supervisor en consultas (2026-12-14):** en todas las operaciones de consulta marcadas "Operador", el SUPERVISOR también está habilitado, pero solo sobre las que registró él (`operador_id`). En las demás: 403 `SIN_PERMISO` + auditoría `ACCESO_DENEGADO`.
+
+## Indicadores (T-27)
+Perfil SUPERVISOR. `desde` y `hasta` (`AAAA-MM-DD`, opcionales) son días completos de Argentina, ambos inclusive; `desde > hasta` → 422 `DATOS_INVALIDOS` (campo `hasta`).
+- `GET /indicadores`: consultas **registradas** en el período. `{total, por_estado{…}, respondidas, por_origen{ACEPTADA,CORREGIDA,MANUAL,NIVEL_2}, minutos_medios_respuesta, aceptadas{cantidad,porcentaje}, derivadas{cantidad,porcentaje}}`. Tiempo medio = de la fecha de registro a la de la respuesta. `aceptadas` (sugerencia usada sin cambios) es sobre las respondidas; `derivadas`, sobre el total, aunque la consulta ya haya vuelto. Sin datos, el porcentaje y los minutos son `null`.
+- `GET /indicadores/faltantes`: `{total, items[{consulta_id, numero, asunto, estado, motivo, fecha}]}`, hasta 50, de la más reciente a la más antigua. Cuenta la **última** sugerencia de cada consulta pedida en el período, si fue `SIN_DOCUMENTACION` (EX-01) o `BAJA_CONFIANZA` (EX-07). No incluye el texto de la consulta ni de la respuesta.
 
 ## Catálogos (T-19)
 `GET /catalogos/{tipo}` · cualquier perfil autenticado (sin sesión → 401) · sin auditoría (lectura). Implementado en `app/modules/administracion/` (`modulo` lo resuelve `documentacion.service.listar_modulos_activos`).
@@ -77,7 +86,7 @@ Implementado en `app/modules/seguridad/` (router, servicio, `deps.py` con `requi
 | Perfil | `menu` |
 |---|---|
 | OPERADOR | `["consultas", "nueva_consulta"]` |
-| SUPERVISOR | `["consultas", "aprobaciones", "tablero"]` |
+| SUPERVISOR | `["consultas", "nueva_consulta", "aprobaciones", "tablero"]` |
 | REFERENTE | `["aprobaciones", "documentos"]` |
 | ADMIN | `[]` |
 | AUDITOR | `["auditoria"]` |

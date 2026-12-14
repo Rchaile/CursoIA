@@ -35,6 +35,7 @@ erDiagram
 
 Significado de `estado_version` (T-12): el estado describe el **procesamiento** de la versión, no su vigencia. La vigencia se decide solo por fechas en SQL (principio 2).
 - `CARGADA` → `PROCESANDO` → `INDEXADA` o `PARA_REVISION` (EX-09): los escribe la carga (T-12) y el worker (T-13).
+- `PARA_REVISION` → `CARGADA` (`POST /versiones/{id}/reintento`, 2026-12-14): el referente continúa una indexación cortada o fallida. Se procesa desde el principio; los fragmentos se guardan al final en una sola transacción, así que no queda nada a medias.
 - El cierre automático de la versión anterior (`vigencia_hasta = nueva.vigencia_desde - 1 día`) cambia **solo la fecha**: la versión sigue `INDEXADA` y sigue sirviendo para consultas con `fecha_problema` dentro de su período. **No** pasa a `VIGENCIA_CERRADA`.
 - `ARCHIVADA` = baja (`POST /versiones/{id}/baja`): la versión queda en el historial, sus fragmentos pasan a `activo = false` y deja de recuperarse. Se permite desde `CARGADA`, `INDEXADA`, `PARA_REVISION` y `VIGENCIA_CERRADA`; no desde `PROCESANDO` (409 `VERSION_EN_PROCESO`) ni desde `ARCHIVADA` (409 `VERSION_YA_DADA_DE_BAJA`). La baja **no** modifica las fechas: la versión archivada sigue ocupando su vigencia en el `EXCLUDE` (limitación conocida, ADR-009).
 - `VIGENCIA_CERRADA`: queda en el enum, pero hoy ningún flujo lo asigna.

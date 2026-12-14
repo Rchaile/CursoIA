@@ -63,7 +63,7 @@ flowchart LR
 | `documentacion` | modulos, secciones, documentos, documento_versiones, fragmentos | Alta/versionado/baja, validación de solapamiento, encolado de ingesta |
 | `conocimiento` | conocimiento | Bandeja, aprobación (autor ≠ aprobador), encolado de indexación |
 | `administracion` | catalogos, parametros | Catálogos y umbrales (seed en MVP) |
-| `reportes` | (vistas) | Indicadores (sin implementar, T-27) |
+| `reportes` | — (sin tablas) | Tablero (T-27): combina los indicadores que calculan `consultas` y `asistente`, cada uno sobre sus tablas |
 | `auditoria` | auditoria | `registrar(...)` en la sesión de BD de la acción |
 | `recuperador` | — | `RecuperadorInterface.buscar(texto, embedding, modulo_id, fecha_problema, k)` |
 | `gateway_ia` | — | `generar`, `embeddings`, `clasificar`; timeout, circuit breaker, métricas |

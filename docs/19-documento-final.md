@@ -7,13 +7,37 @@
 | Recurso | Dónde |
 |---|---|
 | Repositorio | <https://github.com/Rchaile/CursoIA> |
-| Aplicación en vivo | ⏳ URL del servidor (T-20) |
-| Estado de la aplicación | ⏳ `https://DOMINIO/api/v1/salud` |
+| Aplicación en vivo | ⏳ URL (ver "Datos de la publicación") |
+| Estado de la aplicación | ⏳ `URL/api/v1/salud` |
+| Guía de instalación | [20-instalacion-servidor.md](20-instalacion-servidor.md) |
 | API (Swagger) | [Captura](evidencias/capturas/15-swagger.png). Apagada en el servidor por seguridad |
 | Registros con tiempos y tokens | [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl) |
 | Video de demostración | ⏳ (T-30) |
 
 El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, documento o normativa es real.
+
+## Datos de la publicación
+⏳ **Para completar por el equipo después de publicar.** El paso 9 de la [guía de instalación](20-instalacion-servidor.md) indica de dónde sale cada dato.
+
+| Dato | Valor |
+|---|---|
+| URL de la aplicación | ⏳ |
+| Estado (`URL/api/v1/salud`) | ⏳ `ok` / `degradado` |
+| Fecha de publicación | ⏳ |
+| Publicado por | ⏳ rol, sin nombre: el nombre va en el Word |
+| Servidor: sistema operativo, núcleos y memoria | ⏳ |
+| Placa de video | ⏳ modelo, o "no tiene" |
+| Certificado | ⏳ público / interno (el navegador muestra una advertencia) |
+| Modelo de IA (`IA_MODELO_LLM`) | ⏳ |
+| Tiempo máximo de espera (`IA_TIMEOUT_S`) | ⏳ |
+| Tiempo habitual de una sugerencia en el servidor | ⏳ |
+| Prueba de humo | ⏳ fecha y `HUMO OK` |
+| Probado desde otra red | ⏳ sí / no |
+| Versión publicada (`git rev-parse --short HEAD`) | ⏳ |
+
+**Usuarios para la corrección:** `operador1`, `supervisor1`, `referente1` y `auditor1`. La contraseña se informa solo en el Word que recibe la cátedra, nunca en este archivo.
+
+**Capturas del servidor:** ⏳ ingreso con la URL a la vista · ⏳ una sugerencia con citas · ⏳ `ollama ps`.
 
 ## Ficha técnica
 | | |
@@ -41,7 +65,8 @@ El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, docum
 | Registro, sugerencia con citas, corrección, resolución manual, derivación y cierre | Clasificación automática de consultas: el gateway la soporta, pero el flujo no la usa |
 | Documentos con versiones, vigencias e indexación en segundo plano; el original se abre desde la fuente citada | OCR: los escaneos quedan "Para revisión" |
 | Aprobación de conocimiento con separación de funciones | Consultas similares en pantalla |
-| Anonimización de entrada y de salida | Tablero de indicadores y visor de auditoría (la auditoría se registra y se consulta por API) |
+| Anonimización de entrada y de salida | Pantalla para administrar secciones y catálogos: se cargan con un script |
+| Tablero del supervisor y consulta de la auditoría | Exportar a Excel o PDF, y filtrar el tablero por operador, canal o categoría |
 
 ### Qué cambió respecto del diseño de la Primera Entrega
 | Diseño | Implementado | Motivo |
@@ -58,7 +83,7 @@ El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, docum
 flowchart LR
   UI[React + TypeScript] -->|HTTPS| RP[Caddy]
   subgraph Servidor con Docker Compose
-    RP --> API[Backend FastAPI<br/>seguridad · consultas · asistente<br/>anonimización · documentación<br/>conocimiento · auditoría]
+    RP --> API[Backend FastAPI<br/>seguridad · consultas · asistente<br/>anonimización · documentación<br/>conocimiento · auditoría · reportes]
     API --> DB[(PostgreSQL 16<br/>+ pgvector)]
     API --> GW[[Gateway de IA<br/>timeout + circuit breaker]] --> OL[Ollama<br/>LLM + bge-m3]
     API --> LM[Login institucional<br/>simulado]
@@ -117,7 +142,7 @@ sequenceDiagram
 | Cola de trabajos | Tabla en PostgreSQL | Evita operar Redis o RabbitMQ |
 | Despliegue | Docker Compose + Caddy | Mismo entorno en la PC y en el servidor, con HTTPS |
 
-**Sobre la caché:** no se guardan respuestas, porque cada una depende de la fecha y del texto. Sí se aprovechan el modelo precargado en memoria y la caché interna de PostgreSQL y de Ollama. Las decisiones de diseño están en [13-decisiones.md](13-decisiones.md) (ADR-001 a ADR-019).
+**Sobre la caché:** no se guardan respuestas, porque cada una depende de la fecha y del texto. Sí se aprovechan el modelo precargado en memoria y la caché interna de PostgreSQL y de Ollama. Las decisiones de diseño están en [13-decisiones.md](13-decisiones.md) (ADR-001 a ADR-021).
 
 ## 3. Evidencia de funcionamiento
 Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026, con datos sintéticos. El índice completo está en [evidencias/README.md](evidencias/README.md). ⏳ Repetir la URL, los tiempos y Ollama en el servidor.
@@ -155,7 +180,7 @@ Campos principales de la respuesta JSON:
 ```
 El servidor **no registra a propósito el contenido** de los pedidos ni de las respuestas, solo medidas y códigos: así ningún dato personal queda en los registros. Los originales, en JSON, están en [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl).
 
-**Pruebas automáticas:** 2.242 del backend, con PostgreSQL real e IA simulada (12/12/2026), y 616 de la interfaz, con revisión de accesibilidad (12/12/2026).
+**Pruebas automáticas:** 2.263 del backend, con PostgreSQL real e IA simulada, y 627 de la interfaz, con revisión de accesibilidad (14/12/2026).
 
 ### 3.3 Evaluación de la IA
 Son 30 preguntas sobre 6 documentos: 17 con respuesta y 13 sin ella. El modelo de 7B se midió dos veces porque sus respuestas varían.
@@ -257,16 +282,16 @@ Próximos pasos:
 1. Piloto con operadores, para medir tiempo por consulta y derivaciones.
 2. Servidor con placa de video, para acercarse a los 10 segundos.
 3. Detectar respuestas que citan un dato real pero no contestan la pregunta.
-4. OCR, tablero de indicadores e integración con el login institucional.
+4. OCR, administración de catálogos e integración con el login institucional.
 
 ---
 ## ⏳ Pendientes para cerrar este documento
 | Falta | Quién | Cuándo |
 |---|---|---|
 | Reflexión de la sección 6 (el borrador es solo una guía) | Desarrolladora | Al final, después de probar la aplicación |
-| Repositorio público: hoy, sin iniciar sesión, la dirección da error 404 | Dueño de la cuenta de GitHub | Antes de entregar |
+| Repositorio público: hoy, sin iniciar sesión, la dirección da error 404 | El equipo | Antes de entregar |
 | Prueba con un usuario real | Desarrolladora | Antes de entregar |
 | Captura de pantalla de `ollama ps` | Desarrolladora | Antes de entregar |
-| URL, tiempos y Ollama del servidor | T-20 | Al instalar |
+| Sección "Datos de la publicación" y su URL en "Acceso directo" | El equipo | Al publicar |
 | Video | T-30 | Al final |
 | Volcar al Word de la cátedra, con los nombres de los integrantes | Orquestador | Con todo lo anterior listo |

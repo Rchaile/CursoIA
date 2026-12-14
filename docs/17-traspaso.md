@@ -1,30 +1,30 @@
 # 17 · Traspaso: cómo retomar AIMA desde otra cuenta o asistente de IA
 
-> **Leer primero.** Este documento resume el estado al **2026-12-12** para que otra sesión de IA (otra cuenta de Claude Code, Cursor u otro asistente) pueda terminar el proyecto sin el historial de conversación. Complementa a `CLAUDE.md` (reglas no negociables), `TAREAS.md` (tablero) y `docs/15-orquestacion.md` (protocolo). Ante una duda, **la documentación manda**.
+> **Leer primero.** Este documento resume el estado al **2026-12-14** para que otra sesión de IA (otra cuenta de Claude Code, Cursor u otro asistente) pueda terminar el proyecto sin el historial de conversación. Complementa a `CLAUDE.md` (reglas no negociables), `TAREAS.md` (tablero) y `docs/15-orquestacion.md` (protocolo). Ante una duda, **la documentación manda**.
 
 ## 1. Fechas y prioridades
 
 **No hay fecha fija de entrega:** el 2026-12-12 la desarrolladora informó que le dieron plazo y que se entrega cuando el proyecto esté terminado (antes era el 2026-12-10). La URL viva vale 30 % de la nota.
 
 - Todo se prepara y ensaya **en la PC** de la desarrolladora (Windows 11 + Docker Desktop). Evidencias y video también salen de la PC.
-- El **servidor Linux** (características desconocidas) se instala con `docs/16-runbook-servidor.md`.
+- El **servidor Linux** (características desconocidas) lo instala **el equipo** con `docs/20-instalacion-servidor.md` (detalle técnico en `docs/16`). También hacen ellos la publicación del repositorio.
 
-**Ruta crítica restante:** T-29 (documento final) → T-20 (servidor) → T-30 (verificación final). T-27 (tablero, visor de auditoría) y T-31 (OCR) son **opcionales** y pueden quedar como trabajo futuro.
+**Ruta crítica restante:** T-29 (documento final) → T-20 (servidor) → T-30 (verificación final). T-31 (OCR) es **opcional** y puede quedar como trabajo futuro.
 
 La desarrolladora tiene **tokens semanales limitados**: priorizar la ruta crítica, delegar con modelos económicos (Sonnet) cuando alcance, una sola pasada de verificación por tarea, y hacer uno mismo los cambios chicos de docs.
 
 ## 2. Estado (qué está hecho)
 
-`TAREAS.md` es la fuente de verdad. Al 2026-12-12 están **HECHAS**: T-01 a T-19, T-21 a T-26 y T-28, más:
+`TAREAS.md` es la fuente de verdad. Al 2026-12-14 están **HECHAS**: T-01 a T-19 y T-21 a T-28, más:
 - **T-20a** (ensayo de despliegue local, commit `501e346`): stack completo con Ollama real, `infra/humo.py`, runbook `docs/16`.
 - **Ajustes de prueba** (commit `7e1a348`): editar consulta (`PATCH /consultas/{id}`), re-pedir sugerencia en `EN_ANALISIS`, ingesta de documentos no bloqueante (ADR-018).
 - **Identidad visual** (commit `c962b29`): logo en `frontend/src/assets/`, paleta en variables CSS, favicon; insignias de estado con el esquema original.
 - **Evaluación del RAG** (T-26, commits `28771fd`, `94486e5` y `68d25e6`): 30 preguntas, `python -m app.scripts.evaluar`, umbral 0,45 y k=3 confirmados, modelo de 7B en la PC (ADR-019). Resultados y riesgo abierto en `docs/10-pruebas.md`.
 - **Evidencias** (T-28): `docs/evidencias/` (18 capturas, logs y Ollama de la PC). Los documentos de la demo se cargan con `python infra/cargar_demo.py`.
 
-Pantallas implementadas: 0 (ingreso), 1 (bandeja), 2 (nueva consulta), 3 (detalle + sugerencia + resolución + edición), 5 (confirmaciones), 6 (bandeja de aprobación de conocimiento), 7 (documentos). Pendiente opcional: tablero/indicadores y visor de auditoría (T-27). Como referencia visual para un tablero, la desarrolladora aportó un prototipo con datos ficticios (paleta `#092d59 / #087bd5 / #35b9e8`); un tablero real necesita un endpoint de reportes con datos reales.
+Pantallas implementadas: 0 (ingreso), 1 (bandeja), 2 (nueva consulta), 3 (detalle + sugerencia + resolución + edición), 5 (confirmaciones), 6 (bandeja de aprobación de conocimiento), 7 (documentos), 8 (tablero) y 9 (auditoría). Falta una pantalla para administrar secciones y catálogos: hoy se cargan con el seed.
 
-Tests: backend **2242 passed, 3 skipped** (2026-12-12, con Postgres temporal); frontend **616 passed** (2026-12-12, Vitest + axe).
+Tests: backend **2263 passed, 3 skipped** (2026-12-14, con Postgres temporal); frontend **627 passed** (2026-12-14, Vitest + axe).
 
 ## 3. Reglas de trabajo de la desarrolladora (no están en el código)
 
@@ -40,7 +40,7 @@ Tests: backend **2242 passed, 3 skipped** (2026-12-12, con Postgres temporal); f
 
 | Tema | Decisión (fecha) | Dónde |
 |---|---|---|
-| Mesa compartida | Cualquier OPERADOR actúa sobre cualquier consulta; SUPERVISOR solo lectura en consultas | ADR-015 |
+| Mesa compartida | Cualquier OPERADOR actúa sobre cualquier consulta; SUPERVISOR registra y atiende solo las propias (2026-12-14) | ADR-015, ADR-020 |
 | EX-08 desde PENDIENTE_SUGERENCIA | Sin transición, el texto no se persiste | ADR-016 |
 | Rate limit | En memoria, ventana deslizante; login cuenta solo fallidos; 429 no se audita | ADR-017 |
 | Asunto de la consulta | Obligatorio (3-120), anonimizado; con dato personal → 422 `ASUNTO_CON_DATOS_PERSONALES` | docs/05 |
@@ -56,6 +56,8 @@ Tests: backend **2242 passed, 3 skipped** (2026-12-12, con Postgres temporal); f
 - **Stack:** proyecto compose `aima` (`aima-db-1`, `aima-ollama-1` con `bge-m3`, `qwen2.5:7b-instruct` (en uso) y `qwen2.5:3b-instruct`, más el perfil `app`: login-mock, backend, worker, proxy Caddy, `ia-precarga`). Hay que tener **Docker Desktop abierto**.
 - **URL local:** `https://localhost` (certificado interno de Caddy; aceptarlo en el navegador). El puerto 80 lo ocupa IIS de Windows, por eso en su `.env` `PROXY_HTTP_PUERTO=8080`.
 - **`IA_MODELO_LLM=qwen2.5:7b-instruct` e `IA_TIMEOUT_S=120`** en su `.env` local (ADR-019; en CPU las sugerencias tardan ~40 s y algunas más de un minuto). Para volver al 3B: `qwen2.5:3b-instruct` y `35`, y recrear `backend`, `worker` e `ia-precarga`. En el servidor se mide de nuevo (runbook 4.3).
+- **`IA_CPUS=4`** en su `.env`: la PC se apagó sola dos veces al indexar (ADR-021). No lanzar cargas pesadas de CPU sin avisarle.
+- **Hay un documento real cargado en su base:** no leerlo ni usarlo en capturas, evaluaciones, docs ni en el servidor.
 - **Usuarios de prueba:** `operador1`, `supervisor1`, `referente1`, `auditor1`, `admin1`; la contraseña es `LOGIN_MOCK_PASSWORD` del `.env` (no copiarla en docs ni en el chat).
 - **Datos cargados en `aima-db-1`:** Manual SIA v1/v2, Normativa Internación v1/v2, Guía de Errores, Planilla de Prestaciones y "Autorizaciones" indexados, y consultas sintéticas de prueba. **Los tests nunca usan `aima-db-1`**: usan un contenedor temporal.
 - Node local 18.15 (el proyecto pide ≥ 20; funciona, pero conviene actualizar).
@@ -89,7 +91,7 @@ Para cambios de backend en el stack local: `docker compose --profile app up -d -
 ## 7. Próximas tareas (qué hacer y cómo)
 
 1. **T-29 · Documento final:** hay un borrador completo en `docs/19-documento-final.md`; su lista final dice qué falta y quién lo aporta. Contexto: completar docs/12 (checklist de la rúbrica), reflexión sobre IA local (latencias medidas en docs/11, hallazgo RNF-06 en CPU), cierre de docs/14 y documento final de entrega. Actualizar README (tabla de URLs) con la URL real.
-2. **T-20 · Servidor:** seguir `docs/16-runbook-servidor.md` paso a paso (empieza con diagnóstico de hardware). Correr el humo y anotar la URL para el profesor.
+2. **T-20 · Servidor (lo hace el equipo):** `docs/20-instalacion-servidor.md`; después completan "Datos de la publicación" en `docs/19`. Detalle: `docs/16-runbook-servidor.md` paso a paso (empieza con diagnóstico de hardware). Correr el humo y anotar la URL para el profesor.
 3. **T-30 · Verificación final:** app viva, `/api/v1/salud`, reinicio (`docker compose restart`) y video de plan B grabado desde la PC.
 
 ## 8. Deudas conocidas (no bloquean)

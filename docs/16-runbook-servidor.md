@@ -1,5 +1,7 @@
 # 16 · Runbook de despliegue en el servidor
 
+> Para instalar, empezar por [20-instalacion-servidor.md](20-instalacion-servidor.md): es la versión corta y en orden. Este runbook tiene el detalle técnico y los casos especiales.
+
 Pasos exactos para dejar AIMA en un servidor Linux del que todavía no sabemos sus características. Todo lo que sigue **se ensayó el 2026-12-04 en la PC de desarrollo** (Windows 11 + Docker Desktop, T-20a), con los mismos archivos del repo. Lo único que no se pudo probar ahí es lo propio de Linux: la instalación de Docker, la GPU, `ufw` y el certificado público. Esas partes están marcadas **(sin ensayar)**.
 
 Convenciones: los comandos se corren **desde la raíz del repo** (`~/AIMA`) con un usuario del grupo `docker`. Nunca pegar en un chat, issue o captura el contenido de `.env`.
@@ -41,7 +43,7 @@ Si no hay salida a internet, pedirle a la institución Docker Engine 24 o más n
 
 ## 2. Código y `.env`
 ```bash
-git clone https://github.com/<usuario>/AIMA.git ~/AIMA && cd ~/AIMA
+git clone https://github.com/Rchaile/CursoIA.git ~/AIMA && cd ~/AIMA
 cp .env.example .env && chmod 600 .env
 # Secretos generados en el servidor (hex: sin caracteres que rompan la URL de la base)
 DBP=$(openssl rand -hex 24); SK=$(openssl rand -hex 32); LMP=$(openssl rand -hex 12)
@@ -58,6 +60,7 @@ Después editar `.env` (`nano .env`) y completar:
 | `DOMINIO` | El nombre DNS del servidor (`aima.institucion.org`) o su IP (sección 7) |
 | `IA_TIMEOUT_S` | Lo fija la medición del paso 4.3; mientras tanto, `30` |
 | `OLLAMA_NUM_PARALLEL` | `1` si hay 8 GB o menos de RAM; si no, `2` |
+| `IA_CPUS` | `0` (sin límite) en un servidor dedicado; si comparte equipo, la mitad de los núcleos. Fijarlo **antes** de medir |
 | `SESION_COOKIE_SECURE` | `true` (solo `false` si no queda más remedio que usar HTTP, sección 7) |
 | `API_DOCS_HABILITADA` | `false` (encender solo para la captura de Swagger) |
 

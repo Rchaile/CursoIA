@@ -20,6 +20,7 @@ Firewall: solo 22 (con clave SSH) y 443/80. PostgreSQL y Ollama **sin puertos pu
 | `infra/Caddyfile` | HTTPS automático, `/api/*` → backend, SPA estática, cabeceras de seguridad |
 | `infra/verificar-ollama.sh` | Lista modelos, prueba embeddings (dim 1024) y mide latencia en frío y en caliente |
 | `infra/humo.py` | Prueba de humo contra la app desplegada (solo biblioteca estándar): salud, documentos hasta INDEXADA, consulta, sugerencia con `[F1]`, respuesta, cierre y revisión de logs (`--logs`) |
+| `docs/20-instalacion-servidor.md` | **Guía de instalación para el equipo**: pasos en orden, actualización, respaldo y qué datos anotar |
 | `docs/16-runbook-servidor.md` | **Runbook paso a paso para el servidor del 09/12** (diagnóstico, Docker, `.env`, GPU, dominio o IP, humo, firewall, fallas) |
 | `.env.example` | Variables; copiar a `.env` |
 

@@ -133,6 +133,18 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Consecuencias:** p50 de 36-40 s en CPU, muy por encima de los 10 s de RNF-06; alguna pregunta puede superar los 120 s y quedar en EX-03 (se vuelve a pedir). Ollama usa ~6,2 GB de los 7,7 GB de Docker. El circuit breaker tarda más en abrirse (3 timeouts = 6 minutos).
 - **Riesgo que sigue abierto:** respuestas con cita real a un dato parecido pero que no responde la pregunta (EV-19, EV-26), sin avisos. Mitigación: la sugerencia nunca se envía sola; el operador revisa la fuente.
 
+## ADR-020 · El supervisor registra y atiende sus propias consultas
+- **Fecha:** 2026-12-14 (pedido de la desarrolladora). Ajusta ADR-015.
+- **Decisión:** el SUPERVISOR puede registrar consultas y hacer todo el recorrido (sugerencia, corrección, derivación, respuesta y cierre) **solo en las que registró él**. Las ajenas las sigue viendo en solo lectura. El operador sigue actuando sobre cualquiera, también las del supervisor.
+- **Motivo:** atiende casos propios sin necesitar un segundo usuario y sin perder su papel de control sobre el trabajo de los demás.
+- **Consecuencias:** nadie aprueba lo propio (principio 8): un caso que propuso el supervisor lo aprueba el referente u otro supervisor. Un intento sobre una consulta ajena da 403 y queda auditado.
+
+## ADR-021 · Tope de procesador para la IA
+- **Fecha:** 2026-12-14.
+- **Contexto:** la PC de desarrollo se apagó de golpe dos veces segundos después de empezar a indexar un documento, con Ollama usando todos los núcleos. La causa no está confirmada; se sospecha temperatura o fuente de alimentación.
+- **Decisión:** variable `IA_CPUS` (servicio `ollama` de Compose). `0` = sin límite, valor por defecto del repo. En la PC de desarrollo, `4` de 16 hilos. La indexación cortada se retoma con "Continuar indexación".
+- **Consecuencias:** con tope, sugerencias e indexación tardan más: hay que volver a medir `IA_TIMEOUT_S`. No reemplaza revisar el equipo.
+
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).
 - Contrato real de la API del login.

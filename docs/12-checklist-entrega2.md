@@ -8,7 +8,7 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 | Recurso | Estado | Dónde se obtiene |
 |---|---|---|
 | Repositorio GitHub público | ☐ | <https://github.com/Rchaile/CursoIA>: al 2026-12-12 da 404 sin iniciar sesión; hay que hacerlo público |
-| Aplicación en vivo | ☐ | `11-despliegue.md` |
+| Aplicación en vivo | ☐ | La publica el equipo con `20-instalacion-servidor.md`; los datos van en "Datos de la publicación" de `19-documento-final.md` |
 | Swagger / logs / dashboard | ☐ | `/api/docs` (apagado por defecto: `API_DOCS_HABILITADA=true` solo para la captura, docs/11); opcional Grafana o endpoint `/salud` |
 | Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
 
@@ -16,7 +16,7 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y documento final dependen de T-19 a T-30): resume qué respaldo en código ya existe para cada criterio.
 | Criterio | Ya implementado (tareas HECHA) | Falta |
 |---|---|---|
-| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: pantallas 0, 1, 2, 3 (detalle, sugerencia, resolución y edición), 5, 6 y 7 (T-10, T-14, T-19, T-22, T-24), identidad visual con el logo. Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Tablero y visor de auditoría (T-27, opcional), despliegue en el servidor con HTTPS (T-20; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
+| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: pantallas 0, 1, 2, 3 (detalle, sugerencia, resolución y edición), 5 a 9 (T-10, T-14, T-19, T-22, T-24, T-27), identidad visual con el logo. Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Despliegue en el servidor con HTTPS (T-20, lo hace el equipo con `20-instalacion-servidor.md`; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
 | Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-018 | Diagramas finales y UML de secuencia en el documento (T-29) |
 | UX/UI | Pantallas 0 a 3, 5, 6 y 7 con accesibilidad verificada por axe, mensajes en lenguaje del dominio, identidad visual con contraste AA medido (docs/08) | Capturas de 6 heurísticas listas (T-28, docs/08); falta la prueba con usuario real |
 | Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el servidor con N≥10 (en la PC, T-20a: N=10, frío 40,6 s, p95 en caliente 9,6 s, sugerencias reales de 8 a 14 s con k=3; docs/11); captura de Ollama (T-28, T-29) |

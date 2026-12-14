@@ -31,7 +31,7 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | T-24 | 3 | Pantalla 6 (bandeja de aprobación) | frontend-ux | T-23 | HU-06 | HECHA |
 | T-25 | 3 | Rate limit, cabeceras, pruebas XSS/SQLi/prompt injection | seguridad-privacidad | T-18 | CP-12 | HECHA |
 | T-26 | 3 | Set de evaluación RAG + script evaluar; calibrar umbrales | qa-pruebas | T-18 | eval.jsonl | HECHA |
-| T-27 | 3 | (Si hay tiempo) Tablero, visor de auditoría, clasificación por catálogo | backend-api + frontend-ux | T-21 | HU-09, HU-11, HU-14 | PENDIENTE |
+| T-27 | 3 | Tablero y visor de auditoría (la clasificación por catálogo queda como trabajo futuro) | backend-api + frontend-ux | T-21 | HU-11, HU-14 | HECHA |
 | T-28 | 4 | Capturas, logs con tokens/ms, captura de Ollama | devops + documentador-entrega | T-20 | sección 3 | HECHA |
 | T-29 | 4 | Checklist entrega, reflexión IA local, registro co-work, documento final | documentador-entrega | T-28 | docs/12 | EN_CURSO |
 | T-30 | 4 | Verificación final: app viva, healthcheck, restart, video plan B | devops | T-29 | docs/12 | PENDIENTE |
@@ -74,3 +74,4 @@ Estados: `PENDIENTE` · `EN_CURSO` · `EN_REVISION` · `HECHA` · `BLOQUEADA` ·
 | 2026-12-12 | Modelo 7B (ADR-019) | orquestador | 30 preguntas, 2 corridas del 7B y 1 del 3B: 16/16 y 17/17 con cita válida contra 6/17; p50 ~40 s contra 10 s. `.env` local en 7B con 120 s; default del repo sin cambios. Humo local OK. Sigue el riesgo EV-19/EV-26 | 0 | docs(asistente): comparación de modelos y ADR-019 |
 | 2026-12-12 | T-28 | orquestador (sin agentes, para economizar tokens) | Evidencias de la PC en docs/evidencias: 18 capturas con la app y la IA reales en un entorno aparte con datos sintéticos, logs con tokens y ms, Ollama con N=10. Script infra/cargar_demo.py. Corregida la heurística 6 de docs/08 (prometía consultas similares, que no están en la interfaz). Repetir URL, tiempos y Ollama en el servidor (T-20) | 0 | docs(entrega): evidencias de la PC y carga de documentos de la demo |
 | 2026-12-12 | Ver documento (RF-08) | orquestador (sin agentes) | Pedido de la desarrolladora al probar: no se podía abrir el original y RF-08 figuraba como hecho. `GET /versiones/{id}/original` y enlace en Documentos y en las fuentes citadas. Backend 2242, frontend 616. |
+| 2026-12-14 | T-27 y pedidos de la desarrolladora | orquestador (sin agentes) | Tablero y auditoría en pantalla, supervisor que atiende sus propias consultas (ADR-020), "Continuar indexación", tope de procesador de la IA (ADR-021), guía de instalación docs/20 y sección "Datos de la publicación" en docs/19. Backend 2263, frontend 627. | 0 | (ver historial) |
