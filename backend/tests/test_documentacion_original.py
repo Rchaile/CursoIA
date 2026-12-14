@@ -1,5 +1,7 @@
 """`GET /versiones/{id}/original`: abrir el archivo original de una versión (RF-08, docs/05)."""
 
+# ruff: noqa: F811  (fixtures importadas de test_documentacion)
+
 import uuid
 from datetime import date
 from pathlib import Path
@@ -111,8 +113,12 @@ def test_id_invalido_es_422():
 
 # ---------------------------------------------------------------------------- con base
 def test_con_base_devuelve_la_version_pedida_aunque_este_archivada(
-    conn, sesion, datos, tmp_path, monkeypatch
-):  # noqa: F811
+    conn,
+    sesion,
+    datos,
+    tmp_path,
+    monkeypatch,
+):
     monkeypatch.setenv("ARCHIVOS_DIR", str(tmp_path))
     doc_id = _crear_doc(sesion, datos)
     contenidos = [_pdf_unico(), _pdf_unico()]
