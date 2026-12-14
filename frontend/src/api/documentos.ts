@@ -8,6 +8,7 @@ import {
   cargarVersionMock,
   crearDocumentoMock,
   darDeBajaVersionMock,
+  reintentarVersionMock,
   listarDocumentosMock,
   listarVersionesMock,
 } from "./mocks/documentos";
@@ -67,6 +68,14 @@ export async function cargarVersion(documentoId: string, nueva: VersionNueva): P
   if (nueva.vigencia_hasta) datos.append("vigencia_hasta", nueva.vigencia_hasta);
   const r = await pedir<VersionCargada>(`/documentos/${encodeURIComponent(documentoId)}/versiones`, { method: "POST", body: datos });
   exigir(typeof r?.id === "string" && typeof r.numero === "number");
+  return r;
+}
+
+/** Vuelve a encolar la indexación de una versión Para revisión. */
+export async function reintentarVersion(versionId: string): Promise<VersionResumen> {
+  if (usarMocks()) return reintentarVersionMock(versionId);
+  const r = await pedir<VersionResumen>(`/versiones/${encodeURIComponent(versionId)}/reintento`, { method: "POST" });
+  exigir(typeof r?.id === "string");
   return r;
 }
 

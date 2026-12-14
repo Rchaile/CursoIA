@@ -14,7 +14,7 @@ export const MSJ_DOC = {
   noSePudoActualizar: "No pudimos actualizar la lista. Se muestran los últimos datos; probá con «Actualizar».",
   terminada: (numero: number, titulo: string, estado: string) => `La versión ${numero} de «${titulo}» quedó ${estado}.`,
   queHacerRevision:
-    "El asistente no usa esta versión. Podés cargar una versión corregida (con una fecha de inicio posterior, la anterior se cierra sola) o darla de baja.",
+    "El asistente no usa esta versión. Si se interrumpió o falló la IA, continuá la indexación. Si no, podés cargar una versión corregida (con una fecha de inicio posterior, la anterior se cierra sola) o darla de baja.",
   bajaEnProceso: "Se podrá dar de baja cuando termine de procesarse.",
 
   // Nuevo documento
@@ -57,6 +57,9 @@ export const MSJ_DOC = {
     cerrada === null
       ? `La versión anterior se cerró automáticamente el ${formatearFecha(fecha)} al cargar la versión ${nueva}.`
       : `La versión ${cerrada} se cerró automáticamente el ${formatearFecha(fecha)} al cargar la versión ${nueva}.`,
+
+  reintentoOk: (numero: number, titulo: string) =>
+    `La versión ${numero} de «${titulo}» volvió a la cola: se indexa desde el principio. Va a quedar Indexada o Para revisión.`,
 
   // Baja
   tituloBaja: (numero: number) => `¿Dar de baja la versión ${numero}?`,

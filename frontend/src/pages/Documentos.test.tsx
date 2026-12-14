@@ -91,6 +91,7 @@ interface Opciones {
   crear?: (cuerpo: unknown) => R;
   cargar?: (documentoId: string, datos: FormData) => R;
   baja?: (versionId: string) => R;
+  reintento?: (versionId: string) => R;
 }
 
 const CREADO = { id: "1a000000-0000-4000-8000-000000000099", seccion_id: 1, tipo_documento_id: 40, titulo: "Circular nueva", activo: true };
@@ -113,6 +114,8 @@ function montar(o: Opciones = {}) {
     if (ver?.[1] && metodo === "POST") return o.cargar ? o.cargar(ver[1], init.body as FormData) : { status: 500 };
     const baja = /^\/versiones\/([^/]+)\/baja$/.exec(ruta);
     if (baja?.[1] && metodo === "POST") return o.baja ? o.baja(baja[1]) : { status: 200, body: { ...V2_MANUAL, estado: "ARCHIVADA" } };
+    const reintento = /^\/versiones\/([^/]+)\/reintento$/.exec(ruta);
+    if (reintento?.[1] && metodo === "POST" && o.reintento) return o.reintento(reintento[1]);
     return { status: 404, body: { error: { codigo: "NO_ENCONTRADO", mensaje: "No existe." } } };
   });
   // applyAccept: false → se puede elegir un archivo fuera de `accept` (como "Todos los archivos" del navegador).
@@ -593,5 +596,40 @@ describe("T-14 · accesibilidad (axe)", () => {
     const { user } = montar();
     await abrirBaja(user);
     await sinViolacionesAxe(document.body);
+  });
+});
+
+describe("Continuar la indexación (pedido del 2026-12-14)", () => {
+  const BOTON = { name: "Continuar indexación de «Guía de internación»" };
+
+  it("solo en las versiones Para revisión: un pedido, aviso y recarga de la lista", async () => {
+    const pedidas: string[] = [];
+    let listas = 0;
+    const { user } = montar({
+      lista: () => {
+        listas += 1;
+        return { status: 200, body: pagina(LISTA) };
+      },
+      reintento: (id) => {
+        pedidas.push(id);
+        return { status: 200, body: version({ id, documento_id: DOC_GUIA, estado: "CARGADA" }) };
+      },
+    });
+    const boton = await screen.findByRole("button", BOTON);
+    expect(screen.getAllByRole("button", { name: /^Continuar indexación/ })).toHaveLength(1);
+    const antes = listas;
+    await user.click(boton);
+    expect(await screen.findByText(/volvió a la cola/)).toBeInTheDocument();
+    expect(pedidas).toEqual(["2b000000-0000-4000-8000-000000000001"]);
+    await waitFor(() => expect(listas).toBeGreaterThan(antes));
+  });
+
+  it("si el servidor lo rechaza, muestra el motivo y el botón sigue disponible", async () => {
+    const { user } = montar({
+      reintento: () => conCampo(409, "VERSION_NO_REINTENTABLE", "Solo se puede reintentar una versión Para revisión.", "estado"),
+    });
+    await user.click(await screen.findByRole("button", BOTON));
+    expect(await screen.findByText(/Solo se puede reintentar/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", BOTON)).toBeEnabled();
   });
 });

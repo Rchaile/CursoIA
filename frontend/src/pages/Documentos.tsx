@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { mensajeDeError } from "../api/client";
-import { listarDocumentos } from "../api/documentos";
+import { listarDocumentos, reintentarVersion } from "../api/documentos";
 import type { DocumentoCreado, DocumentoResumen, Pagina as PaginaApi, VersionCargada, VersionResumen } from "../api/tipos";
 import { EstadoCargando, EstadoError, EstadoVacio } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
@@ -92,6 +92,7 @@ function PantallaDocumentos() {
   const [enfocarPanel, setEnfocarPanel] = useState<{ id: string; n: number }>({ id: "", n: 0 });
   const previos = useRef<DocumentoResumen[] | null>(null);
   const enVuelo = useRef(false);
+  const [reintentando, setReintentando] = useState(false);
   const [avisoCierre, setAvisoCierre] = useState<{ docId: string; texto: string } | null>(null);
 
   const [nuevo, setNuevo] = useState({ abierto: false, n: 0 });
@@ -215,6 +216,24 @@ function PantallaDocumentos() {
     actualizar();
   };
 
+  const reintentar = async (versionId: string, numeroVersion: number, doc: DocumentoResumen) => {
+    if (reintentando) return;
+    setReintentando(true);
+    cambiarDeDocumento(doc.id);
+    try {
+      await reintentarVersion(versionId);
+      setToast(MSJ_DOC.reintentoOk(numeroVersion, doc.titulo));
+      // El botón desaparece: se muestran las versiones y el foco va a su título.
+      setAbiertos((prev) => new Set(prev).add(doc.id));
+      setEnfocarPanel((f) => ({ id: doc.id, n: f.n + 1 }));
+    } catch (e) {
+      setToast(mensajeDeError(e));
+    } finally {
+      setReintentando(false);
+      actualizar();
+    }
+  };
+
   const cerrarToast = useCallback(() => setToast(null), []);
 
   let contenido;
@@ -281,6 +300,9 @@ function PantallaDocumentos() {
                             <div className="aviso aviso--advertencia">
                               <TextoPlano className="motivo" texto={textoMotivo(v.motivo_revision)} />
                               <p className="nota">{MSJ_DOC.queHacerRevision}</p>
+                              <button type="button" className="boton" disabled={reintentando} onClick={() => void reintentar(v.id, v.numero, d)}>
+                                Continuar indexación<span className="visualmente-oculto"> de «{d.titulo}»</span>
+                              </button>
                             </div>
                           ) : null}
                         </div>
@@ -319,6 +341,8 @@ function PantallaDocumentos() {
                           onProcesando={onProcesando}
                           avisoCierre={avisoCierre?.docId === d.id ? avisoCierre.texto : null}
                           onCerrarAvisoCierre={() => setAvisoCierre(null)}
+                          onReintentar={(version) => void reintentar(version.id, version.numero, d)}
+                          reintentando={reintentando}
                           onDarDeBaja={(version) => setBaja((b) => ({ abierto: true, n: b.n + 1, version, titulo: d.titulo }))}
                         />
                       ) : null}

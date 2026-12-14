@@ -2,7 +2,7 @@
 
 - `POST /documentos` · `GET /documentos` (paginado)
 - `POST /documentos/{id}/versiones` (multipart) · `GET /documentos/{id}/versiones`
-- `POST /versiones/{id}/baja`
+- `POST /versiones/{id}/baja` · `POST /versiones/{id}/reintento`
 - `GET /versiones/{id}/original` (también Operador y Supervisor: abren la fuente citada)
 
 PERMISOS (T-08): `requerir_referente` usa `require_perfil("REFERENTE")` y devuelve el `usuario_id`.
@@ -186,6 +186,13 @@ async def cargar_version(
         usuario_id=usuario_id,
         archivos_dir=get_settings().archivos_dir,
     )
+
+
+@router.post("/versiones/{version_id}/reintento", response_model=VersionResumen)
+def reintentar_ingesta(
+    version_id: uuid.UUID, usuario_id: UsuarioReferente, session: SesionDb
+) -> VersionResumen:
+    return service.reintentar_ingesta(session, version_id, usuario_id)
 
 
 @router.post("/versiones/{version_id}/baja", response_model=VersionResumen)

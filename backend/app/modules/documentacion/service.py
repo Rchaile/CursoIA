@@ -507,7 +507,7 @@ def listar_versiones(session: Session, documento_id: uuid.UUID) -> list[VersionR
 TRANSICIONES_VERSION: dict[EstadoVersion, set[EstadoVersion]] = {
     EstadoVersion.CARGADA: {EstadoVersion.ARCHIVADA},
     EstadoVersion.INDEXADA: {EstadoVersion.ARCHIVADA},
-    EstadoVersion.PARA_REVISION: {EstadoVersion.ARCHIVADA},
+    EstadoVersion.PARA_REVISION: {EstadoVersion.ARCHIVADA, EstadoVersion.CARGADA},  # CARGADA: reintento
     EstadoVersion.VIGENCIA_CERRADA: {EstadoVersion.ARCHIVADA},
     EstadoVersion.PROCESANDO: set(),
     EstadoVersion.ARCHIVADA: set(),
@@ -611,6 +611,61 @@ def dar_de_baja_version(
                 "estado_anterior": anterior.value,
                 "estado_nuevo": EstadoVersion.ARCHIVADA.value,
                 "cantidad": desactivados,
+            },
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    session.refresh(version)
+    return VersionResumen.model_validate(version)
+
+
+def reintentar_ingesta(
+    session: Session, version_id: uuid.UUID, usuario_id: uuid.UUID | None
+) -> VersionResumen:
+    """Vuelve a encolar la indexación de una versión `PARA_REVISION` (p. ej. se cortó o falló la IA).
+
+    Pasa a `CARGADA` y se procesa desde el principio: los fragmentos se guardan recién al final, en una
+    sola transacción, así que una indexación cortada no deja nada a medias. Otro estado → 409.
+    """
+    try:
+        version = session.get(DocumentoVersion, version_id)
+        if version is None:
+            raise NoEncontrado("La versión no existe.")
+        if EstadoVersion.CARGADA not in TRANSICIONES_VERSION[version.estado]:
+            raise Conflicto(
+                "VERSION_NO_REINTENTABLE",
+                "Solo se puede reintentar la indexación de una versión que está Para revisión.",
+            )
+        # La guarda real es el UPDATE condicionado: dos pedidos a la vez no encolan dos trabajos.
+        resultado = session.execute(
+            update(DocumentoVersion)
+            .where(DocumentoVersion.id == version_id, DocumentoVersion.estado == EstadoVersion.PARA_REVISION)
+            .values(
+                estado=EstadoVersion.CARGADA,
+                motivo_revision=None,
+                modificado_por=usuario_id,
+                modificado_en=func.now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if resultado.rowcount != 1:  # type: ignore[attr-defined]
+            raise Conflicto(
+                "CONFLICTO_CONCURRENTE",
+                "La versión cambió de estado en el medio. Actualizá la pantalla e intentá de nuevo.",
+            )
+        _encolar_ingesta(session, version_id, usuario_id)
+        registrar(
+            session,
+            accion=Accion.VERSION_REINTENTADA,
+            usuario_id=usuario_id,
+            entidad="documento_version",
+            entidad_id=version_id,
+            detalle={
+                "recurso": [f"documento:{version.documento_id}"],
+                "estado_anterior": EstadoVersion.PARA_REVISION.value,
+                "estado_nuevo": EstadoVersion.CARGADA.value,
             },
         )
         session.commit()

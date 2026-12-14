@@ -289,3 +289,19 @@ export async function darDeBajaVersionMock(versionId: string): Promise<VersionRe
   }
   throw noEncontrado();
 }
+
+export async function reintentarVersionMock(versionId: string): Promise<VersionResumen> {
+  await esperar();
+  const ahora = Date.now();
+  for (const d of documentos) {
+    const v = d.versiones.find((x) => x.id === versionId);
+    if (!v) continue;
+    if (estadoActual(v, ahora) !== "PARA_REVISION") {
+      throw new ErrorApi(409, "VERSION_NO_REINTENTABLE", "Solo se puede reintentar la indexación de una versión que está Para revisión.");
+    }
+    v.estado = null; // vuelve a procesarse con el mismo resultado final
+    v.cargadaMs = ahora;
+    return resumenVersion(d, v, ahora);
+  }
+  throw noEncontrado();
+}

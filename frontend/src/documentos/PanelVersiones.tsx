@@ -23,12 +23,15 @@ interface Props {
   enfocar: number;
   onProcesando: (documentoId: string, procesando: boolean) => void;
   onDarDeBaja: (version: VersionResumen) => void;
+  onReintentar: (version: VersionResumen) => void;
+  /** Hay un reintento en vuelo: se evita el doble clic. */
+  reintentando: boolean;
   /** Aviso persistente del cierre automático de una versión (hasta que se cierre o se cambie de documento). */
   avisoCierre?: string | null;
   onCerrarAvisoCierre?: () => void;
 }
 
-export function PanelVersiones({ id, documentoId, titulo, marca, enfocar, onProcesando, onDarDeBaja, avisoCierre, onCerrarAvisoCierre }: Props) {
+export function PanelVersiones({ id, documentoId, titulo, marca, enfocar, onProcesando, onDarDeBaja, onReintentar, reintentando, avisoCierre, onCerrarAvisoCierre }: Props) {
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
   const titulo3 = useRef<HTMLHeadingElement>(null);
@@ -125,6 +128,11 @@ export function PanelVersiones({ id, documentoId, titulo, marca, enfocar, onProc
                   <td>
                     <div className="acciones">
                       <EnlaceOriginal versionId={v.id} descripcion={`${titulo}, versión ${v.numero}`} className="boton" />
+                      {v.estado === "PARA_REVISION" ? (
+                        <button type="button" className="boton" disabled={reintentando} onClick={() => onReintentar(v)}>
+                          Continuar indexación<span className="visualmente-oculto"> de la versión {v.numero}</span>
+                        </button>
+                      ) : null}
                       {admiteBaja(v.estado) ? (
                         <button type="button" className="boton" onClick={() => onDarDeBaja(v)}>
                           Dar de baja<span className="visualmente-oculto"> la versión {v.numero}</span>
