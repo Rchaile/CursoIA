@@ -61,7 +61,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -980,3 +980,33 @@ def descartar_pendientes(session: Session, consulta_id: uuid.UUID, *, usuario_id
         .execution_options(synchronize_session=False)
     )
     return int(resultado.rowcount or 0)  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------- indicadores (T-27, módulo `reportes`)
+def consultas_sin_buena_fuente(
+    session: Session, inicio: datetime | None, fin: datetime | None, limite: int
+) -> tuple[int, list[tuple[uuid.UUID, str, datetime]]]:
+    """Consultas cuya **última** sugerencia, pedida en `[inicio, fin)`, no encontró documentación o tuvo
+    confianza baja (RF-20). Devuelve el total y las `limite` más recientes `(consulta_id, motivo, fecha)`."""
+    orden = func.row_number().over(
+        partition_by=Sugerencia.consulta_id, order_by=(Sugerencia.creado_en.desc(), Sugerencia.id)
+    )
+    ultimas = select(
+        Sugerencia.consulta_id,
+        Sugerencia.creado_en,
+        Sugerencia.sin_informacion,
+        Sugerencia.avisos.contains(["BAJA_CONFIANZA"]).label("baja"),
+        orden.label("orden"),
+    )
+    if inicio is not None:
+        ultimas = ultimas.where(Sugerencia.creado_en >= inicio)
+    if fin is not None:
+        ultimas = ultimas.where(Sugerencia.creado_en < fin)
+    u = ultimas.subquery()
+    faltantes = select(u).where(u.c.orden == 1, u.c.sin_informacion.is_(True) | u.c.baja.is_(True))
+    total = session.scalar(select(func.count()).select_from(faltantes.subquery())) or 0
+    filas = session.execute(faltantes.order_by(u.c.creado_en.desc()).limit(limite)).all()
+    return total, [
+        (f.consulta_id, "SIN_DOCUMENTACION" if f.sin_informacion else "BAJA_CONFIANZA", f.creado_en)
+        for f in filas
+    ]

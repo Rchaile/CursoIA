@@ -22,6 +22,7 @@ from app.modules.auditoria.schemas import (
     FiltrosAuditoria,
     PaginaAuditoria,
     Paginacion,
+    UsuarioAuditoria,
 )
 
 
@@ -30,6 +31,11 @@ requerir_auditor = require_perfil("AUDITOR")
 
 
 router = APIRouter(prefix="/auditoria", tags=["auditoria"], dependencies=[Depends(requerir_auditor)])
+
+
+@router.get("/usuarios", response_model=list[UsuarioAuditoria])
+def listar_usuarios(session: Annotated[Session, Depends(get_db)]) -> list[UsuarioAuditoria]:
+    return service.listar_usuarios(session)
 
 
 @router.get("", response_model=PaginaAuditoria)

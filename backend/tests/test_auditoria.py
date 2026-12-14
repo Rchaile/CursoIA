@@ -52,6 +52,7 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "VERSION_CARGADA",
         "VERSION_DADA_DE_BAJA",
         "VERSION_PROCESADA",
+        "VERSION_REINTENTADA",
         "LOGIN_OK",
         "LOGIN_FALLIDO",
         "LOGOUT",
@@ -442,6 +443,7 @@ def test_get_auditoria_con_perfil_auditor_camino_feliz(sesion):
         assert set(cuerpo["items"][0]) == {
             "id",
             "usuario_id",
+            "usuario_nombre",
             "fecha_hora",
             "ip",
             "accion",

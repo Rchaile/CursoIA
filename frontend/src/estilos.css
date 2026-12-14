@@ -1115,3 +1115,50 @@ h1:focus {
   font-size: 1.1rem;
   margin: 1rem 0 0.25rem;
 }
+
+/* ---------- Tablero y auditoría (T-27) ---------- */
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.indicador {
+  padding: 1rem;
+  border: 1px solid var(--color-linea);
+  border-top: 4px solid var(--color-primario);
+  border-radius: var(--radio-tarjeta);
+  background: var(--color-fondo);
+}
+
+.indicador dt {
+  font-weight: 600;
+}
+
+.indicador dd {
+  margin: 0;
+}
+
+.indicador__valor {
+  display: block;
+  color: var(--color-navy);
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.seccion-tablero {
+  margin-top: 1.5rem;
+}
+
+.auditoria__id {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.auditoria__detalle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

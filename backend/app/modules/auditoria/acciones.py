@@ -11,6 +11,9 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
   versión `INDEXADA` o `PARA_REVISION`; detalle: `estado`, `motivo_codigo`, `cantidad`. Aprobada por la
   desarrolladora (2026-12-03); documentadas en docs/07.
 
+- `VERSION_REINTENTADA`: el referente vuelve a pedir la indexación de una versión `PARA_REVISION`
+  (`POST /versiones/{id}/reintento`, pedido de la desarrolladora del 2026-12-14); documentada en docs/07.
+
 - `LOGIN_OK`, `LOGIN_FALLIDO`, `LOGOUT`: T-08 (HU-01, RF-23 "accesos"). Aprobadas por la desarrolladora
   (2026-12-03); documentadas en docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
   contraseña: solo `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`).
@@ -64,6 +67,7 @@ class Accion(StrEnum):
     VERSION_CARGADA = "VERSION_CARGADA"
     VERSION_DADA_DE_BAJA = "VERSION_DADA_DE_BAJA"
     VERSION_PROCESADA = "VERSION_PROCESADA"
+    VERSION_REINTENTADA = "VERSION_REINTENTADA"
     LOGIN_OK = "LOGIN_OK"
     LOGIN_FALLIDO = "LOGIN_FALLIDO"
     LOGOUT = "LOGOUT"

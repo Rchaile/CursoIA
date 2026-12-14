@@ -26,7 +26,8 @@ AUDITORÍA: el registro se audita con `CONSULTA_REGISTRADA` (detalle `estado`, `
 
 MESA COMPARTIDA (decisión de la desarrolladora, 2026-12-04; reemplaza la pertenencia por operador de
 docs/07): cualquier OPERADOR ve todas las consultas en la bandeja, abre cualquier detalle (texto original
-incluido) y puede actuar sobre cualquiera (`obtener_para_actuar`). El SUPERVISOR ve todo, solo lectura.
+incluido) y puede actuar sobre cualquiera (`obtener_para_actuar`). El SUPERVISOR ve todo, pero
+solo registra y atiende las consultas propias (pedido de la desarrolladora, 2026-12-14).
 `operador_id` conserva a quien la registró; cada acción posterior se audita con su usuario. Inexistente
 → 404. REFERENTE, ADMIN y AUDITOR → 403 por perfil.
 
@@ -334,12 +335,17 @@ def obtener_para_actuar(
     """Para operar sobre la consulta (T-18/T-21): cualquier OPERADOR.
 
     Mesa compartida (decisión de la desarrolladora, 2026-12-04); el registro conserva `operador_id` de
-    quien la registró y cada acción posterior se audita con su usuario. El supervisor es solo lectura
-    (docs/07): otro perfil → 403 + `ACCESO_DENEGADO`. Inexistente → 404. Dos operadores sobre la misma
+    quien la registró y cada acción posterior se audita con su usuario. El SUPERVISOR actúa solo sobre
+    las que registró él (docs/07); en las demás, u otro perfil → 403 + `ACCESO_DENEGADO`. Inexistente → 404. Dos operadores sobre la misma
     consulta se resuelven con el bloqueo optimista de `transicionar` (`version`, 409
     `CONFLICTO_CONCURRENTE`). La segregación de funciones (principio 8) la valida quien apruebe.
     """
-    return _obtener(session, consulta_id, usuario, contexto, PERFILES_ACTUAR)
+    if usuario.perfil_codigo != PERFIL_SUPERVISOR:
+        return _obtener(session, consulta_id, usuario, contexto, PERFILES_ACTUAR)
+    consulta = _obtener(session, consulta_id, usuario, contexto, PERFILES_LECTURA)
+    if consulta.operador_id != usuario.id:
+        raise _denegar_por_perfil(session, consulta_id, usuario, contexto, PERFILES_ACTUAR)
+    return consulta
 
 
 def obtener_detalle(
@@ -489,6 +495,76 @@ def listar_bandeja(
         for f in filas
     ]
     return PaginaConsultas(items=items, total=total, pagina=pagina, tamano=tamano)
+
+
+# ---------------------------------------------------------------------------- indicadores (T-27, módulo `reportes`)
+@dataclass(frozen=True)
+class IndicadoresConsultas:
+    por_estado: dict[EstadoConsulta, int]
+    derivadas: int  # con al menos una derivación, aunque ya hayan vuelto
+    por_origen: dict[OrigenRespuesta, int]
+    minutos_medios_respuesta: float | None
+
+
+def rango_de_fechas(desde: date | None, hasta: date | None) -> tuple[datetime | None, datetime | None]:
+    """Días completos en hora de Argentina → `[desde, hasta)`. `desde > hasta` → 422 (campo `hasta`)."""
+    if desde is not None and hasta is not None and desde > hasta:
+        raise AppError(
+            "DATOS_INVALIDOS", "La fecha 'hasta' no puede ser anterior a 'desde'.", 422, campo="hasta"
+        )
+    inicio = _inicio_del_dia(desde) if desde is not None else None
+    # `date.max` no acota nada y su día siguiente desborda.
+    fin = _inicio_del_dia(hasta + timedelta(days=1)) if hasta is not None and hasta < date.max else None
+    return inicio, fin
+
+
+def indicadores(session: Session, inicio: datetime | None, fin: datetime | None) -> IndicadoresConsultas:
+    """Indicadores de las consultas **registradas** en `[inicio, fin)`. Solo cuentas: ningún texto."""
+    periodo = []
+    if inicio is not None:
+        periodo.append(Consulta.fecha_registro >= inicio)
+    if fin is not None:
+        periodo.append(Consulta.fecha_registro < fin)
+    estados = session.execute(
+        select(Consulta.estado, func.count()).where(*periodo).group_by(Consulta.estado)
+    ).all()
+    derivadas = session.scalar(
+        select(func.count())
+        .select_from(Consulta)
+        .where(*periodo, select(Derivacion.id).where(Derivacion.consulta_id == Consulta.id).exists())
+    )
+    origenes = session.execute(
+        select(RespuestaFinal.origen, func.count())
+        .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
+        .where(*periodo)
+        .group_by(RespuestaFinal.origen)
+    ).all()
+    segundos = session.scalar(
+        select(func.avg(func.extract("epoch", RespuestaFinal.fecha_envio - Consulta.fecha_registro)))
+        .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
+        .where(*periodo)
+    )
+    return IndicadoresConsultas(
+        por_estado={e: n for e, n in estados},
+        derivadas=derivadas or 0,
+        por_origen={o: n for o, n in origenes},
+        minutos_medios_respuesta=round(float(segundos) / 60, 1) if segundos is not None else None,
+    )
+
+
+@dataclass(frozen=True)
+class ConsultaMinima:
+    numero: int
+    asunto: str | None
+    estado: EstadoConsulta
+
+
+def datos_minimos(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, ConsultaMinima]:
+    """Número, asunto (anonimizado) y estado de las consultas pedidas, para listados de otros módulos."""
+    filas = session.execute(
+        select(Consulta.id, Consulta.numero, Consulta.asunto, Consulta.estado).where(Consulta.id.in_(ids))
+    ).all()
+    return {f.id: ConsultaMinima(numero=f.numero, asunto=f.asunto, estado=f.estado) for f in filas}
 
 
 # ---------------------------------------------------------------------------- máquina de estados

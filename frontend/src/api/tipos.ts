@@ -65,6 +65,57 @@ export interface ItemCatalogo {
   modulo_id?: number | null;
 }
 
+/* ---------------------------------------------------------------- Tablero y auditoría (T-27, docs/05) */
+
+export interface CantidadIndicador {
+  cantidad: number;
+  /** `null` si no hay sobre qué calcularlo. */
+  porcentaje: number | null;
+}
+
+export interface Indicadores {
+  total: number;
+  por_estado: Partial<Record<EstadoConsulta, number>>;
+  respondidas: number;
+  por_origen: Partial<Record<"ACEPTADA" | "CORREGIDA" | "MANUAL" | "NIVEL_2", number>>;
+  minutos_medios_respuesta: number | null;
+  aceptadas: CantidadIndicador;
+  derivadas: CantidadIndicador;
+}
+
+export interface Faltante {
+  consulta_id: string;
+  numero: number;
+  asunto: string | null;
+  estado: EstadoConsulta;
+  motivo: "SIN_DOCUMENTACION" | "BAJA_CONFIANZA";
+  fecha: string;
+}
+
+export interface Faltantes {
+  total: number;
+  items: Faltante[];
+}
+
+export interface RegistroAuditoria {
+  id: number;
+  usuario_id: string | null;
+  /** `null`: acción del sistema (o usuario sin nombre). */
+  usuario_nombre: string | null;
+  fecha_hora: string;
+  ip: string | null;
+  accion: string;
+  entidad: string | null;
+  entidad_id: string | null;
+  valor_anterior: Record<string, unknown> | null;
+  valor_nuevo: Record<string, unknown> | null;
+}
+
+export interface UsuarioAuditoria {
+  id: string;
+  nombre: string;
+}
+
 /* ---------------------------------------------------------------- Consultas (T-16, docs/05) */
 
 /** Cuerpo de `POST /consultas` (`ConsultaCrear`). */

@@ -22,6 +22,7 @@ from app.modules.conocimiento.router import router as conocimiento_router
 from app.modules.consultas.router import router as consultas_router
 from app.modules.documentacion.router import router as documentacion_router
 from app.modules.documentacion.router import router_lectura as documentacion_lectura_router
+from app.modules.reportes.router import router as reportes_router
 from app.modules.seguridad.router import router as sesion_router
 
 PREFIJO_API = "/api/v1"
@@ -83,3 +84,4 @@ app.include_router(consultas_router, prefix=PREFIJO_API)
 app.include_router(asistente_router, prefix=PREFIJO_API)
 app.include_router(administracion_router, prefix=PREFIJO_API)
 app.include_router(conocimiento_router, prefix=PREFIJO_API)
+app.include_router(reportes_router, prefix=PREFIJO_API)

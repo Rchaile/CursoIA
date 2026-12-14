@@ -57,6 +57,7 @@ class RegistroAuditoria(BaseModel):
 
     id: int
     usuario_id: uuid.UUID | None
+    usuario_nombre: str | None = None  # None: acción del sistema
     fecha_hora: datetime
     ip: str | None
     accion: str
@@ -64,6 +65,11 @@ class RegistroAuditoria(BaseModel):
     entidad_id: str | None
     valor_anterior: Any | None
     valor_nuevo: Any | None
+
+
+class UsuarioAuditoria(BaseModel):
+    id: uuid.UUID
+    nombre: str
 
 
 class PaginaAuditoria(BaseModel):

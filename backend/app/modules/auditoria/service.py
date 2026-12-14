@@ -65,6 +65,7 @@ from app.modules.auditoria.schemas import (
     PaginaAuditoria,
     Paginacion,
     RegistroAuditoria,
+    UsuarioAuditoria,
 )
 
 CLAVES_DETALLE = frozenset(
@@ -254,6 +255,22 @@ def _inicio_del_dia(dia: date) -> datetime:
     return datetime.combine(dia, time.min, tzinfo=ZONA_ARGENTINA)
 
 
+def _nombres(ids: set[uuid.UUID], session: Session) -> dict[uuid.UUID, str]:
+    # Import diferido: `seguridad.service` importa este módulo para auditar.
+    from app.modules.seguridad.service import nombres_de_usuarios
+
+    return nombres_de_usuarios(session, ids)
+
+
+def listar_usuarios(session: Session) -> list[UsuarioAuditoria]:
+    """Usuarios que aparecen en la auditoría, por nombre (filtro de la pantalla 9)."""
+    ids = set(
+        session.scalars(select(Auditoria.usuario_id).where(Auditoria.usuario_id.is_not(None)).distinct())
+    )
+    nombres = _nombres({i for i in ids if i is not None}, session)
+    return [UsuarioAuditoria(id=i, nombre=n) for i, n in sorted(nombres.items(), key=lambda x: x[1].lower())]
+
+
 def listar(session: Session, filtros: FiltrosAuditoria, paginacion: Paginacion) -> PaginaAuditoria:
     """Registros que cumplen los filtros, del más reciente al más antiguo, paginados.
 
@@ -301,10 +318,12 @@ def listar(session: Session, filtros: FiltrosAuditoria, paginacion: Paginacion) 
         .limit(paginacion.tamano)
         .offset((paginacion.pagina - 1) * paginacion.tamano)
     ).all()
+    nombres = _nombres({f.usuario_id for f in filas if f.usuario_id is not None}, session)
     items = [
         RegistroAuditoria(
             id=f.id,
             usuario_id=f.usuario_id,
+            usuario_nombre=nombres.get(f.usuario_id) if f.usuario_id is not None else None,
             fecha_hora=f.fecha_hora,
             ip=str(f.ip) if f.ip is not None else None,
             accion=f.accion,
