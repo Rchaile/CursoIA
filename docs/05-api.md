@@ -34,7 +34,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `POST /documentos/{id}/versiones` | Referente | multipart: `archivo` + `vigencia_desde`, `vigencia_hasta?` → 201 con `version_cerrada_id` | ✅ |
 | `GET /documentos?pagina=&tamano=` / `GET /documentos/{id}/versiones` | Referente | Lista paginada con última versión y estado de procesamiento / versiones del documento | ✅ |
 | `POST /versiones/{id}/baja` | Referente | Pasa la versión a `ARCHIVADA` y desactiva sus fragmentos | ✅ |
-| `GET /versiones/{id}/original` | Operador, Supervisor, Referente | Descarga (MVP: autorizado por sesión; post-MVP: Signed URL 5 min) | ◐ |
+| `GET /versiones/{id}/original` | Operador, Supervisor, Referente | Abre el archivo original (autorizado por sesión y perfil; post-MVP: Signed URL 5 min) | ✅ |
 | `GET /bandejas/aprobacion?estado=&pagina=&tamano=` | Supervisor, Referente | Casos de conocimiento (default `PENDIENTE_APROBACION`); los propios vienen marcados con `es_propia`. Ver "Conocimiento" | ✅ |
 | `GET /conocimiento/{id}` | Supervisor, Referente | Detalle de un caso (T-23) | ✅ |
 | `POST /conocimiento/{id}/aprobar` | Supervisor, Referente | Autor ≠ aprobador (403 `SEGREGACION_FUNCIONES`); encola indexación | ✅ |
@@ -284,7 +284,7 @@ Filtros opcionales `usuario` (UUID), `accion` (código de docs/07), `desde`, `ha
 - Perfil AUDITOR, con `require_perfil("AUDITOR")` a nivel de router (T-08): sin sesión → 401; otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`. Como la dependencia corre antes que la validación de la query, quien no tiene permiso nunca ve un 422.
 
 ## Documentación (T-12, HU-07)
-Perfil REFERENTE en todos los endpoints, con `require_perfil("REFERENTE")` (T-08): sin sesión → 401; otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`.
+Perfil REFERENTE en todos los endpoints salvo `GET /versiones/{id}/original`, con `require_perfil("REFERENTE")` (T-08): sin sesión → 401; otro perfil → 403 `SIN_PERMISO` + `ACCESO_DENEGADO`.
 
 | Endpoint | Entrada | Salida |
 |---|---|---|
@@ -293,6 +293,7 @@ Perfil REFERENTE en todos los endpoints, con `require_perfil("REFERENTE")` (T-08
 | `GET /documentos?pagina=&tamano=` | — | `{items,total,pagina,tamano}`; cada ítem con `cantidad_versiones`, `ultima_version` y, desde T-14, `seccion_nombre` y `modulo_id` (de la sección; el nombre del tipo sale de `GET /catalogos/tipo_documento`). El front agrupa por sección y deriva Procesando (`CARGADA`/`PROCESANDO`) / Indexada / Para revisión de `ultima_version.estado` |
 | `GET /documentos/{id}/versiones` | — | Lista de versiones (`estado`, vigencias, `motivo_revision`: texto en español, en lenguaje simple y sin ningún valor del documento, que escribe el worker cuando el estado es `PARA_REVISION` (con "Página N: …" al inicio si se conoce la página del problema), `null` si no; el código del motivo (`motivo_codigo`) vive solo en la auditoría y no se expone) |
 | `POST /versiones/{id}/baja` | — | La versión pasa a `ARCHIVADA` y sus fragmentos a `activo = false` · auditoría `VERSION_DADA_DE_BAJA` |
+| `GET /versiones/{id}/original` | — | El archivo tal como se subió, de cualquier versión y estado (2026-12-12). OPERADOR, SUPERVISOR y REFERENTE; router propio (`router_lectura`). PDF, TXT y PNG/JPG `inline`; CSV `attachment`. El `Content-Type` sale del formato validado en la carga (en texto, con `charset` UTF-8 o windows-1252) y el nombre es `{título} v{n}.{ext}`. `no-store`. Versión inexistente → 404; archivo faltante → 404 `ARCHIVO_NO_DISPONIBLE`, sin exponer la ruta. No se audita, igual que las demás lecturas |
 
 **Cierre automático:** si la versión nueva no trae `vigencia_hasta` y el documento tiene una versión abierta (`vigencia_hasta IS NULL`) que empieza antes, esa versión se cierra en `vigencia_desde - 1 día` en la misma transacción; su id vuelve en `version_cerrada_id` (si no se cerró ninguna, `null`). El cierre cambia la fecha, **no** el estado (docs/04).
 

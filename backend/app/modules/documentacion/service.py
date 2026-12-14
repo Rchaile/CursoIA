@@ -65,6 +65,14 @@ _FIRMAS_BINARIAS: dict[str, bytes] = {
     "jpg": b"\xff\xd8\xff",
 }
 CODIFICACIONES_TEXTO: tuple[str, ...] = ("utf-8", "cp1252")
+# Tipo con el que se sirve el original: sale del formato validado en la carga, nunca del cliente.
+TIPOS_MIME: dict[str, str] = {
+    "pdf": "application/pdf",
+    "jpg": "image/jpeg",
+    "png": "image/png",
+    "csv": "text/csv",
+    "txt": "text/plain",
+}
 # Controles C0 que no aparecen en texto (incluye NUL); se permiten tab, saltos de línea y form feed.
 _CONTROL_BINARIO = re.compile(rb"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 _CONTROL_C1 = re.compile("[\x80-\x9f]")
@@ -504,6 +512,55 @@ TRANSICIONES_VERSION: dict[EstadoVersion, set[EstadoVersion]] = {
     EstadoVersion.PROCESANDO: set(),
     EstadoVersion.ARCHIVADA: set(),
 }
+
+
+@dataclass(frozen=True)
+class ArchivoOriginal:
+    ruta: Path
+    nombre: str
+    tipo_mime: str
+    en_linea: bool  # False: se descarga (CSV)
+
+
+def _codificacion_de(ruta: Path) -> str:
+    """Codificación para el `charset`: la misma regla que en la carga (UTF-8 o, si no, cp1252)."""
+    try:
+        ruta.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return "windows-1252"
+    return "utf-8"
+
+
+def obtener_original(session: Session, version_id: uuid.UUID, archivos_dir: Path) -> ArchivoOriginal:
+    """Archivo tal como se subió, de cualquier versión (también archivadas: una consulta vieja las cita)."""
+    fila = session.execute(
+        select(
+            Documento.titulo, DocumentoVersion.numero, DocumentoVersion.formato, DocumentoVersion.ruta_archivo
+        )
+        .join(Documento, Documento.id == DocumentoVersion.documento_id)
+        .where(DocumentoVersion.id == version_id)
+    ).one_or_none()
+    if fila is None:
+        raise NoEncontrado("La versión no existe.")
+    no_disponible = AppError(
+        "ARCHIVO_NO_DISPONIBLE", "No se pudo abrir el archivo de esta versión. Avisá a Sistemas.", 404
+    )
+    try:
+        ruta = ruta_absoluta(fila.ruta_archivo, archivos_dir)
+        if not ruta.is_file():
+            raise FileNotFoundError
+        tipo = TIPOS_MIME[fila.formato]
+        if tipo.startswith("text/"):
+            tipo = f"{tipo}; charset={_codificacion_de(ruta)}"
+    except (OSError, ValueError) as exc:
+        log.error("original no disponible: version_id=%s (%s)", version_id, type(exc).__name__)
+        raise no_disponible from exc
+    return ArchivoOriginal(
+        ruta=ruta,
+        nombre=f"{fila.titulo} v{fila.numero}.{fila.formato}",
+        tipo_mime=tipo,
+        en_linea=fila.formato != "csv",
+    )
 
 
 def dar_de_baja_version(

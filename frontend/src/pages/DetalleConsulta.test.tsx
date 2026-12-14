@@ -170,6 +170,10 @@ describe("Pantalla 3 · Consulta con sugerencia", () => {
     expect(screen.getByRole("link", { name: "[F1]" })).toBeInTheDocument();
     expect(screen.getByText("Manual de Circuitos SIA · Autorizaciones · v1 · vigencia 01/01/2025 al 31/12/2025")).toBeInTheDocument();
     expect(screen.getByText("Versión actual: v2")).toBeInTheDocument();
+    // Abre la versión citada (no la actual), en otra pestaña.
+    const original = screen.getByRole("link", { name: /^Ver documento ?: Manual de Circuitos SIA, versión 1/ });
+    expect(original).toHaveAttribute("href", "/api/v1/versiones/v1/original");
+    expect(original).toHaveAttribute("target", "_blank");
     expect(screen.getByText(MSJ.rf11(1, 2))).toBeInTheDocument();
     expect(screen.queryByText(/No citado/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Pedir/ })).not.toBeInTheDocument();

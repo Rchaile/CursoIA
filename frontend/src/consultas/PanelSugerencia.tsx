@@ -1,4 +1,5 @@
 import { forwardRef, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { EnlaceOriginal } from "../components/EnlaceOriginal";
 import { EstadoCargando, EstadoVacio } from "../components/Estado";
 import { TextoPlano } from "../components/TextoPlano";
 import { formatearVigencia } from "./formato";
@@ -99,6 +100,12 @@ export function ListaFuentes({ fuentes, idFuente }: { fuentes: VistaFuente[]; id
         <li key={f.ref ?? i} id={f.ref ? idFuente(f.ref) : undefined} tabIndex={f.ref ? -1 : undefined} className="fuente">
           {f.ref ? <span className="fuente__ref">[{f.ref}]</span> : null}
           <span>{describirFuente(f)}</span>
+          {f.versionId ? (
+            <EnlaceOriginal
+              versionId={f.versionId}
+              descripcion={`${f.documento ?? "sin título"}${f.version !== null ? `, versión ${f.version}` : ""}`}
+            />
+          ) : null}
           {f.versionActual !== null && f.version !== null && f.versionActual !== f.version ? (
             <span className="fuente__nota">Versión actual: v{f.versionActual}</span>
           ) : null}

@@ -101,6 +101,7 @@ Implementación: `backend/app/modules/seguridad/` (T-08). Contrato de los endpoi
 | Corregir clasificación / control posterior | — | ✔ | — | — | — |
 | Aprobar / rechazar conocimiento | — | ✔ salvo propias | ✔ salvo propias | — | — |
 | Documentos | — | — | ✔ | — | — |
+| Abrir el original de una versión (2026-12-12) | ✔ | ✔ | ✔ | — | — |
 | Indicadores | — | ✔ | — | — | — |
 | Catálogos, parámetros | — | — | — | ✔ | — |
 | Auditoría | — | — | — | — | ✔ |

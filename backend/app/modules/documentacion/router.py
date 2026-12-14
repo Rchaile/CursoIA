@@ -3,6 +3,7 @@
 - `POST /documentos` · `GET /documentos` (paginado)
 - `POST /documentos/{id}/versiones` (multipart) · `GET /documentos/{id}/versiones`
 - `POST /versiones/{id}/baja`
+- `GET /versiones/{id}/original` (también Operador y Supervisor: abren la fuente citada)
 
 PERMISOS (T-08): `requerir_referente` usa `require_perfil("REFERENTE")` y devuelve el `usuario_id`.
 Sin sesión → 401; otro perfil → 403 + auditoría `ACCESO_DENEGADO`; escritura sin `X-Requested-With`
@@ -21,6 +22,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -111,6 +113,22 @@ SesionDb = Annotated[Session, Depends(get_db)]
 router = APIRouter(
     tags=["documentacion"], dependencies=[Depends(requerir_referente)], route_class=_RutaConTope
 )
+# Lectura del original: router aparte porque `router` exige REFERENTE en todas sus rutas.
+router_lectura = APIRouter(
+    tags=["documentacion"], dependencies=[Depends(require_perfil("OPERADOR", "SUPERVISOR", "REFERENTE"))]
+)
+
+
+@router_lectura.get("/versiones/{version_id}/original", response_class=FileResponse)
+def ver_original(version_id: uuid.UUID, session: SesionDb) -> FileResponse:
+    original = service.obtener_original(session, version_id, get_settings().archivos_dir)
+    return FileResponse(
+        original.ruta,
+        media_type=original.tipo_mime,
+        filename=original.nombre,
+        content_disposition_type="inline" if original.en_linea else "attachment",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/documentos", response_model=DocumentoCreado, status_code=201)

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { mensajeDeError } from "../api/client";
 import { listarVersiones } from "../api/documentos";
 import type { VersionResumen } from "../api/tipos";
+import { EnlaceOriginal } from "../components/EnlaceOriginal";
 import { EstadoCargando, EstadoError } from "../components/Estado";
 import { TextoPlano } from "../components/TextoPlano";
 import { formatearFechaHora, formatearVigencia } from "../consultas/formato";
@@ -122,15 +123,16 @@ export function PanelVersiones({ id, documentoId, titulo, marca, enfocar, onProc
                     {v.estado === "PARA_REVISION" ? <TextoPlano className="motivo" texto={textoMotivo(v.motivo_revision)} /> : null}
                   </td>
                   <td>
-                    {admiteBaja(v.estado) ? (
-                      <button type="button" className="boton" onClick={() => onDarDeBaja(v)}>
-                        Dar de baja<span className="visualmente-oculto"> la versión {v.numero}</span>
-                      </button>
-                    ) : v.estado === "PROCESANDO" ? (
-                      <span className="nota">{MSJ_DOC.bajaEnProceso}</span>
-                    ) : (
-                      <span className="nota">—</span>
-                    )}
+                    <div className="acciones">
+                      <EnlaceOriginal versionId={v.id} descripcion={`${titulo}, versión ${v.numero}`} className="boton" />
+                      {admiteBaja(v.estado) ? (
+                        <button type="button" className="boton" onClick={() => onDarDeBaja(v)}>
+                          Dar de baja<span className="visualmente-oculto"> la versión {v.numero}</span>
+                        </button>
+                      ) : v.estado === "PROCESANDO" ? (
+                        <span className="nota">{MSJ_DOC.bajaEnProceso}</span>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

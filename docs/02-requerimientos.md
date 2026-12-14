@@ -58,7 +58,7 @@ Fuente: *Relevamiento de Requerimientos* (5/11/2026) y *Primera Entrega*. Column
 | RF-05 | Consultas | Clasificación automática; supervisor corrige; guarda sugerido, final y usuario | ◐ |
 | RF-06 | Consultas | Derivar a Nivel 2 con motivo; fechas de envío/retorno; solución → aprobación | ✅ |
 | RF-07 | Asistente | Sugerencia solo con documentación vigente a la fecha y consultas aprobadas (RAG) | ✅ |
-| RF-08 | Asistente | Mostrar fuentes con acceso al original | ✅ (sin Signed URL) |
+| RF-08 | Asistente | Mostrar fuentes con acceso al original | ✅ "Ver documento" (2026-12-12, sin Signed URL) |
 | RF-09 | Asistente | Nivel de confianza y declaración de información insuficiente | ✅ |
 | RF-10 | Asistente | Recuperar y mostrar consultas similares aprobadas automáticamente | ✅ |
 | RF-11 | Asistente | Advertir si versión vigente a la fecha ≠ versión actual | ✅ |

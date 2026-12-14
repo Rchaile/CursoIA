@@ -24,7 +24,7 @@ La desarrolladora tiene **tokens semanales limitados**: priorizar la ruta críti
 
 Pantallas implementadas: 0 (ingreso), 1 (bandeja), 2 (nueva consulta), 3 (detalle + sugerencia + resolución + edición), 5 (confirmaciones), 6 (bandeja de aprobación de conocimiento), 7 (documentos). Pendiente opcional: tablero/indicadores y visor de auditoría (T-27). Como referencia visual para un tablero, la desarrolladora aportó un prototipo con datos ficticios (paleta `#092d59 / #087bd5 / #35b9e8`); un tablero real necesita un endpoint de reportes con datos reales.
 
-Tests: backend **2227 passed, 3 skipped** (2026-12-12, con Postgres temporal); frontend **616 passed** (2026-12-05, Vitest + axe; sin cambios desde entonces).
+Tests: backend **2242 passed, 3 skipped** (2026-12-12, con Postgres temporal); frontend **616 passed** (2026-12-12, Vitest + axe).
 
 ## 3. Reglas de trabajo de la desarrolladora (no están en el código)
 
@@ -102,6 +102,8 @@ Para cambios de backend en el stack local: `docker compose --profile app up -d -
 - Índice `consultas(operador_id, estado)`, purga de sesiones viejas, job de frontend en CI, Node 20.
 - El log `http` incluye el UUID en la ruta y no lleva usuario.
 - `PATCH /consultas/{id}/clasificacion` (supervisor) sigue parcial (◐).
+- Las secciones (y los demás catálogos) solo se cargan por seed (`backend/app/scripts/seed_datos.py`): no hay pantalla para el administrador (HU-13, RF-22). Lo señaló la desarrolladora al probar (2026-12-12).
+- "Ver documento" abre el archivo por enlace directo: si la sesión venció, la pestaña muestra el error de la API en JSON.
 
 ## 9. Cómo trabajar con el orquestador
 

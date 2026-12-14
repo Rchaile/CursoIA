@@ -521,6 +521,12 @@ describe("T-14 · versiones y baja", () => {
     await user.click(within(art).getByRole("button", { name: /Ver versiones/ }));
     expect(await within(art).findByText("Se podrá dar de baja cuando termine de procesarse.")).toBeInTheDocument();
     expect(within(art).queryByRole("button", { name: /Dar de baja/ })).not.toBeInTheDocument();
+    // El original se puede abrir en cualquier estado, también archivada.
+    expect(within(art).getAllByRole("link", { name: /^Ver documento ?: Manual de Circuitos SIA, versión \d/ })).toHaveLength(2);
+    expect(within(art).getByRole("link", { name: /versión 2/ })).toHaveAttribute(
+      "href",
+      "/api/v1/versiones/2b000000-0000-4000-8000-000000000031/original",
+    );
   });
 });
 

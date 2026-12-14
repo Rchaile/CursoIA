@@ -36,7 +36,7 @@ La Entrega 2 exige **app funcionando en producción** (VPS) con **datos sintéti
 |---|---|---|
 | Login (contra **mock** de la API institucional) con 5 perfiles | Clasificación automática: LLM elige de catálogo cerrado; corrección de supervisor | Exportación Excel/PDF (RF-21) |
 | Registrar consulta + sugerencia RAG con citas y vigencia | Anonimización: regex propias y disparadores, sin NER (ADR-014) | Retención y depuración parametrizable (RF-27) |
-| Aceptar / corregir / resolver a mano / derivar a Nivel 2 / cerrar | Tablero: 4 indicadores en una pantalla | Signed URLs a originales (se muestra cita sin descarga) |
+| Aceptar / corregir / resolver a mano / derivar a Nivel 2 / cerrar | Tablero: 4 indicadores en una pantalla | Signed URLs a originales (se abren con la sesión, "Ver documento") |
 | Bandeja de aprobación + indexación del conocimiento | Sin OCR (ADR-011, T-31): imágenes y PDF sin texto → `PARA_REVISION` (EX-09) | Control posterior EX-07 completo (se registra la marca) |
 | Carga de documentos con versiones y vigencia + ingesta asíncrona | Auditoría: inserción + listado simple | ABM de catálogos por UI (se cargan por seed) |
 | EX-01, EX-03, EX-06, EX-08 funcionando | EX-05 (conflicto): aviso si 2 fuentes de distintos documentos con baja coherencia | ClamAV, cifrado en reposo, hash encadenado |

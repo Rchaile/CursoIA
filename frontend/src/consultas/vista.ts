@@ -13,6 +13,8 @@ export interface VistaFuente {
   ref: string | null;
   tipo: "FRAGMENTO" | "CONOCIMIENTO";
   documento: string | null;
+  /** Versión citada, para abrir el original; `null` en los casos de conocimiento. */
+  versionId: string | null;
   seccion: string | null;
   version: number | null;
   desde: string | null;
@@ -48,6 +50,7 @@ function deFuentePedido(f: FuenteSugerencia): VistaFuente {
     ref: f.ref,
     tipo: f.tipo,
     documento: f.documento ?? null,
+    versionId: f.version_id ?? null,
     seccion: f.seccion ?? null,
     version: f.version ?? null,
     desde,
@@ -65,6 +68,7 @@ function deFuenteGuardada(f: FuenteCitadaDetalle, fechaProblema: string): VistaF
     ref: f.ref ?? null,
     tipo: f.tipo,
     documento: f.documento ?? null,
+    versionId: f.version_id ?? null,
     seccion: f.seccion ?? null,
     version: f.version ?? null,
     desde,

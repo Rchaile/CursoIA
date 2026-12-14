@@ -2,7 +2,7 @@
  * Endpoints de documentación (docs/05 "Documentación", perfil REFERENTE). Los errores llegan como `ErrorApi`
  * (código de negocio + mensaje en español + campo). En `npm run dev` sin backend usa `mocks/documentos.ts`.
  */
-import { ErrorApi, pedir } from "./client";
+import { API_BASE, ErrorApi, pedir } from "./client";
 import { usarMocks } from "./config";
 import {
   cargarVersionMock,
@@ -68,6 +68,11 @@ export async function cargarVersion(documentoId: string, nueva: VersionNueva): P
   const r = await pedir<VersionCargada>(`/documentos/${encodeURIComponent(documentoId)}/versiones`, { method: "POST", body: datos });
   exigir(typeof r?.id === "string" && typeof r.numero === "number");
   return r;
+}
+
+/** Dirección del archivo original de una versión (la cookie de sesión la autoriza el backend). */
+export function urlOriginal(versionId: string): string {
+  return `${API_BASE}/versiones/${encodeURIComponent(versionId)}/original`;
 }
 
 export async function darDeBajaVersion(versionId: string): Promise<VersionResumen> {
