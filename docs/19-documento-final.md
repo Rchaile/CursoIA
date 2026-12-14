@@ -1,7 +1,7 @@
 # AIMA · Asistente Inteligente para Mesa de Ayuda
 **Trabajo de Fin de Ciclo · Curso de IA para Programadores (UTN FRBA) · Entrega 2**
 
-> **Borrador (T-29).** Lo marcado con ⏳ falta completar: la lista está al final. Antes de entregar, quitar este aviso, los ⏳ y la lista.
+> **Borrador (T-29).** Lo marcado con ⏳ falta completar: la lista está al final. Sigue las secciones de la plantilla de la cátedra (`Entrega_2_N2.docx`) y al final se vuelca a ese Word. Antes de entregar, quitar este aviso, los ⏳ y la lista.
 
 ## Acceso directo
 | Recurso | Dónde |
@@ -15,12 +15,13 @@
 
 El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, documento o normativa es real.
 
-## 1. Ficha técnica
+## Ficha técnica
 | | |
 |---|---|
 | Nombre | AIMA – Asistente Inteligente para Mesa de Ayuda |
-| Integrantes y roles | ⏳ de la Primera Entrega |
-| Organización | Obra Social Provincial ⏳ confirmar cómo nombrarla |
+| Integrantes y roles | Los seis de la Primera Entrega. Los nombres van en el Word y no en este archivo, porque el repositorio será público |
+| Organización destinataria | Obra Social Provincial |
+| Personas destinatarias | Operador base y operador avanzado de Mesa de Ayuda, jefe de Mesa de Ayuda, gerente de Sistemas e ingenieros de Sistemas (Nivel 2, los que conocen el SIA) |
 | Dominio | Salud: mesa de ayuda interna, módulo SIA (Sistema Asistencial) |
 | Estado | Aplicación completa para el flujo central. Probada en la PC de desarrollo; ⏳ servidor |
 
@@ -38,11 +39,19 @@ El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, docum
 |---|---|
 | Ingreso con cinco perfiles contra un simulador del login institucional | Integración con el login real |
 | Registro, sugerencia con citas, corrección, resolución manual, derivación y cierre | Clasificación automática de consultas: el gateway la soporta, pero el flujo no la usa |
-| Documentos con versiones, vigencias e indexación en segundo plano | OCR: los escaneos quedan "Para revisión" |
+| Documentos con versiones, vigencias e indexación en segundo plano; el original se abre desde la fuente citada | OCR: los escaneos quedan "Para revisión" |
 | Aprobación de conocimiento con separación de funciones | Consultas similares en pantalla |
 | Anonimización de entrada y de salida | Tablero de indicadores y visor de auditoría (la auditoría se registra y se consulta por API) |
 
-## 2. Arquitectura y tecnología
+### Qué cambió respecto del diseño de la Primera Entrega
+| Diseño | Implementado | Motivo |
+|---|---|---|
+| Presidio para anonimizar | Reglas propias con doble pasada | ADR-014 |
+| GPU de 24 GB con modelos de 8B a 14B | CPU con 3B o 7B | Hardware disponible: ADR-003 y ADR-019 |
+| PostgreSQL en otro servidor y Apache | Todo en Docker Compose, con Caddy | ADR-002 |
+| OCR de escaneos | Quedan "Para revisión" | ADR-011 |
+
+## 1. Arquitectura técnica y UML
 **Monolito modular** en FastAPI: cada módulo es dueño de sus tablas y los demás lo usan a través de su servicio. Las tareas largas van a un proceso aparte, y los modelos corren en Ollama detrás de un gateway propio. Se descartaron los microservicios, por exceso para un solo módulo y un equipo chico, y las plataformas RAG ya armadas, porque no manejan estados, vigencias ni aprobaciones.
 
 ```mermaid
@@ -97,6 +106,7 @@ sequenceDiagram
   O->>W: Usa, corrige, resuelve a mano o deriva
 ```
 
+## 2. Tecnología elegida
 | Componente | Tecnología | Por qué esta y no otra |
 |---|---|---|
 | Interfaz | React + TypeScript (Vite) | Bandejas por perfil y control fino de accesibilidad. Streamlit no lo permite |
@@ -112,6 +122,7 @@ sequenceDiagram
 ## 3. Evidencia de funcionamiento
 Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026, con datos sintéticos. El índice completo está en [evidencias/README.md](evidencias/README.md). ⏳ Repetir la URL, los tiempos y Ollama en el servidor.
 
+### 3.1 Capturas de pantalla
 **1. Ingreso**
 ![Pantalla de ingreso](evidencias/capturas/01-ingreso.png)
 
@@ -124,16 +135,29 @@ Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026,
 **4. La IA puede caerse; la mesa no.** Con Ollama desconectado a propósito, la consulta queda guardada y se puede resolver a mano.
 ![IA no disponible](evidencias/capturas/11-ia-caida-ex03.png)
 
-**Registro real de un pedido** (campos seleccionados; los tres comparten `request_id`):
+### 3.2 Registros del servidor
+Pedido real de la captura 3, del 12/12/2026. Los tres registros comparten `request_id`:
 ```text
 ia.embeddings  bge-m3               tokens_in=31   tokens_out=0    216 ms     ok
 ia.generar     qwen2.5:7b-instruct  tokens_in=742  tokens_out=52   25.742 ms  ok
 POST /api/v1/consultas/{id}/sugerencias                            25.997 ms  200
 ```
+Campos principales de la respuesta JSON:
+```json
+{
+  "estado_consulta": "EN_ANALISIS",
+  "sin_informacion": false,
+  "texto_sugerido": "Tenés que completar el Formulario F-60, adjuntarlo a la solicitud y reenviarla a la bandeja general de Autorizaciones. No se debe volver a cargar la prestación desde cero. [F1]",
+  "confianza": 0.684,
+  "avisos": [],
+  "tokens": { "entrada": 742, "salida": 52 }
+}
+```
+El servidor **no registra a propósito el contenido** de los pedidos ni de las respuestas, solo medidas y códigos: así ningún dato personal queda en los registros. Los originales, en JSON, están en [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl).
 
-**Pruebas automáticas:** 2.227 del backend, con PostgreSQL real e IA simulada (12/12/2026), y 616 de la interfaz, con revisión de accesibilidad (05/12/2026).
+**Pruebas automáticas:** 2.242 del backend, con PostgreSQL real e IA simulada (12/12/2026), y 616 de la interfaz, con revisión de accesibilidad (12/12/2026).
 
-### Evaluación de la IA
+### 3.3 Evaluación de la IA
 Son 30 preguntas sobre 6 documentos: 17 con respuesta y 13 sin ella. El modelo de 7B se midió dos veces porque sus respuestas varían.
 
 | | 3B | 7B, primera | 7B, segunda |
@@ -147,14 +171,14 @@ Son 30 preguntas sobre 6 documentos: 17 con respuesta y 13 sin ella. El modelo d
 Los totales del 7B son menores porque 3 de las 60 preguntas superaron los 180 segundos. **El conjunto es chico:** sirve para comparar configuraciones, no para predecir el comportamiento con la documentación real. El detalle está en [10-pruebas.md](10-pruebas.md).
 
 ## 4. Experiencia de usuario
-| Heurística de Nielsen | Cómo se aplica | Captura |
-|---|---|---|
-| 1. Visibilidad del estado | "Buscando en la documentación vigente al 05/05/2026…"; estados con texto e ícono | [06](evidencias/capturas/06-generando-sugerencia.png), [03](evidencias/capturas/03-bandeja.png) |
-| 2. Lenguaje del usuario | Fecha del problema, versión vigente, derivar a Nivel 2; sin códigos técnicos | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
-| 3. Control y libertad | Cancelar la generación sin perder la consulta; confirmar antes de registrar | [09](evidencias/capturas/09-dialogo-usar.png) |
-| 5. Prevención de errores | Campos obligatorios señalados uno por uno; fecha futura no permitida | [05](evidencias/capturas/05-nueva-consulta-validacion.png) |
-| 6. Reconocer antes que recordar | Consulta, respuesta y fuentes con su vigencia, juntas en una pantalla | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
-| 9. Recuperarse de errores | Cada aviso dice qué pasó y qué se puede hacer | [11](evidencias/capturas/11-ia-caida-ex03.png), [14](evidencias/capturas/14-login-caido-ex04.png) |
+| Heurística de Nielsen | ¿Cumple? | Cómo se aplica | Captura |
+|---|---|---|---|
+| 1. Visibilidad del estado | Sí | "Buscando en la documentación vigente al 05/05/2026…"; estados con texto e ícono | [06](evidencias/capturas/06-generando-sugerencia.png), [03](evidencias/capturas/03-bandeja.png) |
+| 2. Lenguaje del usuario | Sí | Fecha del problema, versión vigente, derivar a Nivel 2; sin códigos técnicos | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
+| 3. Control y libertad | Parcial | Cancelar la generación sin perder la consulta; confirmar antes de registrar. Falta avisar al salir con cambios sin guardar | [09](evidencias/capturas/09-dialogo-usar.png) |
+| 5. Prevención de errores | Sí | Campos obligatorios señalados uno por uno; fecha futura no permitida | [05](evidencias/capturas/05-nueva-consulta-validacion.png) |
+| 6. Reconocer antes que recordar | Sí | Consulta, respuesta y fuentes con su vigencia, juntas en una pantalla | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
+| 9. Recuperarse de errores | Sí | Cada aviso dice qué pasó y qué se puede hacer | [11](evidencias/capturas/11-ia-caida-ex03.png), [14](evidencias/capturas/14-login-caido-ex04.png) |
 
 **Accesibilidad.** El objetivo es WCAG 2.2 AA: contraste medido, uso completo con teclado, foco visible y avisos para lectores de pantalla.
 
@@ -181,7 +205,7 @@ El desarrollo se organizó con un **orquestador y nueve agentes especializados**
 |---|---|---|
 | Claude | Pasar el relevamiento a especificación y plan | Ordenó el trabajo, pero documentó archivos y funciones que nunca existieron |
 | Claude Code | Código, pruebas, revisión, despliegue y documentación | Rápido y con buena cobertura; los errores más serios los detectó la revisión independiente |
-| Otras (ChatGPT, Gemini, Copilot…) | ⏳ Completar o quitar | ⏳ |
+| ChatGPT y Gemini | Etapa de diseño, junto con Claude (Primera Entrega): panorama, casos de uso y contratos | Dieron un borrador rápido, pero proponían enviar datos sensibles a la nube o que la IA adivinara fechas |
 
 **Errores de la IA que se corrigieron**
 | Qué propuso | Por qué era grave | Cómo se resolvió |
@@ -194,9 +218,9 @@ El desarrollo se organizó con un **orquestador y nueve agentes especializados**
 
 La bitácora completa está en [14-registro-cowork.md](14-registro-cowork.md).
 
-**Reflexión personal.** ⏳ La escribe la desarrolladora. Preguntas de la cátedra: qué hubiera demorado el triple sin IA y qué fallo grave tuvo que corregir. Puntos de partida tomados del registro:
-- *Demorado el triple:* las más de 2.800 pruebas automáticas, la revisión de seguridad o el ensayo del despliegue.
-- *Decisión propia:* el anonimizador frenaba un documento institucional porque "ISO 9001-2015" parecía un número personal. La desarrolladora definió que la protección estricta va en la consulta y no en el documento.
+**Reflexión de co-work** (⏳ borrador para corregir con palabras propias):
+
+> Sin IA, lo que más hubiera demorado son las pruebas y la seguridad: más de 2.800 pruebas automáticas, la revisión de riesgos y el ensayo del despliegue nos hubieran llevado, como mínimo, el triple. Pero la velocidad tuvo un costo: había que desconfiar. El fallo más grave fue silencioso. El anonimizador daba por limpio un texto que todavía tenía un DNI visible, escrito con comas o partido en dos líneas. No había ningún error en pantalla, y ese dato llegaba al modelo. Se corrigió para que, ante la duda, el sistema frene y pida una revisión. También aprendimos a no creerle a la primera medición: con pocas preguntas la IA parecía no equivocarse nunca, y al ampliar la prueba aparecieron los errores. La IA escribió gran parte del código; decidir qué era aceptable siguió siendo nuestro trabajo.
 
 ## 7. Reflexión sobre la IA local
 **1. Qué componentes de la nube se reemplazaron.** Un diseño habitual usaría un modelo comercial para redactar y otro servicio para los vectores. En AIMA las dos tareas corren en Ollama, en el mismo servidor. La Primera Entrega estimó unos 7,7 millones de tokens de entrada y 1,3 millones de salida por mes: con modelos locales no hay costo por uso, aunque sí de equipo, energía y mantenimiento.
@@ -217,7 +241,16 @@ La bitácora completa está en [14-registro-cowork.md](14-registro-cowork.md).
 
 **Evidencia del modelo en ejecución:** [`evidencias/ollama.txt`](evidencias/ollama.txt) y [`evidencias/verificar-ollama.txt`](evidencias/verificar-ollama.txt). ⏳ Captura de pantalla de `ollama ps`.
 
-## 8. Conclusión y próximos pasos
+## 8. Matriz de evaluación
+| Criterio | Peso | Dónde está |
+|---|---|---|
+| App funcionando y enlaces | 30 % | Acceso directo y sección 3. ⏳ URL y repositorio público |
+| Arquitectura y stack justificado | 20 % | Secciones 1 y 2 |
+| UX/UI, Nielsen y usuarios | 20 % | Sección 4. ⏳ Prueba con un usuario real |
+| Reflexión sobre IA local | 20 % | Sección 7 |
+| Ciberseguridad OWASP | 10 % | Sección 5 |
+
+## Conclusión y próximos pasos
 AIMA muestra que se puede asistir a una mesa de ayuda de salud sin enviar datos a la nube, siempre que el modelo tenga un papel acotado. Lo que debe ser exacto lo resuelve el código; el modelo redacta y una persona decide.
 
 Próximos pasos:
@@ -230,12 +263,10 @@ Próximos pasos:
 ## ⏳ Pendientes para cerrar este documento
 | Falta | Quién | Cuándo |
 |---|---|---|
-| Integrantes, roles y nombre de la organización (Primera Entrega) | Desarrolladora | Ahora |
-| Confirmar el formato pedido por la cátedra | Desarrolladora | Ahora |
-| Otras herramientas de IA usadas | Desarrolladora | Ahora |
-| Reflexión personal de la sección 6 | Desarrolladora | Ahora |
+| Reflexión de la sección 6 (el borrador es solo una guía) | Desarrolladora | Al final, después de probar la aplicación |
 | Repositorio público: hoy, sin iniciar sesión, la dirección da error 404 | Dueño de la cuenta de GitHub | Antes de entregar |
 | Prueba con un usuario real | Desarrolladora | Antes de entregar |
 | Captura de pantalla de `ollama ps` | Desarrolladora | Antes de entregar |
 | URL, tiempos y Ollama del servidor | T-20 | Al instalar |
 | Video | T-30 | Al final |
+| Volcar al Word de la cátedra, con los nombres de los integrantes | Orquestador | Con todo lo anterior listo |
