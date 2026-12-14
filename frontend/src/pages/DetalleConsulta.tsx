@@ -106,7 +106,12 @@ export function DetalleConsulta() {
 
 function Detalle({ id }: { id: string }) {
   const sesion = useSesion();
-  const esOperador = sesion.perfil.codigo === "OPERADOR";
+  const perfil = sesion.perfil.codigo;
+  // Mesa compartida: el operador actúa sobre cualquiera; el supervisor, solo sobre las que registró (docs/07).
+  const puedeActuar = useCallback(
+    (c: ConsultaDetalle) => perfil === "OPERADOR" || (perfil === "SUPERVISOR" && c.operador_id === sesion.usuario.id),
+    [perfil, sesion.usuario.id],
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const navegacion = useRef<EstadoNavegacionDetalle>((location.state as EstadoNavegacionDetalle | null) ?? {});
@@ -200,8 +205,8 @@ function Detalle({ id }: { id: string }) {
     if (autoPedido.current || carga.tipo !== "ok" || !navegacion.current.pedirSugerencia) return;
     autoPedido.current = true;
     navigate(location.pathname, { replace: true, state: null });
-    if (esOperador && admiteSugerencia(carga.consulta)) void pedir(false);
-  }, [carga, esOperador, pedir, navigate, location.pathname]);
+    if (puedeActuar(carga.consulta) && admiteSugerencia(carga.consulta)) void pedir(false);
+  }, [carga, puedeActuar, pedir, navigate, location.pathname]);
 
   const cerrarDialogo = useCallback(() => setDialogo(null), []);
   const cerrarToast = useCallback(() => setToast(null), []);
@@ -273,6 +278,7 @@ function Detalle({ id }: { id: string }) {
 
   const c = carga.consulta;
   const situacion = respuesta ? situacionDeRespuesta(respuesta, c) : situacionDeConsulta(c);
+  const esOperador = puedeActuar(c);
   const puedePedir = esOperador && admiteSugerencia(c);
   const puedeEditar = esOperador && admiteEdicion(c.estado);
   const nombreModulo = nombreEnCatalogo(modulos.estado, c.modulo_id, c.modulo_codigo);

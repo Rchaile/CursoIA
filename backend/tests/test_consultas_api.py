@@ -89,7 +89,7 @@ def test_sin_sesion_401_en_todos():
     assert [r.status_code for r in respuestas] == [401] * 7
 
 
-@pytest.mark.parametrize("perfil", ["SUPERVISOR", "REFERENTE", "ADMIN", "AUDITOR"])
+@pytest.mark.parametrize("perfil", ["REFERENTE", "ADMIN", "AUDITOR"])
 def test_perfiles_no_operador_403_y_auditan(monkeypatch, perfil):
     auditados: list[str] = []
     monkeypatch.setattr(
@@ -898,7 +898,7 @@ def test_detalle_no_devuelve_sugerencia_cacheada_en_la_sesion(conn, sesion, dato
 # validaciones que el alta; texto nuevo re-anonimizado (incompleto → REVISION_ANONIMIZACION); cambiar
 # texto, fecha o módulo descarta las sugerencias GENERADA/ACEPTADA; auditoría CONSULTA_MODIFICADA solo
 # con nombres de campos.
-@pytest.mark.parametrize("perfil", ["SUPERVISOR", "REFERENTE", "ADMIN", "AUDITOR"])
+@pytest.mark.parametrize("perfil", ["REFERENTE", "ADMIN", "AUDITOR"])
 def test_edicion_otro_perfil_403_y_audita(monkeypatch, perfil):
     auditados: list[str] = []
     monkeypatch.setattr(

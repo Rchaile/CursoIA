@@ -62,7 +62,7 @@ MENSAJE_USUARIO_DADO_DE_BAJA = (
 # ADMIN no tiene entrada: catálogos y parámetros (HU-13) no tienen pantalla en el MVP.
 MENU_POR_PERFIL: dict[str, tuple[ClaveMenu, ...]] = {
     "OPERADOR": ("consultas", "nueva_consulta"),
-    "SUPERVISOR": ("consultas", "aprobaciones", "tablero"),
+    "SUPERVISOR": ("consultas", "nueva_consulta", "aprobaciones", "tablero"),
     "REFERENTE": ("aprobaciones", "documentos"),
     "ADMIN": (),
     "AUDITOR": ("auditoria",),

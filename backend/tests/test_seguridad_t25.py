@@ -231,7 +231,7 @@ def test_sugerencias_perfil_sin_permiso_recibe_403_y_no_429(monkeypatch, reloj):
         "registrar_acceso_denegado",
         lambda session, usuario, perfiles, metodo, ruta, ip=None: None,
     )
-    with TestClient(_app(_usuario("SUPERVISOR")), raise_server_exceptions=False) as c:
+    with TestClient(_app(_usuario("REFERENTE")), raise_server_exceptions=False) as c:
         codigos = {
             c.post(f"/api/v1/consultas/{uuid.uuid4()}/sugerencias", headers=CSRF).status_code
             for _ in range(15)

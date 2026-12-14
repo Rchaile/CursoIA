@@ -12,7 +12,7 @@ import { useCatalogo } from "../consultas/useCatalogo";
 import { useSesion } from "../sesion/contexto";
 import type { EstadoNavegacionDetalle } from "./DetalleConsulta";
 
-/** Pantalla 2 · Nueva consulta (Operador). Un solo paso, con "Registrar y pedir sugerencia". */
+/** Pantalla 2 · Nueva consulta (Operador, Supervisor). Un solo paso, con "Registrar y pedir sugerencia". */
 export function NuevaConsulta() {
   const sesion = useSesion();
   const migas = (
@@ -24,7 +24,7 @@ export function NuevaConsulta() {
     return (
       <Pagina titulo="Nueva consulta" migas={migas}>
         <p className="aviso">
-          <span aria-hidden="true">ℹ </span>Solo los operadores pueden registrar consultas.
+          <span aria-hidden="true">ℹ </span>Solo los operadores y los supervisores pueden registrar consultas.
         </p>
         <p>
           <Link to="/consultas">Volver a la bandeja</Link>

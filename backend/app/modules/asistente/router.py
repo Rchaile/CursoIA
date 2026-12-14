@@ -3,7 +3,7 @@
 - `POST /consultas/{id}/sugerencias` — Operador. Cuerpo opcional `{ "reintento": true }`. Siempre 200
   cuando la consulta admite sugerencia (EX-01/03/08/10 incluidas); 403, 404 y 409 según docs/05.
 
-PERMISOS: `require_perfil("OPERADOR")` (sin sesión → 401; otro perfil → 403 + `ACCESO_DENEGADO`; sin
+PERMISOS: `require_perfil("OPERADOR", "SUPERVISOR")` (el supervisor, solo en las suyas; sin sesión → 401; otro perfil → 403 + `ACCESO_DENEGADO`; sin
 `X-Requested-With` → 403 `CSRF_INVALIDO`). El servicio repite el control (mesa compartida). Rate limit
 10/min por usuario (`limitar_sugerencias`, T-25) → 429 con `Retry-After`. Este router no loguea cuerpos.
 """
@@ -22,7 +22,7 @@ from app.modules.seguridad.deps import ip_cliente, limitar_sugerencias, require_
 from app.modules.seguridad.schemas import UsuarioAutenticado
 
 # La escritura se anota en `limitar_sugerencias`, junto con su límite propio (T-25).
-requerir_operador = require_perfil("OPERADOR", anota_escritura=False)
+requerir_operador = require_perfil("OPERADOR", "SUPERVISOR", anota_escritura=False)
 
 SesionDb = Annotated[Session, Depends(get_db)]
 Operador = Annotated[UsuarioAutenticado, Depends(requerir_operador)]

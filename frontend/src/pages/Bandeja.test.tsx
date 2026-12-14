@@ -60,17 +60,17 @@ describe("Pantalla 1 · Bandeja de consultas", () => {
     expect(screen.getByText("Mostrando 1–2 de 2 consultas")).toBeInTheDocument();
   });
 
-  it("el operador ve Registrar; el supervisor solo lee (sin Registrar)", async () => {
+  it("el operador ve Registrar", async () => {
     backend({ bandeja: () => ({ status: 200, body: pagina([resumen()]) }) });
     renderApp("/consultas");
     expect(await screen.findByRole("link", { name: "Registrar consulta" })).toHaveAttribute("href", "/consultas/nueva");
   });
 
-  it("supervisor: ve la tabla de la mesa compartida pero no Registrar", async () => {
+  it("supervisor: ve la tabla de la mesa compartida y Registrar", async () => {
     backend({ sesion: SESION_SUPERVISOR, bandeja: () => ({ status: 200, body: pagina([resumen()]) }) });
     renderApp("/consultas");
     await screen.findByRole("table");
-    expect(screen.queryByRole("link", { name: "Registrar consulta" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Registrar consulta" })).toHaveAttribute("href", "/consultas/nueva");
   });
 
   it("1b · bandeja vacía: 'No hay consultas abiertas' con Registrar (una sola vez)", async () => {
@@ -81,11 +81,11 @@ describe("Pantalla 1 · Bandeja de consultas", () => {
     expect(screen.getAllByRole("link", { name: "Registrar consulta" })).toHaveLength(1);
   });
 
-  it("1b · supervisor: bandeja vacía sin Registrar", async () => {
+  it("1b · supervisor: bandeja vacía con Registrar", async () => {
     backend({ sesion: SESION_SUPERVISOR });
     renderApp("/consultas");
     expect(await screen.findByText(MSJ.bandejaVacia)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Registrar consulta" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Registrar consulta" })).toHaveLength(1);
   });
 
   it("filtra por estado, canal y fechas (en la URL y en la query) y ofrece limpiar si no hay resultados", async () => {

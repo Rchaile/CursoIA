@@ -11,7 +11,7 @@ export const ID_CONSULTA = "0c5e2f10-0000-4000-8000-000000001024";
 export const SESION_SUPERVISOR: SesionYo = sesion({
   usuario: { id: "00000000-0000-4000-8000-000000000002", nombre: "Supervisor Uno", login: "supervisor1" },
   perfil: { codigo: "SUPERVISOR", nombre: "Supervisor" },
-  menu: ["consultas", "aprobaciones", "tablero"],
+  menu: ["consultas", "nueva_consulta", "aprobaciones", "tablero"],
 });
 
 export function consultaDetalle(parcial: Partial<ConsultaDetalle> = {}): ConsultaDetalle {

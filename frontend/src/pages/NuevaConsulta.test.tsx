@@ -213,10 +213,16 @@ describe("Pantalla 2 · Nueva consulta", () => {
     expect(screen.getByLabelText("Módulo")).toHaveValue("1");
   });
 
-  it("perfil sin 'nueva_consulta' (supervisor): no ve el formulario", async () => {
+  it("el supervisor también registra: ve el formulario", async () => {
     backend({ sesion: SESION_SUPERVISOR });
     renderApp("/consultas/nueva");
-    expect(await screen.findByText("Solo los operadores pueden registrar consultas.")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Canal")).toBeInTheDocument();
+  });
+
+  it("perfil sin 'nueva_consulta' (referente): no ve el formulario", async () => {
+    backend({ sesion: { ...SESION_SUPERVISOR, perfil: { codigo: "REFERENTE", nombre: "Referente" }, menu: ["aprobaciones", "documentos"] } });
+    renderApp("/consultas/nueva");
+    expect(await screen.findByText("Solo los operadores y los supervisores pueden registrar consultas.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Canal")).not.toBeInTheDocument();
   });
 

@@ -880,7 +880,7 @@ def test_nuevo_login_genera_otra_sesion(entorno):
     ("perfil", "menu"),
     [
         ("OPERADOR", ["consultas", "nueva_consulta"]),
-        ("SUPERVISOR", ["consultas", "aprobaciones", "tablero"]),
+        ("SUPERVISOR", ["consultas", "nueva_consulta", "aprobaciones", "tablero"]),
         ("REFERENTE", ["aprobaciones", "documentos"]),
         ("ADMIN", []),
         ("AUDITOR", ["auditoria"]),

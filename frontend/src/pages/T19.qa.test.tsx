@@ -278,7 +278,7 @@ describe("T-19 QA · doble envío", () => {
 /* ------------------------------------------------------------------ Perfil supervisor */
 
 describe("T-19 QA · supervisor", () => {
-  it("no ve Registrar ni Pedir sugerencia en ningún estado", async () => {
+  it("en una consulta ajena no ve Pedir sugerencia en ningún estado", async () => {
     const casos: [string, Parameters<typeof consultaDetalle>[0]][] = [
       ["ABIERTA", { estado: "ABIERTA" }],
       ["PENDIENTE", { estado: "PENDIENTE_SUGERENCIA" }],
@@ -308,16 +308,14 @@ describe("T-19 QA · supervisor", () => {
     expect(postsSug(pedidos)).toHaveLength(0);
   });
 
-  it("bandeja sin Registrar; nueva consulta sin formulario ni botones de registro", async () => {
-    backend({ sesion: SESION_SUPERVISOR, bandeja: () => ok(pagina([])) });
-    const a = renderApp("/consultas");
-    await screen.findByText("No hay consultas abiertas");
-    expect(screen.queryByRole("link", { name: /Registrar/ })).toBeNull();
-    a.unmount();
-    renderApp("/consultas/nueva");
-    await screen.findByText(/Solo los operadores/);
-    expect(screen.queryByRole("button", { name: /Registrar/ })).toBeNull();
-    expect(screen.queryByLabelText("Canal")).toBeNull();
+  it("en la consulta que registró ve Pedir sugerencia (pedido del 2026-12-14)", async () => {
+    backend({
+      sesion: SESION_SUPERVISOR,
+      consulta: () => ok(consultaDetalle({ estado: "EN_ANALISIS", operador_id: SESION_SUPERVISOR.usuario.id })),
+    });
+    renderApp(RUTA);
+    expect(await screen.findByRole("button", { name: /Pedir/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resolver a mano" })).toBeInTheDocument();
   });
 });
 

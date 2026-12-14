@@ -122,20 +122,21 @@ def test_perfil_sin_permiso_responde_403_y_audita(monkeypatch, perfil):
     assert [r.status_code for r in respuestas] == [403] * 3
     assert all(r.json()["error"]["codigo"] == "SIN_PERMISO" for r in respuestas)
     assert auditados == [
-        (perfil, ["OPERADOR"]),
+        (perfil, ["OPERADOR", "SUPERVISOR"]),
         (perfil, ["OPERADOR", "SUPERVISOR"]),
         (perfil, ["OPERADOR", "SUPERVISOR"]),
     ]
 
 
-def test_supervisor_no_puede_registrar(monkeypatch):
+@pytest.mark.parametrize("perfil", ["REFERENTE", "ADMIN", "AUDITOR"])
+def test_otros_perfiles_no_pueden_registrar(monkeypatch, perfil):
     auditados: list[str] = []
     monkeypatch.setattr(
         deps.service,
         "registrar_acceso_denegado",
         lambda session, usuario, perfiles, metodo, ruta, ip=None: auditados.append(metodo),
     )
-    with TestClient(_app(_usuario("SUPERVISOR")), raise_server_exceptions=False) as c:
+    with TestClient(_app(_usuario(perfil)), raise_server_exceptions=False) as c:
         r = c.post(URL, json=_cuerpo(), headers=CSRF)
     assert r.status_code == 403
     assert auditados == ["POST"]

@@ -48,7 +48,8 @@ from app.modules.seguridad.deps import ip_cliente, require_perfil
 from app.modules.seguridad.schemas import UsuarioAutenticado
 
 # Nombres estables: los tests los reemplazan con `dependency_overrides`.
-requerir_operador = require_perfil("OPERADOR")
+# El supervisor registra y atiende las suyas; el servicio limita cuáles (`obtener_para_actuar`).
+requerir_operador = require_perfil("OPERADOR", "SUPERVISOR")
 requerir_operador_o_supervisor = require_perfil("OPERADOR", "SUPERVISOR")
 
 SesionDb = Annotated[Session, Depends(get_db)]

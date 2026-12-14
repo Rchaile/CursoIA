@@ -50,7 +50,7 @@ export const MSJ = {
   confirmacionRequerida: "Marcá la casilla para confirmar que revisaste la respuesta.",
   igualASugerencia: "El texto es igual al de la sugerencia. Cambialo, o usá la sugerencia con «Usar».",
   respuestaCopiada: "Respuesta copiada al portapapeles.",
-  soloLectura: "Solo lectura: las acciones sobre la consulta las realiza un operador.",
+  soloLectura: "Solo lectura: esta consulta la registró otra persona y la atiende un operador.",
   sinAcciones: {
     ABIERTA: "Pedí una sugerencia para empezar a resolver la consulta.",
     CERRADA: "La consulta está cerrada.",

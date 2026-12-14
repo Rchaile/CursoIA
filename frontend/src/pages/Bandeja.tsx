@@ -132,7 +132,7 @@ function FormFiltros({ filtros, canales, onAplicar, onLimpiar }: PropsFiltros) {
 
 /**
  * Pantallas 1 · Bandeja de consultas y 1b · Bandeja vacía (Operador, Supervisor).
- * Mesa compartida: se ven todas las consultas. El supervisor solo lee (sin "Registrar").
+ * Mesa compartida: se ven todas las consultas. El supervisor atiende solo las que registró.
  */
 export function Bandeja() {
   const sesion = useSesion();

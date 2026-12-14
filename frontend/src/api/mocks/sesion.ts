@@ -27,7 +27,7 @@ const RETARDO_MS = 400;
 
 const MENU_POR_PERFIL: Record<CodigoPerfil, ClaveMenu[]> = {
   OPERADOR: ["consultas", "nueva_consulta"],
-  SUPERVISOR: ["consultas", "aprobaciones", "tablero"],
+  SUPERVISOR: ["consultas", "nueva_consulta", "aprobaciones", "tablero"],
   REFERENTE: ["aprobaciones", "documentos"],
   ADMIN: [],
   AUDITOR: ["auditoria"],

@@ -203,7 +203,7 @@ def test_sin_sesion_401():
     assert r.status_code == 401
 
 
-@pytest.mark.parametrize("perfil", ["SUPERVISOR", "REFERENTE", "ADMIN", "AUDITOR"])
+@pytest.mark.parametrize("perfil", ["REFERENTE", "ADMIN", "AUDITOR"])
 def test_otro_perfil_403_y_audita(monkeypatch, perfil):
     auditados: list[str] = []
     monkeypatch.setattr(
