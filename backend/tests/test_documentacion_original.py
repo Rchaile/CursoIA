@@ -58,7 +58,9 @@ def test_sin_sesion_es_401(client):
 def test_otros_perfiles_403_y_auditado(perfil, monkeypatch):
     auditados: list[str] = []
     monkeypatch.setattr(
-        deps.service, "registrar_acceso_denegado", lambda s, usuario, *a, **k: auditados.append(usuario.perfil_codigo)
+        deps.service,
+        "registrar_acceso_denegado",
+        lambda s, usuario, *a, **k: auditados.append(usuario.perfil_codigo),
     )
     r = _cliente(perfil, None).get(_url(uuid.uuid4()))
     assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_PERMISO")
@@ -92,7 +94,9 @@ def test_csv_se_descarga_y_el_titulo_no_inyecta_cabeceras(carpeta):
     assert "x-otro" not in r.headers
 
 
-@pytest.mark.parametrize("ruta", ["a/no-existe.txt", "../secreto.txt", "a/../../secreto.txt", "/etc/passwd", "a/"])
+@pytest.mark.parametrize(
+    "ruta", ["a/no-existe.txt", "../secreto.txt", "a/../../secreto.txt", "/etc/passwd", "a/"]
+)
 def test_archivo_faltante_o_fuera_de_la_carpeta_es_404_sin_exponer_la_ruta(ruta, carpeta, caplog):
     (carpeta.parent / "secreto.txt").write_text("secreto")
     r = _cliente("OPERADOR", _fila(ruta_archivo=ruta)).get(_url(uuid.uuid4()))
@@ -106,7 +110,9 @@ def test_id_invalido_es_422():
 
 
 # ---------------------------------------------------------------------------- con base
-def test_con_base_devuelve_la_version_pedida_aunque_este_archivada(conn, sesion, datos, tmp_path, monkeypatch):  # noqa: F811
+def test_con_base_devuelve_la_version_pedida_aunque_este_archivada(
+    conn, sesion, datos, tmp_path, monkeypatch
+):  # noqa: F811
     monkeypatch.setenv("ARCHIVOS_DIR", str(tmp_path))
     doc_id = _crear_doc(sesion, datos)
     contenidos = [_pdf_unico(), _pdf_unico()]
