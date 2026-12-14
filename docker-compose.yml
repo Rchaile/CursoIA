@@ -38,6 +38,8 @@ services:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}     # evita recargar el modelo en cada consulta
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}   # consultas simultáneas por modelo
       OLLAMA_MAX_LOADED_MODELS: 2                      # LLM + embeddings a la vez
+    # Tope de procesador de la IA: sin tope, indexar o generar usa todos los núcleos a la vez. 0 = sin límite.
+    cpus: ${IA_CPUS:-0}
     volumes:
       - ollama:/root/.ollama
     healthcheck:
