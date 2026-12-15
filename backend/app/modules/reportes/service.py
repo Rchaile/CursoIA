@@ -29,6 +29,7 @@ def indicadores(session: Session, desde: date | None, hasta: date | None) -> Ind
         minutos_medios_respuesta=datos.minutos_medios_respuesta,
         aceptadas=_cantidad(datos.por_origen.get(OrigenRespuesta.ACEPTADA, 0), respondidas),
         derivadas=_cantidad(datos.derivadas, total),
+        reabiertas=_cantidad(datos.reabiertas, total),
     )
 
 

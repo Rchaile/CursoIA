@@ -14,6 +14,9 @@ Solo se incluyen acciones **nombradas** en la documentación. Fuente de cada una
 - `VERSION_REINTENTADA`: el referente vuelve a pedir la indexación de una versión `PARA_REVISION`
   (`POST /versiones/{id}/reintento`, pedido de la desarrolladora del 2026-12-14); documentada en docs/07.
 
+- `CONSULTA_REABIERTA` y `CONOCIMIENTO_DADO_DE_BAJA`: "No se resolvió"
+  (`POST /consultas/{id}/reapertura`, pedido de la desarrolladora del 2026-12-14); documentadas en docs/07.
+
 - `LOGIN_OK`, `LOGIN_FALLIDO`, `LOGOUT`: T-08 (HU-01, RF-23 "accesos"). Aprobadas por la desarrolladora
   (2026-12-03); documentadas en docs/07. `LOGIN_FALLIDO` nunca guarda el usuario tipeado ni la
   contraseña: solo `motivo_codigo` (`CREDENCIALES_INVALIDAS`, `NO_HABILITADO`, `INACTIVO`).
@@ -83,7 +86,9 @@ class Accion(StrEnum):
     RETORNO_NIVEL2_REGISTRADO = "RETORNO_NIVEL2_REGISTRADO"
     RESPUESTA_REGISTRADA = "RESPUESTA_REGISTRADA"
     CONSULTA_CERRADA = "CONSULTA_CERRADA"
+    CONSULTA_REABIERTA = "CONSULTA_REABIERTA"
     CONOCIMIENTO_PROPUESTO = "CONOCIMIENTO_PROPUESTO"
     CONOCIMIENTO_APROBADO = "CONOCIMIENTO_APROBADO"
     CONOCIMIENTO_RECHAZADO = "CONOCIMIENTO_RECHAZADO"
     CONOCIMIENTO_INDEXADO = "CONOCIMIENTO_INDEXADO"
+    CONOCIMIENTO_DADO_DE_BAJA = "CONOCIMIENTO_DADO_DE_BAJA"

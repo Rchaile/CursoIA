@@ -35,6 +35,7 @@ export const MSJ = {
   bandejaVacia: "No hay consultas abiertas",
   bandejaSinResultados: "No hay consultas que coincidan con los filtros.",
   paginaFueraDeRango: "Esta página ya no tiene consultas (puede que la lista haya cambiado).",
+  accionNoDisponible: (numero: number) => `La consulta #${numero} cambió y ya no admite esa acción. Actualizamos la lista.`,
   copiado: "Sugerencia copiada al portapapeles.",
   noCopiado: "No se pudo copiar. Seleccioná el texto y copialo a mano.",
   // T-22: pantallas 4 y 5 (resolución, derivación, cierre y revisión de anonimización).
@@ -64,6 +65,8 @@ export const MSJ = {
     derivar: (area: string) => `Consulta derivada a ${area}.`,
     retorno: "Retorno de Nivel 2 registrado. La consulta volvió a En análisis.",
     cerrar: (numero: number) => `Consulta #${numero} cerrada.`,
+    reabrir: (numero: number) =>
+      `La consulta #${numero} volvió a En análisis. Si falta información, agregala con «Editar» antes de pedir otra sugerencia.`,
     revisarSugerencia: "Revisión guardada. La sugerencia ya se puede usar.",
     revisarEntrada: "Texto anonimizado corregido. La consulta pasó a En análisis.",
     conocimiento: " Se propuso como caso para la base de conocimiento (queda pendiente de aprobación).",

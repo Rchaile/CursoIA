@@ -13,6 +13,7 @@ export const ACCIONES: Record<string, string> = {
   RETORNO_NIVEL2_REGISTRADO: "Retorno de Nivel 2",
   RESPUESTA_REGISTRADA: "Respuesta registrada",
   CONSULTA_CERRADA: "Consulta cerrada",
+  CONSULTA_REABIERTA: "Respuesta que no resolvió",
   SUGERENCIA_GENERADA: "Sugerencia generada",
   SUGERENCIA_NO_GENERADA: "Sugerencia no generada",
   SUGERENCIA_ACEPTADA: "Sugerencia aceptada",
@@ -27,6 +28,7 @@ export const ACCIONES: Record<string, string> = {
   CONOCIMIENTO_APROBADO: "Caso aprobado",
   CONOCIMIENTO_RECHAZADO: "Caso rechazado",
   CONOCIMIENTO_INDEXADO: "Caso indexado",
+  CONOCIMIENTO_DADO_DE_BAJA: "Caso dado de baja",
 };
 
 const ENTIDADES: Record<string, string> = {

@@ -11,7 +11,7 @@
   `PATCH /consultas/{id}/sugerencias/{sid}/anonimizacion` (200), `PATCH /consultas/{id}/anonimizacion`
   (200, revisión de la entrada), `POST /consultas/{id}/derivaciones` (201),
   `PATCH /consultas/{id}/derivaciones/{did}` (200), `POST /consultas/{id}/respuesta` (201),
-  `POST /consultas/{id}/cierre` (200, cuerpo opcional). Contratos y códigos en docs/05.
+  `POST /consultas/{id}/cierre` (200, cuerpo opcional), `POST /consultas/{id}/reapertura` (200). Contratos y códigos en docs/05.
 
 PERMISOS: `require_perfil` (T-08) en cada endpoint: sin sesión → 401; otro perfil → 403 `SIN_PERMISO` +
 `ACCESO_DENEGADO`; escritura sin `X-Requested-With` → 403 `CSRF_INVALIDO`. Las dependencias se resuelven
@@ -40,6 +40,7 @@ from app.modules.consultas.schemas import (
     ConsultaModificar,
     DerivacionCrear,
     PaginaConsultas,
+    Reapertura,
     RespuestaCrear,
     RetornoNivel2,
     RevisionAnonimizacion,
@@ -161,6 +162,13 @@ def registrar_respuesta(
     consulta_id: uuid.UUID, datos: RespuestaCrear, request: Request, usuario: Operador, session: SesionDb
 ) -> ConsultaDetalle:
     return service.registrar_respuesta(session, consulta_id, datos, usuario, _contexto(request))
+
+
+@router.post("/{consulta_id}/reapertura", response_model=ConsultaDetalle)
+def reabrir(
+    consulta_id: uuid.UUID, datos: Reapertura, request: Request, usuario: Operador, session: SesionDb
+) -> ConsultaDetalle:
+    return service.reabrir(session, consulta_id, datos, usuario, _contexto(request))
 
 
 @router.post("/{consulta_id}/cierre", response_model=ConsultaDetalle)

@@ -81,6 +81,8 @@ export interface Indicadores {
   minutos_medios_respuesta: number | null;
   aceptadas: CantidadIndicador;
   derivadas: CantidadIndicador;
+  /** Con al menos una respuesta que no resolvió el problema. */
+  reabiertas: CantidadIndicador;
 }
 
 export interface Faltante {
@@ -149,6 +151,8 @@ export interface ConsultaResumen {
   estado: EstadoConsulta;
   marca_codigo: string | null;
   operador_id: string;
+  /** Ya volvió una derivación: hay una respuesta de Nivel 2 para usar. */
+  con_retorno_nivel2?: boolean;
 }
 
 export interface Pagina<T> {
@@ -193,6 +197,13 @@ export interface RespuestaDetalle {
   fecha_envio: string;
   /** T-21: estado del caso de conocimiento propuesto (`PENDIENTE_APROBACION`…); `null` si no se propuso. */
   conocimiento_estado?: string | null;
+}
+
+/** Respuesta que no resolvió el problema ("No se resolvió"). */
+export interface RespuestaDescartada extends RespuestaDetalle {
+  motivo_descarte: string;
+  descartada_por: string;
+  descartada_en: string;
 }
 
 export interface DerivacionDetalle {
@@ -269,6 +280,8 @@ export interface ConsultaDetalle {
   version: number;
   derivaciones: DerivacionDetalle[];
   respuesta: RespuestaDetalle | null;
+  /** Las que no resolvieron, de la más reciente a la más antigua. */
+  respuestas_descartadas?: RespuestaDescartada[];
   /** Más reciente primero. */
   sugerencias: SugerenciaDetalle[];
 }
@@ -372,6 +385,12 @@ export interface RespuestaCrear {
   /** 1–2000; obligatorio con MANUAL. */
   motivo?: string;
   confirmo_baja_confianza?: boolean;
+  version_esperada?: number;
+}
+
+/** `POST /consultas/{id}/reapertura`. */
+export interface Reapertura {
+  motivo: string;
   version_esperada?: number;
 }
 

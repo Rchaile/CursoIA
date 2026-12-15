@@ -982,6 +982,22 @@ def descartar_pendientes(session: Session, consulta_id: uuid.UUID, *, usuario_id
     return int(resultado.rowcount or 0)  # type: ignore[attr-defined]
 
 
+def descartar_por_reapertura(session: Session, consulta_id: uuid.UUID, *, usuario_id: uuid.UUID) -> None:
+    """La respuesta no resolvió el problema: ninguna sugerencia anterior queda utilizable, así se puede
+    pedir otra. Incluye la `CORREGIDA`. **Sin commit.**"""
+    session.execute(
+        update(Sugerencia)
+        .where(Sugerencia.consulta_id == consulta_id, Sugerencia.estado != EstadoSugerencia.DESCARTADA)
+        .values(
+            estado=EstadoSugerencia.DESCARTADA,
+            motivo_descarte="No resolvió el problema",
+            modificado_por=usuario_id,
+            modificado_en=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
 # ---------------------------------------------------------------------------- indicadores (T-27, módulo `reportes`)
 def consultas_sin_buena_fuente(
     session: Session, inicio: datetime | None, fin: datetime | None, limite: int

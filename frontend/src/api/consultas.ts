@@ -12,6 +12,7 @@ import {
   modificarConsultaMock,
   obtenerConsultaMock,
   pedirSugerenciaMock,
+  reabrirConsultaMock,
   registrarConsultaMock,
   registrarRespuestaMock,
   registrarRetornoMock,
@@ -21,6 +22,7 @@ import {
 import type {
   AccionSugerenciaCuerpo,
   CierreConsulta,
+  Reapertura,
   ConsultaCrear,
   ConsultaDetalle,
   ConsultaModificar,
@@ -180,4 +182,10 @@ export async function registrarRespuesta(id: string, cuerpo: RespuestaCrear): Pr
 export async function cerrarConsulta(id: string, cuerpo: CierreConsulta): Promise<ConsultaDetalle> {
   if (usarMocks()) return cerrarConsultaMock(id, cuerpo);
   return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/cierre`, { method: "POST", body: cuerpo }));
+}
+
+/** "No se resolvió": la respuesta queda en el historial y la consulta vuelve a En análisis. */
+export async function reabrirConsulta(id: string, cuerpo: Reapertura): Promise<ConsultaDetalle> {
+  if (usarMocks()) return reabrirConsultaMock(id, cuerpo);
+  return normalizarDetalle(await pedir<ConsultaDetalle>(`${base(id)}/reapertura`, { method: "POST", body: cuerpo }));
 }

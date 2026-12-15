@@ -5,7 +5,7 @@
  */
 import type { ErrorApi } from "../api/client";
 import { CODIGO_CONSULTA } from "../api/consultas";
-import type { ConsultaDetalle, DerivacionDetalle, SugerenciaDetalle } from "../api/tipos";
+import type { ConsultaDetalle, DerivacionDetalle, SesionYo, SugerenciaDetalle } from "../api/tipos";
 import { MSJ } from "./mensajes";
 
 /** Topes de `backend/app/modules/consultas/schemas.py` (en code points). */
@@ -30,6 +30,8 @@ export interface AccionesDisponibles {
   /** Último retorno de Nivel 2, para "Responder con lo de Nivel 2". */
   nivel2: DerivacionDetalle | null;
   cerrar: boolean;
+  /** "No se resolvió": vuelve a En análisis. */
+  reabrir: boolean;
 }
 
 const NINGUNA: AccionesDisponibles = {
@@ -44,6 +46,7 @@ const NINGUNA: AccionesDisponibles = {
   retorno: null,
   nivel2: null,
   cerrar: false,
+  reabrir: false,
 };
 
 /** Con texto, no EX-01, revisada (EX-08) y todavía GENERADA/ACEPTADA. */
@@ -63,6 +66,12 @@ const masReciente = (lista: DerivacionDetalle[], fecha: (d: DerivacionDetalle) =
     const fm = mejor ? fecha(mejor) : null;
     return fm === null || f > fm ? d : mejor;
   }, null);
+
+/** Mesa compartida: el operador actúa sobre cualquiera; el supervisor, solo sobre las que registró (docs/07). */
+export function puedeActuarSobre(sesion: SesionYo, c: { operador_id: string }): boolean {
+  const perfil = sesion.perfil.codigo;
+  return perfil === "OPERADOR" || (perfil === "SUPERVISOR" && c.operador_id === sesion.usuario.id);
+}
 
 export function accionesDisponibles(c: ConsultaDetalle, esOperador: boolean): AccionesDisponibles {
   if (!esOperador) return NINGUNA;
@@ -101,7 +110,7 @@ export function accionesDisponibles(c: ConsultaDetalle, esOperador: boolean): Ac
         ),
       };
     case "RESPONDIDA":
-      return { ...NINGUNA, cerrar: true };
+      return { ...NINGUNA, cerrar: true, reabrir: true };
     default:
       return NINGUNA;
   }

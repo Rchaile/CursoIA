@@ -83,7 +83,9 @@ from app.modules.consultas.schemas import (
     DerivacionCrear,
     DerivacionDetalle,
     PaginaConsultas,
+    Reapertura,
     RespuestaCrear,
+    RespuestaDescartada,
     RespuestaDetalle,
     RetornoNivel2,
     RevisionAnonimizacion,
@@ -113,7 +115,7 @@ TRANSICIONES: dict[EstadoConsulta, frozenset[EstadoConsulta]] = {
     E.REVISION_ANONIMIZACION: frozenset({E.EN_ANALISIS}),
     E.EN_ANALISIS: frozenset({E.DERIVADA, E.RESPONDIDA, E.REVISION_ANONIMIZACION}),
     E.DERIVADA: frozenset({E.EN_ANALISIS}),
-    E.RESPONDIDA: frozenset({E.CERRADA}),
+    E.RESPONDIDA: frozenset({E.CERRADA, E.EN_ANALISIS}),  # EN_ANALISIS: "No se resolvió"
     E.CERRADA: frozenset(),
 }
 ESTADO_INICIAL = E.ABIERTA
@@ -365,11 +367,29 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
         .where(Derivacion.consulta_id == consulta.id)
         .order_by(Derivacion.fecha_envio, Derivacion.id)
     ).all()
-    respuesta = session.scalar(select(RespuestaFinal).where(RespuestaFinal.consulta_id == consulta.id))
+    respuestas = session.scalars(
+        select(RespuestaFinal)
+        .where(RespuestaFinal.consulta_id == consulta.id)
+        .order_by(RespuestaFinal.fecha_envio.desc(), RespuestaFinal.id)
+    ).all()
+    respuesta = next((r for r in respuestas if r.descartada_en is None), None)
     ids = {consulta.canal_id, consulta.area_id} | {d.area_destino_id for d in derivaciones}
-    if respuesta is not None and respuesta.marca_id is not None:
-        ids.add(respuesta.marca_id)
+    ids |= {r.marca_id for r in respuestas if r.marca_id is not None}
     codigos = _codigos_catalogo(session, ids)
+
+    def datos_respuesta(r: RespuestaFinal) -> dict[str, Any]:
+        return {
+            "id": r.id,
+            "sugerencia_id": r.sugerencia_id,
+            "texto": r.texto,
+            "origen": r.origen,
+            "marca_codigo": codigos.get(r.marca_id) if r.marca_id is not None else None,
+            "motivo": r.motivo,
+            "operador_id": r.operador_id,
+            "fecha_envio": r.fecha_envio,
+            "conocimiento_estado": conocimiento.estado_por_respuesta(session, r.id),
+        }
+
     anon: dict[str, Any] = consulta.entidades_detectadas or {}
     return ConsultaDetalle(
         id=consulta.id,
@@ -410,19 +430,17 @@ def _detalle(session: Session, consulta: Consulta) -> ConsultaDetalle:
             )
             for d in derivaciones
         ],
-        respuesta=None
-        if respuesta is None
-        else RespuestaDetalle(
-            id=respuesta.id,
-            sugerencia_id=respuesta.sugerencia_id,
-            texto=respuesta.texto,
-            origen=respuesta.origen,
-            marca_codigo=codigos.get(respuesta.marca_id) if respuesta.marca_id is not None else None,
-            motivo=respuesta.motivo,
-            operador_id=respuesta.operador_id,
-            fecha_envio=respuesta.fecha_envio,
-            conocimiento_estado=conocimiento.estado_por_respuesta(session, respuesta.id),
-        ),
+        respuesta=RespuestaDetalle(**datos_respuesta(respuesta)) if respuesta is not None else None,
+        respuestas_descartadas=[
+            RespuestaDescartada(
+                **datos_respuesta(r),
+                motivo_descarte=r.motivo_descarte or "",
+                descartada_por=r.descartada_por,
+                descartada_en=r.descartada_en,
+            )
+            for r in respuestas
+            if r.descartada_en is not None
+        ],
         sugerencias=sugerencias_de_consulta(session, consulta.id, consulta.fecha_problema),
     )
 
@@ -469,8 +487,15 @@ def listar_bandeja(
             Consulta.estado,
             Consulta.operador_id,
             RespuestaFinal.marca_id,
+            select(Derivacion.id)
+            .where(Derivacion.consulta_id == Consulta.id, Derivacion.fecha_retorno.is_not(None))
+            .exists()
+            .label("con_retorno_nivel2"),
         )
-        .outerjoin(RespuestaFinal, RespuestaFinal.consulta_id == Consulta.id)
+        .outerjoin(
+            RespuestaFinal,
+            (RespuestaFinal.consulta_id == Consulta.id) & RespuestaFinal.descartada_en.is_(None),
+        )
         .where(*condiciones)
         .order_by(Consulta.numero.desc())
         .limit(tamano)
@@ -491,6 +516,7 @@ def listar_bandeja(
             estado=f.estado,
             marca_codigo=codigos.get(f.marca_id) if f.marca_id is not None else None,
             operador_id=f.operador_id,
+            con_retorno_nivel2=f.con_retorno_nivel2,
         )
         for f in filas
     ]
@@ -504,6 +530,7 @@ class IndicadoresConsultas:
     derivadas: int  # con al menos una derivación, aunque ya hayan vuelto
     por_origen: dict[OrigenRespuesta, int]
     minutos_medios_respuesta: float | None
+    reabiertas: int  # con al menos una respuesta que no resolvió
 
 
 def rango_de_fechas(desde: date | None, hasta: date | None) -> tuple[datetime | None, datetime | None]:
@@ -519,7 +546,8 @@ def rango_de_fechas(desde: date | None, hasta: date | None) -> tuple[datetime | 
 
 
 def indicadores(session: Session, inicio: datetime | None, fin: datetime | None) -> IndicadoresConsultas:
-    """Indicadores de las consultas **registradas** en `[inicio, fin)`. Solo cuentas: ningún texto."""
+    """Indicadores de las consultas **registradas** en `[inicio, fin)`. Solo cuentas: ningún texto.
+    Origen y tiempo salen de la respuesta vigente; las descartadas solo cuentan en `reabiertas`."""
     periodo = []
     if inicio is not None:
         periodo.append(Consulta.fecha_registro >= inicio)
@@ -536,19 +564,25 @@ def indicadores(session: Session, inicio: datetime | None, fin: datetime | None)
     origenes = session.execute(
         select(RespuestaFinal.origen, func.count())
         .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
-        .where(*periodo)
+        .where(*periodo, RespuestaFinal.descartada_en.is_(None))
         .group_by(RespuestaFinal.origen)
     ).all()
+    reabiertas = session.scalar(
+        select(func.count(RespuestaFinal.consulta_id.distinct()))
+        .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
+        .where(*periodo, RespuestaFinal.descartada_en.is_not(None))
+    )
     segundos = session.scalar(
         select(func.avg(func.extract("epoch", RespuestaFinal.fecha_envio - Consulta.fecha_registro)))
         .join(Consulta, Consulta.id == RespuestaFinal.consulta_id)
-        .where(*periodo)
+        .where(*periodo, RespuestaFinal.descartada_en.is_(None))
     )
     return IndicadoresConsultas(
         por_estado={e: n for e, n in estados},
         derivadas=derivadas or 0,
         por_origen={o: n for o, n in origenes},
         minutos_medios_respuesta=round(float(segundos) / 60, 1) if segundos is not None else None,
+        reabiertas=reabiertas or 0,
     )
 
 
@@ -1328,6 +1362,55 @@ def registrar_respuesta(
         "respuesta registrada",
         extra={"evento": "consultas.respuesta", "origen": datos.origen.value, "conocimiento": resultado},
     )
+    return _detalle_fresco(session, consulta_id)
+
+
+# ---------------------------------------------------------------------------- "No se resolvió" (2026-12-14)
+def reabrir(
+    session: Session,
+    consulta_id: uuid.UUID,
+    datos: Reapertura,
+    usuario: UsuarioAutenticado,
+    contexto: ContextoPedido,
+) -> ConsultaDetalle:
+    """`POST /consultas/{id}/reapertura`: `RESPONDIDA` → `EN_ANALISIS`. En una transacción: la respuesta
+    vigente queda descartada con su motivo (no se borra), sus sugerencias pasan a `DESCARTADA` y el caso de
+    conocimiento que había propuesto se da de baja. El motivo es texto libre: nunca va a logs ni auditoría."""
+    consulta = _cargar(session, consulta_id, usuario, contexto, datos.version_esperada)
+    version = consulta.version
+
+    def guardar() -> None:
+        transicionar(
+            session,
+            consulta_id,
+            E.EN_ANALISIS,
+            usuario_id=usuario.id,
+            accion=Accion.CONSULTA_REABIERTA,
+            version_esperada=version,
+            motivo_codigo="NO_RESOLVIO",
+        )
+        respuesta_id = session.scalar(
+            update(RespuestaFinal)
+            .where(RespuestaFinal.consulta_id == consulta_id, RespuestaFinal.descartada_en.is_(None))
+            .values(
+                descartada_en=func.now(),
+                descartada_por=usuario.id,
+                motivo_descarte=datos.motivo,
+                modificado_por=usuario.id,
+                modificado_en=func.now(),
+            )
+            .returning(RespuestaFinal.id)
+            .execution_options(synchronize_session=False)
+        )
+        if respuesta_id is not None:
+            conocimiento.dar_de_baja_por_respuesta(session, respuesta_id, usuario_id=usuario.id)
+        _asistente().descartar_por_reapertura(session, consulta_id, usuario_id=usuario.id)
+
+    # `transicionar` sola admitiría otros orígenes de EN_ANALISIS (derivada, revisión): acá, solo respondida.
+    if consulta.estado != E.RESPONDIDA:
+        raise _transicion_invalida("Solo se puede marcar como no resuelta una consulta respondida.")
+    _ejecutar(session, guardar)
+    log.info("consulta reabierta", extra={"evento": "consultas.reabierta"})
     return _detalle_fresco(session, consulta_id)
 
 

@@ -85,6 +85,7 @@ class ConsultaResumen(BaseModel):
     estado: EstadoConsulta
     marca_codigo: str | None
     operador_id: uuid.UUID
+    con_retorno_nivel2: bool = False  # hay una respuesta de Nivel 2 para usar
 
 
 class PaginaConsultas(BaseModel):
@@ -117,6 +118,14 @@ class RespuestaDetalle(BaseModel):
     # T-21: estado del caso de conocimiento propuesto con esta respuesta (`PENDIENTE_APROBACION`, ...);
     # `None` si no se propuso (origen ACEPTADA, o anonimización incompleta).
     conocimiento_estado: str | None = None
+
+
+class RespuestaDescartada(RespuestaDetalle):
+    """Respuesta que no resolvió el problema (`POST /consultas/{id}/reapertura`)."""
+
+    motivo_descarte: str
+    descartada_por: uuid.UUID
+    descartada_en: datetime
 
 
 class AnonimizacionEntrada(BaseModel):
@@ -152,7 +161,8 @@ class ConsultaDetalle(BaseModel):
     fecha_cierre: datetime | None
     version: int
     derivaciones: list[DerivacionDetalle]
-    respuesta: RespuestaDetalle | None
+    respuesta: RespuestaDetalle | None  # la vigente
+    respuestas_descartadas: list[RespuestaDescartada] = []  # más reciente primero
     sugerencias: list[SugerenciaDetalle] = []  # T-18: las arma `asistente.service`, más reciente primero
 
 
@@ -252,4 +262,11 @@ class ConsultaModificar(_Entrada):
 class CierreConsulta(_Entrada):
     """`POST /consultas/{id}/cierre` (cuerpo opcional)."""
 
+    version_esperada: VersionEsperada = None
+
+
+class Reapertura(_Entrada):
+    """`POST /consultas/{id}/reapertura` ("No se resolvió")."""
+
+    motivo: Motivo
     version_esperada: VersionEsperada = None

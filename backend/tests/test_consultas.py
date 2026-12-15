@@ -237,6 +237,7 @@ def test_tabla_de_transiciones_segun_docs_04():
         (E.EN_ANALISIS, E.RESPONDIDA),
         (E.PENDIENTE_SUGERENCIA, E.RESPONDIDA),
         (E.RESPONDIDA, E.CERRADA),
+        (E.RESPONDIDA, E.EN_ANALISIS),  # "No se resolvió" (2026-12-14)
         # Ajuste 2026-12-05: edición de la consulta que deja la entrada incompleta.
         (E.PENDIENTE_SUGERENCIA, E.REVISION_ANONIMIZACION),
         (E.EN_ANALISIS, E.REVISION_ANONIMIZACION),
@@ -646,6 +647,7 @@ def test_bandeja_compartida_operador_ve_todas(http, sesion, datos):
         "estado",
         "marca_codigo",
         "operador_id",
+        "con_retorno_nivel2",
     }
     assert "texto_original" not in r.text and "texto_anonimizado" not in r.text
 

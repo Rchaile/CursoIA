@@ -34,6 +34,7 @@ import { ErrorApi } from "../client";
 import type {
   AccionSugerenciaCuerpo,
   CierreConsulta,
+  Reapertura,
   ConsultaCrear,
   DerivacionCrear,
   RespuestaCrear,
@@ -841,4 +842,17 @@ export async function cerrarConsultaMock(id: string, cuerpo: CierreConsulta): Pr
   const c = await preparar(id, ["RESPONDIDA"], cuerpo.version_esperada);
   c.fecha_cierre = new Date().toISOString();
   return transicionar(c, "CERRADA");
+}
+
+export async function reabrirConsultaMock(id: string, cuerpo: Reapertura): Promise<ConsultaDetalle> {
+  const c = await preparar(id, ["RESPONDIDA"], cuerpo.version_esperada);
+  const motivo = texto(cuerpo.motivo, "motivo", LARGO_MOTIVO) ?? "";
+  if (c.respuesta) {
+    const vieja = { ...c.respuesta, motivo_descarte: motivo, descartada_por: OPERADOR_MOCK, descartada_en: new Date().toISOString() };
+    if (vieja.conocimiento_estado) vieja.conocimiento_estado = "DADA_DE_BAJA";
+    c.respuestas_descartadas = [vieja, ...(c.respuestas_descartadas ?? [])];
+  }
+  c.respuesta = null;
+  for (const s of c.sugerencias) s.estado = "DESCARTADA";
+  return transicionar(c, "EN_ANALISIS");
 }

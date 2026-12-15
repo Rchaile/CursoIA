@@ -1,5 +1,5 @@
 /**
- * Pantalla 8 · Tablero (Supervisor, HU-11, RF-19/20). Cuatro indicadores del período (por defecto, los últimos
+ * Pantalla 8 · Tablero (Supervisor, HU-11, RF-19/20). Indicadores del período (por defecto, los últimos
  * 30 días), las consultas por estado y las que no encontraron buena documentación. El período va en la URL.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -180,6 +180,9 @@ function Resultados({ datos, faltantes }: { datos: Indicadores; faltantes: Falta
         </Tarjeta>
         <Tarjeta titulo="Derivadas a Nivel 2" valor={porcentaje(datos.derivadas.porcentaje)}>
           {numero(datos.derivadas.cantidad)} de {numero(datos.total)} consultas
+        </Tarjeta>
+        <Tarjeta titulo="No se resolvieron a la primera" valor={porcentaje(datos.reabiertas.porcentaje)}>
+          {numero(datos.reabiertas.cantidad)} de {numero(datos.total)} consultas necesitaron otra respuesta
         </Tarjeta>
       </dl>
 

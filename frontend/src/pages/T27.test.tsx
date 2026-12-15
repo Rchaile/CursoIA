@@ -18,6 +18,7 @@ const DATOS: Indicadores = {
   minutos_medios_respuesta: 90,
   aceptadas: { cantidad: 4, porcentaje: 57.1 },
   derivadas: { cantidad: 1, porcentaje: 10 },
+  reabiertas: { cantidad: 2, porcentaje: 20 },
 };
 const FALTANTES: Faltantes = {
   total: 1,
@@ -44,6 +45,7 @@ describe("Pantalla 8 · Tablero", () => {
     expect(await screen.findByText("1,5 h")).toBeInTheDocument();
     expect(screen.getByText("57,1 %")).toBeInTheDocument();
     expect(screen.getByText("3 sin responder todavía")).toBeInTheDocument();
+    expect(screen.getByText("2 de 10 consultas necesitaron otra respuesta")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Consulta #1024" })).toHaveAttribute("href", `/consultas/${ID_CONSULTA}`);
     expect(screen.getByText("No encontró documentación")).toBeInTheDocument();
     await sinViolacionesAxe(container);

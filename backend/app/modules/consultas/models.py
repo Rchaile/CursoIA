@@ -20,6 +20,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     SmallInteger,
     String,
@@ -98,7 +99,15 @@ class Consulta(ColumnasTrazabilidad, Base):
 
 class RespuestaFinal(ColumnasTrazabilidad, Base):
     __tablename__ = "respuestas_finales"
-    __table_args__ = (UniqueConstraint("consulta_id", name="uq_respuestas_finales_consulta_id"),)
+    # Una sola respuesta vigente por consulta; las descartadas ("No se resolvió") quedan en el historial.
+    __table_args__ = (
+        Index(
+            "uq_respuestas_finales_vigente",
+            "consulta_id",
+            unique=True,
+            postgresql_where=text("descartada_en IS NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = pk_uuid()
     consulta_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("consultas.id"))
@@ -109,6 +118,9 @@ class RespuestaFinal(ColumnasTrazabilidad, Base):
     motivo: Mapped[str | None] = mapped_column(Text)
     operador_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("usuarios.id"))
     fecha_envio: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    descartada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    descartada_por: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("usuarios.id"))
+    motivo_descarte: Mapped[str | None] = mapped_column(Text)
 
 
 class Derivacion(ColumnasTrazabilidad, Base):

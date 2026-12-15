@@ -96,6 +96,7 @@ export const SeccionResolucion = forwardRef<HTMLHeadingElement, Props>(function 
     a.retorno ? boton("retorno", "Registrar retorno de Nivel 2", true) : null,
     a.nivel2 ? boton("nivel2", "Responder con lo de Nivel 2", true) : null,
     a.cerrar ? boton("cerrar", "Cerrar consulta", true) : null,
+    a.reabrir ? boton("reabrir", "No se resolvió") : null,
     a.manual ? boton("manual", "Resolver a mano") : null,
     a.derivar ? boton("derivar", "Derivar a Nivel 2") : null,
   ].filter(Boolean);
@@ -144,6 +145,29 @@ export const SeccionResolucion = forwardRef<HTMLHeadingElement, Props>(function 
               {copia}
             </p>
           </div>
+        </>
+      ) : null}
+
+      {c.respuestas_descartadas?.length ? (
+        <>
+          <h3>Respuestas que no resolvieron</h3>
+          <ul className="derivaciones">
+            {c.respuestas_descartadas.map((d) => (
+              <li key={d.id} className="derivacion">
+                <dl className="datos">
+                  <Fila etiqueta="Enviada el">{formatearFechaHora(d.fecha_envio)}</Fila>
+                  <Fila etiqueta="Origen">{ORIGENES[d.origen] ?? d.origen}</Fila>
+                  <Fila etiqueta="Respuesta">
+                    <TextoPlano texto={d.texto} />
+                  </Fila>
+                  <Fila etiqueta="No resolvió porque">
+                    <TextoPlano texto={d.motivo_descarte} />
+                  </Fila>
+                  <Fila etiqueta="Marcada el">{formatearFechaHora(d.descartada_en)}</Fila>
+                </dl>
+              </li>
+            ))}
+          </ul>
         </>
       ) : null}
 

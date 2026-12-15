@@ -12,6 +12,7 @@ export async function indicadoresMock(): Promise<Indicadores> {
     minutos_medios_respuesta: 12.4,
     aceptadas: { cantidad: 19, porcentaje: 57.6 },
     derivadas: { cantidad: 7, porcentaje: 14.6 },
+    reabiertas: { cantidad: 3, porcentaje: 6.3 },
   };
 }
 

@@ -1,10 +1,16 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { mensajeDeError } from "../api/client";
-import { listarConsultas } from "../api/consultas";
-import type { ConsultaResumen, FiltrosBandeja, Pagina as PaginaApi } from "../api/tipos";
+import { listarConsultas, obtenerConsulta } from "../api/consultas";
+import type { ConsultaDetalle, ConsultaResumen, FiltrosBandeja, Pagina as PaginaApi } from "../api/tipos";
 import { EstadoCargando, EstadoError, EstadoVacio } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
+import { Toast } from "../components/Toast";
+import { accionesDisponibles, puedeActuarSobre } from "../consultas/acciones";
+import { AccionesFila, type AccionFila } from "../consultas/AccionesFila";
+import { ConsultaALaVista } from "../consultas/contextoDialogo";
+import { DialogoAccion } from "../consultas/DialogoAccion";
+import type { TipoDialogo } from "../consultas/DialogosResolucion";
 import { EstadoInsignia } from "../consultas/EstadoInsignia";
 import { ESTADOS, esEstadoConsulta, etiquetaMarca } from "../consultas/estados";
 import { esFechaValida, formatearFecha, formatearFechaHora } from "../consultas/formato";
@@ -143,16 +149,61 @@ export function Bandeja() {
   const canales = useCatalogo("canal");
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
+  const [abierta, setAbierta] = useState<{ tipo: TipoDialogo; consulta: ConsultaDetalle } | null>(null);
+  /** Evita el doble clic sin deshabilitar el botón: al cancelar, el foco tiene que poder volver a él. */
+  const abriendo = useRef(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  /** Tras una acción la lista se actualiza sin desaparecer y el foco vuelve a la fila. */
+  const trasAccion = useRef<string | null>(null);
+  const conteo = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     const control = new AbortController();
-    setCarga({ tipo: "cargando" });
+    if (!trasAccion.current) setCarga({ tipo: "cargando" });
     listarConsultas({ ...leerFiltros(new URLSearchParams(clave)), tamano: TAMANO_BANDEJA }, control.signal).then(
       (datos) => !control.signal.aborted && setCarga({ tipo: "ok", datos }),
       (e: unknown) => !control.signal.aborted && setCarga({ tipo: "error", mensaje: mensajeDeError(e) }),
     );
     return () => control.abort();
   }, [clave, intento]);
+
+  useEffect(() => {
+    if (carga.tipo === "cargando" || !trasAccion.current) return;
+    // Con un filtro de estado, la fila puede haber salido de la lista.
+    (document.getElementById(`consulta-${trasAccion.current}`) ?? conteo.current)?.focus();
+    trasAccion.current = null;
+  }, [carga]);
+
+  const actualizarTras = useCallback((id: string) => {
+    trasAccion.current = id;
+    setAbierta(null);
+    setIntento((n) => n + 1);
+  }, []);
+  const cerrarDialogo = useCallback(() => setAbierta(null), []);
+  const cerrarToast = useCallback(() => setToast(null), []);
+
+  /** La lista no trae todo lo que necesita la acción (versión, derivación…): se pide el detalle y se abre ahí. */
+  const abrir = async (c: ConsultaResumen, accion: AccionFila) => {
+    if (abriendo.current) return;
+    abriendo.current = true;
+    setAviso(null);
+    setToast(null);
+    try {
+      const consulta = await obtenerConsulta(c.id);
+      const a = accionesDisponibles(consulta, puedeActuarSobre(sesion, consulta));
+      const tipo = accion === "revisar" ? (a.revisarSugerencia ? "revisarSugerencia" : "revisarEntrada") : accion;
+      if (a[tipo]) setAbierta({ tipo, consulta });
+      else {
+        setAviso(MSJ.accionNoDisponible(c.numero));
+        actualizarTras(c.id);
+      }
+    } catch (e) {
+      setAviso(mensajeDeError(e));
+    } finally {
+      abriendo.current = false;
+    }
+  };
 
   const aplicar = (f: FiltrosBandeja) => {
     const nuevos = new URLSearchParams();
@@ -213,7 +264,7 @@ export function Bandeja() {
     const ultimo = primero + items.length - 1;
     contenido = (
       <>
-        <p className="nota" role="status">
+        <p className="nota" role="status" ref={conteo} tabIndex={-1}>
           Mostrando {primero}–{ultimo} de {total} {total === 1 ? "consulta" : "consultas"}
         </p>
         <div className="tabla-contenedor">
@@ -225,19 +276,22 @@ export function Bandeja() {
               <tr>
                 <th scope="col">Nº</th>
                 <th scope="col">Asunto</th>
+                <th scope="col">Estado</th>
                 <th scope="col">Fecha de registro</th>
                 <th scope="col">Fecha del problema</th>
                 <th scope="col">Canal</th>
                 <th scope="col">Solicitante</th>
-                <th scope="col">Estado</th>
                 <th scope="col">Marca</th>
+                <th scope="col" className="celda-acciones">
+                  Acciones
+                </th>
               </tr>
             </thead>
             <tbody>
               {items.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <Link to={`/consultas/${c.id}`}>
+                    <Link id={`consulta-${c.id}`} to={`/consultas/${c.id}`}>
                       <span className="visualmente-oculto">Consulta </span>#{c.numero}
                     </Link>
                   </td>
@@ -250,14 +304,21 @@ export function Bandeja() {
                       <span className="atenuado">(sin asunto)</span>
                     )}
                   </td>
+                  <td>
+                    <EstadoInsignia estado={c.estado} />
+                  </td>
                   <td>{formatearFechaHora(c.fecha_registro)}</td>
                   <td>{formatearFecha(c.fecha_problema)}</td>
                   <td>{nombreEnCatalogo(canales.estado, c.canal_id, c.canal_codigo)}</td>
                   <td>{c.solicitante}</td>
-                  <td>
-                    <EstadoInsignia estado={c.estado} />
-                  </td>
                   <td>{etiquetaMarca(c.marca_codigo)}</td>
+                  <td className="celda-acciones">
+                    <AccionesFila
+                      consulta={c}
+                      puedeActuar={puedeActuarSobre(sesion, c)}
+                      onAccion={(x, accion) => void abrir(x, accion)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -298,7 +359,34 @@ export function Bandeja() {
         onAplicar={aplicar}
         onLimpiar={() => setParams(new URLSearchParams())}
       />
+      <div aria-live="polite">
+        {aviso ? (
+          <p className="aviso aviso--error">
+            <span aria-hidden="true">⚠ </span>
+            {aviso}
+          </p>
+        ) : null}
+      </div>
       {contenido}
+      {abierta ? (
+        <ConsultaALaVista.Provider value={abierta.consulta}>
+          <DialogoAccion
+            tipo={abierta.tipo}
+            acciones={accionesDisponibles(abierta.consulta, puedeActuarSobre(sesion, abierta.consulta))}
+            consulta={abierta.consulta}
+            onCerrar={cerrarDialogo}
+            onExito={(d, mensaje) => {
+              setToast(mensaje);
+              actualizarTras(d.id);
+            }}
+            onConflicto={(e) => {
+              setAviso(`${e.message} Actualizamos la lista.`);
+              actualizarTras(abierta.consulta.id);
+            }}
+          />
+        </ConsultaALaVista.Provider>
+      ) : null}
+      <Toast mensaje={toast} onCerrar={cerrarToast} />
     </Pagina>
   );
 }

@@ -58,7 +58,7 @@ log = logging.getLogger("aima.conocimiento")
 EC = EstadoConocimiento
 TRANSICIONES: dict[EstadoConocimiento, frozenset[EstadoConocimiento]] = {
     EC.PROPUESTA: frozenset({EC.PENDIENTE_APROBACION}),
-    EC.PENDIENTE_APROBACION: frozenset({EC.APROBADA, EC.RECHAZADA}),
+    EC.PENDIENTE_APROBACION: frozenset({EC.APROBADA, EC.RECHAZADA, EC.DADA_DE_BAJA}),
     EC.APROBADA: frozenset({EC.DADA_DE_BAJA}),
     EC.RECHAZADA: frozenset(),
     EC.DADA_DE_BAJA: frozenset(),
@@ -129,6 +129,40 @@ def estado_por_respuesta(session: Session, respuesta_id: uuid.UUID) -> str | Non
     """Estado del caso de conocimiento nacido de esa respuesta final, o `None` si no hay."""
     estado = session.scalar(select(Conocimiento.estado).where(Conocimiento.respuesta_id == respuesta_id))
     return None if estado is None else str(estado.value if hasattr(estado, "value") else estado)
+
+
+def dar_de_baja_por_respuesta(session: Session, respuesta_id: uuid.UUID, *, usuario_id: uuid.UUID) -> bool:
+    """La respuesta no resolvió el problema: su caso deja de poder aprobarse o recuperarse. **Sin commit.**
+    `PENDIENTE_APROBACION` o `APROBADA` → `DADA_DE_BAJA`; `False` si no había caso en esos estados."""
+    fila = session.execute(
+        select(Conocimiento.id, Conocimiento.estado)
+        .where(
+            Conocimiento.respuesta_id == respuesta_id,
+            Conocimiento.estado.in_((EC.PENDIENTE_APROBACION, EC.APROBADA)),
+        )
+        .with_for_update()
+    ).one_or_none()
+    if fila is None:
+        return False
+    session.execute(
+        update(Conocimiento)
+        .where(Conocimiento.id == fila.id)
+        .values(estado=EC.DADA_DE_BAJA, indexado=False, modificado_por=usuario_id, modificado_en=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    registrar(
+        session,
+        accion=Accion.CONOCIMIENTO_DADO_DE_BAJA,
+        usuario_id=usuario_id,
+        entidad="conocimiento",
+        entidad_id=fila.id,
+        detalle={
+            "estado_anterior": fila.estado.value,
+            "estado_nuevo": EC.DADA_DE_BAJA.value,
+            "motivo_codigo": "NO_RESOLVIO",
+        },
+    )
+    return True
 
 
 # ============================================================================ T-23: bandeja y revisión

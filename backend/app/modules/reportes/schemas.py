@@ -22,6 +22,7 @@ class Indicadores(BaseModel):
     minutos_medios_respuesta: float | None
     aceptadas: Cantidad  # sobre las respondidas
     derivadas: Cantidad  # sobre el total
+    reabiertas: Cantidad  # "No se resolvió", sobre el total
 
 
 class Faltante(BaseModel):

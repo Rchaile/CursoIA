@@ -7,20 +7,9 @@ import { EstadoCargando, EstadoError } from "../components/Estado";
 import { Pagina } from "../components/Pagina";
 import { TextoPlano } from "../components/TextoPlano";
 import { Toast } from "../components/Toast";
-import { accionesDisponibles, type AccionesDisponibles } from "../consultas/acciones";
-import {
-  DialogoCerrar,
-  DialogoCorregir,
-  DialogoDerivar,
-  DialogoDescartar,
-  DialogoManual,
-  DialogoNivel2,
-  DialogoRetorno,
-  DialogoRevision,
-  DialogoUsar,
-  type PropsDialogo,
-  type TipoDialogo,
-} from "../consultas/DialogosResolucion";
+import { accionesDisponibles, puedeActuarSobre } from "../consultas/acciones";
+import { DialogoAccion } from "../consultas/DialogoAccion";
+import type { TipoDialogo } from "../consultas/DialogosResolucion";
 import { EstadoInsignia } from "../consultas/EstadoInsignia";
 import { DialogoEditar } from "../consultas/DialogoEditar";
 import { admiteEdicion, admiteSugerencia } from "../consultas/estados";
@@ -60,35 +49,6 @@ function AvisoAccion({ aviso, onCerrar }: { aviso: Aviso; onCerrar: () => void }
   );
 }
 
-/** El diálogo abierto, solo si la acción sigue disponible para el detalle actual. */
-function dialogoAbierto(tipo: TipoDialogo | null, a: AccionesDisponibles, props: PropsDialogo) {
-  const s = a.sugerencia;
-  switch (tipo) {
-    case "usar":
-      return a.usar && s ? <DialogoUsar {...props} sugerencia={s} /> : null;
-    case "corregir":
-      return a.corregir && s ? <DialogoCorregir {...props} sugerencia={s} /> : null;
-    case "descartar":
-      return a.descartar && s ? <DialogoDescartar {...props} sugerencia={s} /> : null;
-    case "manual":
-      return a.manual ? <DialogoManual {...props} /> : null;
-    case "derivar":
-      return a.derivar ? <DialogoDerivar {...props} /> : null;
-    case "retorno":
-      return a.retorno ? <DialogoRetorno {...props} derivacion={a.retorno} /> : null;
-    case "nivel2":
-      return a.nivel2 ? <DialogoNivel2 {...props} derivacion={a.nivel2} /> : null;
-    case "cerrar":
-      return a.cerrar ? <DialogoCerrar {...props} /> : null;
-    case "revisarSugerencia":
-      return a.revisarSugerencia && s ? <DialogoRevision {...props} sugerencia={s} /> : null;
-    case "revisarEntrada":
-      return a.revisarEntrada ? <DialogoRevision {...props} sugerencia={null} /> : null;
-    default:
-      return null;
-  }
-}
-
 /**
  * Pantallas 3 · Consulta con sugerencia, 3b · Consulta sin sugerencia, 4 · Diálogos de resolución y
  * 5 · Confirmaciones (misma ruta, distinto estado).
@@ -106,12 +66,7 @@ export function DetalleConsulta() {
 
 function Detalle({ id }: { id: string }) {
   const sesion = useSesion();
-  const perfil = sesion.perfil.codigo;
-  // Mesa compartida: el operador actúa sobre cualquiera; el supervisor, solo sobre las que registró (docs/07).
-  const puedeActuar = useCallback(
-    (c: ConsultaDetalle) => perfil === "OPERADOR" || (perfil === "SUPERVISOR" && c.operador_id === sesion.usuario.id),
-    [perfil, sesion.usuario.id],
-  );
+  const puedeActuar = useCallback((c: ConsultaDetalle) => puedeActuarSobre(sesion, c), [sesion]);
   const location = useLocation();
   const navigate = useNavigate();
   const navegacion = useRef<EstadoNavegacionDetalle>((location.state as EstadoNavegacionDetalle | null) ?? {});
@@ -377,7 +332,7 @@ function Detalle({ id }: { id: string }) {
           aviso={avisoResolucion ? <AvisoAccion aviso={avisoResolucion} onCerrar={() => setAvisoResolucion(null)} /> : null}
         />
       </div>
-      {dialogoAbierto(dialogo, acciones, { consulta: c, onCerrar: cerrarDialogo, onExito: alExito, onConflicto: alConflicto })}
+      <DialogoAccion tipo={dialogo} acciones={acciones} consulta={c} onCerrar={cerrarDialogo} onExito={alExito} onConflicto={alConflicto} />
       {editando && puedeEditar ? (
         <DialogoEditar
           consulta={c}

@@ -68,10 +68,12 @@ def test_catalogo_contiene_solo_acciones_documentadas():
         "RETORNO_NIVEL2_REGISTRADO",
         "RESPUESTA_REGISTRADA",
         "CONSULTA_CERRADA",
+        "CONSULTA_REABIERTA",
         "CONOCIMIENTO_PROPUESTO",
         "CONOCIMIENTO_APROBADO",
         "CONOCIMIENTO_RECHAZADO",
         "CONOCIMIENTO_INDEXADO",
+        "CONOCIMIENTO_DADO_DE_BAJA",
     }
 
 

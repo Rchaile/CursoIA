@@ -5,12 +5,13 @@
  * campo (heurística 9). Los 409 los resuelve la pantalla: cierra el diálogo, avisa y recarga.
  * Todo texto se muestra como texto plano (nunca HTML).
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ErrorApi, mensajeDeError } from "../api/client";
 import {
   accionSugerencia,
   cerrarConsulta,
   derivarConsulta,
+  reabrirConsulta,
   registrarRespuesta,
   registrarRetorno,
   revisarAnonimizacionEntrada,
@@ -30,6 +31,7 @@ import {
   tieneMarcas,
 } from "./acciones";
 import { CampoSelect, CampoTexto, Casilla } from "./Campos";
+import { ConsultaALaVista } from "./contextoDialogo";
 import { formatearFechaHora } from "./formato";
 import { MSJ } from "./mensajes";
 import { nombreEnCatalogo, useCatalogo } from "./useCatalogo";
@@ -44,6 +46,7 @@ export type TipoDialogo =
   | "retorno"
   | "nivel2"
   | "cerrar"
+  | "reabrir"
   | "revisarSugerencia"
   | "revisarEntrada";
 
@@ -125,6 +128,7 @@ interface PropsFormulario {
 function FormularioAccion({ titulo, etiquetaEnviar, formulario, onEnviar, onCerrar, children, ancho, focoInicial, destructivo }: PropsFormulario) {
   const idForm = useId();
   const { enviando, general, formRef } = formulario;
+  const aLaVista = useContext(ConsultaALaVista);
   return (
     <Dialogo
       abierto
@@ -156,6 +160,25 @@ function FormularioAccion({ titulo, etiquetaEnviar, formulario, onEnviar, onCerr
           onEnviar();
         }}
       >
+        {aLaVista ? (
+          <div className="consulta-a-la-vista">
+            <p>
+              <strong>
+                Consulta #{aLaVista.numero}
+                {aLaVista.asunto ? ` · ${aLaVista.asunto}` : ""}
+              </strong>
+            </p>
+            {aLaVista.texto_anonimizado ? <TextoPlano texto={aLaVista.texto_anonimizado} /> : null}
+            {aLaVista.respuesta ? (
+              <>
+                <p>
+                  <strong>Respuesta registrada</strong>
+                </p>
+                <TextoPlano texto={aLaVista.respuesta.texto} />
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {general ? (
           <div className="aviso aviso--error" role="alert" tabIndex={-1}>
             <span aria-hidden="true">⚠ </span>
@@ -618,7 +641,47 @@ export function DialogoCerrar({ consulta, onCerrar, onExito, onConflicto }: Prop
     });
   return (
     <FormularioAccion titulo={`¿Cerrar la consulta #${consulta.numero}?`} etiquetaEnviar="Cerrar consulta" formulario={f} onEnviar={enviar} onCerrar={onCerrar}>
-      <p>La consulta pasa a Cerrada y ya no se puede modificar. La respuesta registrada se sigue pudiendo ver y copiar.</p>
+      <p>Cerrala si la respuesta resolvió el problema. La consulta pasa a Cerrada y ya no se puede modificar. La respuesta registrada se sigue pudiendo ver y copiar.</p>
+    </FormularioAccion>
+  );
+}
+
+/** "No se resolvió": la respuesta no sirvió y la consulta vuelve a En análisis. */
+export function DialogoReabrir({ consulta, onCerrar, onExito, onConflicto }: PropsDialogo) {
+  const id = useId();
+  const [motivo, setMotivo] = useState("");
+  const foco = useRef<HTMLTextAreaElement>(null);
+  const f = useFormulario(["motivo"], onConflicto);
+  const enviar = () =>
+    void f.enviar({ motivo: obligatorio(motivo, MAX_MOTIVO, MSJ.obligatorio.motivo) }, async () => {
+      const d = await reabrirConsulta(consulta.id, { motivo: motivo.trim(), version_esperada: consulta.version });
+      onExito(d, MSJ.exito.reabrir(consulta.numero));
+    });
+  return (
+    <FormularioAccion
+      titulo={`La consulta #${consulta.numero} no se resolvió`}
+      etiquetaEnviar="Volver a En análisis"
+      formulario={f}
+      onEnviar={enviar}
+      onCerrar={onCerrar}
+      focoInicial={foco}
+    >
+      <p>
+        Vas a poder pedir otra sugerencia, resolverla a mano o derivarla. La respuesta anterior queda en el historial y no se usa en
+        sugerencias futuras.
+      </p>
+      <CampoTexto
+        id={`${id}-motivo`}
+        etiqueta="Motivo"
+        valor={motivo}
+        onCambio={setMotivo}
+        max={MAX_MOTIVO}
+        filas={3}
+        obligatorio
+        campoRef={foco}
+        error={f.errores.motivo}
+        ayuda="Qué pasó al aplicar la respuesta o qué información faltaba"
+      />
     </FormularioAccion>
   );
 }
