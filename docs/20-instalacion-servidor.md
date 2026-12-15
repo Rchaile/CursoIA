@@ -4,12 +4,12 @@ Para quien publica AIMA. Son pasos en orden, para un servidor **Linux (Ubuntu o 
 
 **Tiempo estimado:** 1 a 2 horas; lo que más demora es la descarga de los modelos (unos 3 GB, u 8 GB con el modelo más grande).
 
-> **Estado de la guía.** El recorrido se ensayó completo en la PC de desarrollo. No se pudo probar lo propio del servidor: instalación de Docker en Linux, certificado público, firewall y placa de video.
+> **Estado de la guía (15/12/2026).** El recorrido se ensayó completo en la PC de desarrollo con la versión del 4/12; los cambios posteriores se probaron por separado. No se pudo probar lo propio del servidor: instalación de Docker en Linux, certificado público, firewall y placa de video.
 
 ## Antes de empezar
 | Hace falta | Mínimo | Recomendado |
 |---|---|---|
-| Memoria | 8 GB libres | 16 GB o más |
+| Memoria | 8 GB libres (modelo de 3B) | 16 GB o más: hace falta para el modelo de 7B, el que cita bien |
 | Procesador | 4 núcleos con `avx2` | 8 o más |
 | Disco | 20 GB libres | 40 GB |
 | Placa de video | No es obligatoria | NVIDIA: sin ella, una sugerencia tarda entre 10 y 40 segundos |
@@ -40,6 +40,12 @@ cd ~/AIMA
 ```
 Mientras el repositorio sea privado, `git` pide usuario y un token de GitHub. Si se hace público antes, no pide nada. **Todos los comandos que siguen se corren desde `~/AIMA`.**
 
+Comprobar que se descargó la última versión:
+```bash
+ls backend/alembic/versions | tail -1
+```
+**Tiene que verse:** un archivo que contiene `_0007_`. Si termina en otro número, falta subir cambios al repositorio: avisar a la desarrolladora antes de seguir.
+
 ## Paso 3 · Configurar
 Crear el archivo de configuración con contraseñas generadas en el momento:
 ```bash
@@ -59,7 +65,8 @@ Después abrirlo con `nano .env` y revisar:
 | `IA_MODELO_LLM` | `qwen2.5:7b-instruct` con 16 GB de memoria o más: cita mucho mejor. Con menos, dejar `qwen2.5:3b-instruct` |
 | `IA_TIMEOUT_S` | `120` por ahora; se ajusta en el paso 6 |
 | `IA_CPUS` | `0` si el servidor es solo para AIMA. Si lo comparte con otros sistemas, la mitad de los núcleos |
-| `OLLAMA_NUM_PARALLEL` | `1` con 8 GB de memoria; si no, `2` |
+| `IA_REINICIO` | `unless-stopped`: la IA vuelve sola si se reinicia el servidor |
+| `OLLAMA_NUM_PARALLEL` | `1` con 8 GB de memoria o sin placa de video; si no, `2` |
 
 **Sobre el dominio:** con un dominio público que ya apunte al servidor, el certificado se obtiene solo. Con una IP o un dominio interno, el navegador muestra una advertencia que hay que aceptar; el caso del dominio interno necesita un cambio más ([runbook, sección 7](16-runbook-servidor.md)).
 
@@ -81,7 +88,9 @@ Esperar `Modelos disponibles` y salir con Ctrl+C. Después crear las tablas y lo
 ```bash
 docker compose run --rm backend alembic upgrade head
 docker compose run --rm backend python -m app.scripts.seed
+docker compose run --rm backend alembic current
 ```
+**Tiene que verse:** `0007 (head)` en el último comando.
 
 ## Paso 6 · Medir la IA
 ```bash
@@ -111,13 +120,27 @@ python3 infra/cargar_demo.py --url https://DOMINIO
 ```
 **Tiene que verse:** `HUMO OK`. La prueba recorre ingreso, documentos, consulta, sugerencia y cierre.
 
-Después, a mano:
-- [ ] Abrir la dirección desde el celular **con datos móviles**, no con el wifi del lugar.
-- [ ] Ver la contraseña de prueba con `grep ^LOGIN_MOCK_PASSWORD= .env`. Es la misma para todos los usuarios.
-- [ ] `operador1`: registrar una consulta y pedir una sugerencia.
-- [ ] `supervisor1`: ver el tablero.
-- [ ] `referente1`: ver los documentos en estado Indexada.
-- [ ] `auditor1`: ver los registros de auditoría.
+### Prueba general, a mano
+Son unos 20 minutos. Usar solo datos inventados. Ver la contraseña de prueba con `grep ^LOGIN_MOCK_PASSWORD= .env`: es la misma para todos los usuarios.
+
+| N.º | Usuario | Qué hacer | Tiene que verse | ☐ |
+|---|---|---|---|---|
+| 1 | — | Abrir la dirección desde el celular **con datos móviles** | La pantalla de ingreso | ☐ |
+| 2 | — | Entrar con una contraseña equivocada | Un mensaje que no dice cuál de los dos datos falló | ☐ |
+| 3 | `referente1` | Abrir Documentos | Los ejemplos en estado Indexada | ☐ |
+| 4 | `operador1` | Registrar una consulta con un nombre y un DNI **inventados** y pedir la sugerencia | Una respuesta con cita; en "Texto anonimizado", `<DNI>` en lugar del número | ☐ |
+| 5 | `operador1` | Abrir la fuente citada con "Ver documento" | El documento original, en otra pestaña | ☐ |
+| 6 | `operador1` | Corregir la sugerencia y registrar la respuesta | Estado Respondida | ☐ |
+| 7 | `operador1` | En la bandeja, tocar **No se resolvió** y escribir un motivo | Vuelve a En análisis, con la respuesta anterior en el historial | ☐ |
+| 8 | `operador1` | Resolver a mano y después Cerrar | Estado Cerrada | ☐ |
+| 9 | `operador1` | Registrar otra consulta, pedir la sugerencia y derivarla; después registrar el retorno | Derivada a Nivel 2 y luego En análisis | ☐ |
+| 10 | `operador1` | Preguntar algo ajeno a los documentos | "No encontré documentación que respalde una respuesta" | ☐ |
+| 11 | `referente1` | En Aprobaciones, aprobar el caso que quedó pendiente en el paso 8 | Estado Aprobada y, al rato, indexado | ☐ |
+| 12 | `supervisor1` | Abrir el Tablero y una consulta ajena | Los totales del período; la consulta ajena, en solo lectura | ☐ |
+| 13 | `auditor1` | Abrir Auditoría | Las acciones anteriores, sin textos de las consultas | ☐ |
+| 14 | — | `docker compose stop ollama`; registrar una consulta y pedir la sugerencia; después `docker compose start ollama` | La consulta queda guardada como Pendiente de sugerencia y se puede resolver a mano | ☐ |
+
+Si algo no coincide, anotar el número de prueba, la hora y una captura.
 
 ## Paso 9 · Anotar los datos de la publicación
 Completar la sección **"Datos de la publicación"** del [documento final](19-documento-final.md):

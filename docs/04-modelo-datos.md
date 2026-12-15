@@ -59,6 +59,7 @@ stateDiagram-v2
   PENDIENTE_SUGERENCIA --> REVISION_ANONIMIZACION: edición con texto incompleto
   EN_ANALISIS --> REVISION_ANONIMIZACION: edición con texto incompleto / EX-08 al volver a pedir
   RESPONDIDA --> CERRADA: cerrar (confirmación)
+  RESPONDIDA --> EN_ANALISIS: no se resolvió (con motivo)
   CERRADA --> [*]
 ```
 **EX-08 desde `PENDIENTE_SUGERENCIA` no transiciona** (decisión de la desarrolladora, T-18): el diagrama no tiene esa arista y no se agrega. Si el reintento produce una salida insegura, la consulta queda en `PENDIENTE_SUGERENCIA`, la sugerencia se guarda sin texto y nada se muestra. Solo desde `ABIERTA` el EX-08 lleva a `REVISION_ANONIMIZACION`.
@@ -69,13 +70,13 @@ stateDiagram-v2
 
 Implementar como diccionario `TRANSICIONES: dict[Estado, set[Estado]]` en `consultas/service.py`; toda transición inválida → HTTP 409.
 
-**Disparadores de las transiciones de resolución (T-21, contrato en docs/05 "Resolución, derivación y cierre").** `REVISION_ANONIMIZACION → EN_ANALISIS`: el operador guarda una revisión segura de la sugerencia EX-08, **o** la descarta (el texto marcado se borra, `texto = NULL`, y no se libera), **o** —si el estado vino de la entrada incompleta— guarda una revisión segura del texto anonimizado de la consulta (`texto_anonimizado` reemplazado, `entidades_detectadas.completo = true` y `revisada_manualmente = true`). `EN_ANALISIS`/`PENDIENTE_SUGERENCIA → DERIVADA`: derivación a un área `AREA_NIVEL2`. `DERIVADA → EN_ANALISIS`: retorno de Nivel 2. `EN_ANALISIS → RESPONDIDA`: respuesta final con cualquier origen; `PENDIENTE_SUGERENCIA → RESPONDIDA`: solo origen `MANUAL`. `RESPONDIDA → CERRADA`: cierre (fija `fecha_cierre`).
+**Disparadores de las transiciones de resolución (T-21, contrato en docs/05 "Resolución, derivación y cierre").** `REVISION_ANONIMIZACION → EN_ANALISIS`: el operador guarda una revisión segura de la sugerencia EX-08, **o** la descarta (el texto marcado se borra, `texto = NULL`, y no se libera), **o** —si el estado vino de la entrada incompleta— guarda una revisión segura del texto anonimizado de la consulta (`texto_anonimizado` reemplazado, `entidades_detectadas.completo = true` y `revisada_manualmente = true`). `EN_ANALISIS`/`PENDIENTE_SUGERENCIA → DERIVADA`: derivación a un área `AREA_NIVEL2`. `DERIVADA → EN_ANALISIS`: retorno de Nivel 2. `EN_ANALISIS → RESPONDIDA`: respuesta final con cualquier origen; `PENDIENTE_SUGERENCIA → RESPONDIDA`: solo origen `MANUAL`. `RESPONDIDA → CERRADA`: cierre (fija `fecha_cierre`). `RESPONDIDA → EN_ANALISIS` (2026-12-14, ADR-022): "No se resolvió", con motivo obligatorio; la respuesta queda descartada en el historial.
 
-**Estado de la sugerencia (T-21):** `GENERADA → ACEPTADA` (aceptar, o responder con origen `ACEPTADA`); `GENERADA`/`ACEPTADA → CORREGIDA` (responder con origen `CORREGIDA`); `GENERADA`/`ACEPTADA → DESCARTADA` (descartar, o resolución `MANUAL`, que descarta las pendientes de la consulta; desde el 2026-12-05 también la edición de texto, fecha o módulo de la consulta, con `motivo_descarte = "Consulta modificada"`, y el re-pedido en `EN_ANALISIS`, que descarta la `GENERADA` que no sirvió con `motivo_descarte = "Reemplazada por una nueva sugerencia"`). `CORREGIDA` y `DESCARTADA` son finales. Cada cambio usa `UPDATE ... WHERE estado IN (esperados)` (0 filas → 409).
+**Estado de la sugerencia (T-21):** `GENERADA → ACEPTADA` (aceptar, o responder con origen `ACEPTADA`); `GENERADA`/`ACEPTADA → CORREGIDA` (responder con origen `CORREGIDA`); `GENERADA`/`ACEPTADA → DESCARTADA` (descartar, o resolución `MANUAL`, que descarta las pendientes de la consulta; desde el 2026-12-05 también la edición de texto, fecha o módulo de la consulta, con `motivo_descarte = "Consulta modificada"`, y el re-pedido en `EN_ANALISIS`, que descarta la `GENERADA` que no sirvió con `motivo_descarte = "Reemplazada por una nueva sugerencia"`). Desde el 2026-12-14, "No se resolvió" descarta todas las sugerencias de la consulta, también la `CORREGIDA` (`motivo_descarte = "No resolvió el problema"`). `DESCARTADA` es final. Cada cambio usa `UPDATE ... WHERE estado IN (esperados)` (0 filas → 409).
 
 **Marcas por origen (T-21):** `MANUAL` → `SIN_DOCUMENTACION`, `RESOLUCION_MANUAL` o `FUERA_DE_ALCANCE` (elegida, con motivo obligatorio); `NIVEL_2` → `RESOLUCION_NIVEL_2` (automática); `ACEPTADA`/`CORREGIDA` → ninguna, salvo `CONTROL_SUPERVISOR` automática si la sugerencia tuvo `BAJA_CONFIANZA` (EX-07). `respuestas_finales` no tiene versión anonimizada del texto: lo anonimizado vive en `conocimiento` (`pregunta_anonimizada`, `respuesta`), que se crea con origen `CORREGIDA`, `MANUAL` o `NIVEL_2` (docs/06).
 
-**Estado del caso de conocimiento (T-23, `TRANSICIONES` en `conocimiento/service.py`):** `PROPUESTA → PENDIENTE_APROBACION`; `PENDIENTE_APROBACION → APROBADA` (aprobar: fija `aprobador_id` y `fecha_aprobacion`, encola `INDEXAR_CONOCIMIENTO`) o `→ RECHAZADA` (rechazar con `motivo_rechazo`, guardado **anonimizado**; si no queda completo → 422); `APROBADA → DADA_DE_BAJA` (sin endpoint en el MVP). `RECHAZADA` y `DADA_DE_BAJA` son finales. Fuera de la tabla → 409 `TRANSICION_INVALIDA`. Hoy los casos nacen directamente en `PENDIENTE_APROBACION` (`PROPUESTA` no se asigna). En un rechazo, `aprobador_id` y `fecha_aprobacion` guardan **quién y cuándo lo rechazó** (la columna identifica al revisor), así el `CHECK` de segregación también cubre el rechazo. `indexado = true` solo lo pone el worker, y solo si el caso sigue `APROBADA`; el recuperador exige `estado = 'APROBADA' AND indexado`.
+**Estado del caso de conocimiento (T-23, `TRANSICIONES` en `conocimiento/service.py`):** `PROPUESTA → PENDIENTE_APROBACION`; `PENDIENTE_APROBACION → APROBADA` (aprobar: fija `aprobador_id` y `fecha_aprobacion`, encola `INDEXAR_CONOCIMIENTO`) o `→ RECHAZADA` (rechazar con `motivo_rechazo`, guardado **anonimizado**; si no queda completo → 422); `PENDIENTE_APROBACION`/`APROBADA → DADA_DE_BAJA` (automática, con `indexado = false`, cuando la respuesta que originó el caso no resolvió el problema; sin endpoint propio). `RECHAZADA` y `DADA_DE_BAJA` son finales. Fuera de la tabla → 409 `TRANSICION_INVALIDA`. Hoy los casos nacen directamente en `PENDIENTE_APROBACION` (`PROPUESTA` no se asigna). En un rechazo, `aprobador_id` y `fecha_aprobacion` guardan **quién y cuándo lo rechazó** (la columna identifica al revisor), así el `CHECK` de segregación también cubre el rechazo. `indexado = true` solo lo pone el worker, y solo si el caso sigue `APROBADA`; el recuperador exige `estado = 'APROBADA' AND indexado`.
 
 ## Tablas
 ```sql
@@ -204,12 +205,16 @@ CREATE TABLE fuentes_citadas (
 
 CREATE TABLE respuestas_finales (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  consulta_id uuid UNIQUE NOT NULL REFERENCES consultas(id),
+  consulta_id uuid NOT NULL REFERENCES consultas(id),
   sugerencia_id uuid REFERENCES sugerencias(id),
   texto text NOT NULL, origen origen_respuesta NOT NULL,
   marca_id smallint REFERENCES catalogos(id), motivo text,
-  operador_id uuid NOT NULL REFERENCES usuarios(id), fecha_envio timestamptz NOT NULL DEFAULT now()
+  operador_id uuid NOT NULL REFERENCES usuarios(id), fecha_envio timestamptz NOT NULL DEFAULT now(),
+  -- "No se resolvió" (migración 0007): la respuesta no se borra, queda en el historial
+  descartada_en timestamptz, descartada_por uuid REFERENCES usuarios(id), motivo_descarte text
 );
+-- Una sola respuesta vigente por consulta
+CREATE UNIQUE INDEX uq_respuestas_finales_vigente ON respuestas_finales (consulta_id) WHERE descartada_en IS NULL;
 
 CREATE TABLE derivaciones (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

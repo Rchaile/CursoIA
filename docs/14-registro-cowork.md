@@ -43,6 +43,8 @@ Regla: cada vez que la IA proponga algo que haya que corregir, agregar una fila 
 | 2026-12-12 | Claude Code (agente ia-rag) | Prompt para citar mejor | Un recordatorio final con la lista de referencias, que subía las respuestas "con cita válida" de 6 a 12 de 17 | Se descartó: las 12 eran solo `[F1] [F2]`, sin contenido. Se midió también el contenido y se corrigió `validar_citas`, que las aceptaba | 94486e5 |
 | 2026-12-12 | Claude Code (orquestador) | Modelo 7B (ADR-019) | Con las primeras 22 preguntas la IA afirmó que ninguna respuesta sin sustento llegaba al operador | Con 30 preguntas apareció una (3B) y con el 7B hasta dos, con confianza alta y sin avisos: se corrigió la afirmación. La desarrolladora eligió el 7B por las citas, aceptando la latencia | 68d25e6 |
 | 2026-12-12 | Claude Code (orquestador) | T-28 · Evidencias | La documentación redactada con IA listaba como heurística 6 "consultas similares mostradas automáticamente" | Al sacar las capturas se vio que esa función no está en la interfaz: se reemplazó por lo que sí se ve y quedó como trabajo futuro | docs(entrega) |
+| 2026-12-14 | Claude Code (orquestador) | Tope de procesador (ADR-021) | Limitar la IA con `cpus` de Docker para que la PC no se apague | La PC se apagó de nuevo con el tope puesto: limitaba el promedio, no los picos. Se agregó el límite de hilos en cada pedido; falta la prueba de carga | 69534e7 |
+| 2026-12-14 | Claude Code (orquestador) | Cierre de una consulta (ADR-022) | Un flujo en el que, una vez respondida, la consulta solo se podía cerrar | La desarrolladora señaló que faltaba decir que no se resolvió: se agregó la vuelta a análisis con motivo | 747a199 |
 | | | | | | |
 
 ## Fallos típicos a vigilar (y registrar si aparecen)
@@ -54,6 +56,5 @@ Regla: cada vez que la IA proponga algo que haya que corregir, agregar una fila 
 - Comparar fechas con `datetime` y zona horaria en lugar de `date`.
 - Tipos deprecados de Pydantic v1 / SQLAlchemy 1.x.
 
-## Reflexión (borrador, 1 párrafo)
-¿Qué hubiera demorado el triple sin IA? ¿En qué fallo grave de código tuvo que intervenir la programadora para no romper producción?
-…
+## Reflexión
+La propuesta está en la sección 6 de [`19-documento-final.md`](19-documento-final.md); la versión definitiva la escribe la desarrolladora.

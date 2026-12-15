@@ -60,7 +60,8 @@ Después editar `.env` (`nano .env`) y completar:
 | `DOMINIO` | El nombre DNS del servidor (`aima.institucion.org`) o su IP (sección 7) |
 | `IA_TIMEOUT_S` | Lo fija la medición del paso 4.3; mientras tanto, `30` |
 | `OLLAMA_NUM_PARALLEL` | `1` si hay 8 GB o menos de RAM; si no, `2` |
-| `IA_CPUS` | `0` (sin límite) en un servidor dedicado; si comparte equipo, la mitad de los núcleos. Fijarlo **antes** de medir |
+| `IA_CPUS` | `0` (sin límite) en un servidor dedicado; si comparte equipo, la mitad de los núcleos. También fija los hilos de cada llamada. Fijarlo **antes** de medir |
+| `IA_REINICIO` | `unless-stopped`: la IA vuelve sola al reiniciar el servidor |
 | `SESION_COOKIE_SECURE` | `true` (solo `false` si no queda más remedio que usar HTTP, sección 7) |
 | `API_DOCS_HABILITADA` | `false` (encender solo para la captura de Swagger) |
 
@@ -86,7 +87,7 @@ docker compose logs -f ollama-init      # esperar "Modelos disponibles" (Ctrl+C 
 
 **4.2 Migraciones y seed, antes de levantar la app**, en contenedores descartables (construye la imagen del backend si no está; solo necesita `db`):
 ```bash
-docker compose run --rm backend alembic upgrade head          # última: 0006
+docker compose run --rm backend alembic upgrade head          # última: 0007
 docker compose run --rm backend python -m app.scripts.seed    # idempotente
 ```
 Así el worker arranca con el esquema completo y no hace falta reiniciarlo después (ADR-011).
@@ -127,7 +128,7 @@ Puertos ocupados: si el 80 o el 443 ya están tomados, en `.env` poner `PROXY_HT
 **4.5 Verificar:**
 ```bash
 docker compose ps        # backend "healthy"; db y ollama "healthy"; ollama-init "Exited (0)"; el resto "Up"
-docker compose run --rm backend alembic current               # 0006 (head)
+docker compose run --rm backend alembic current               # 0007 (head)
 docker network inspect aima_default --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
 ```
 La subred tiene que quedar dentro de `PROXIES_CONFIABLES` (por defecto `172.16.0.0/12`). Si Docker la asignó en otro rango (p. ej. `192.168.x.0/20` cuando el servidor ya tiene muchas redes), agregarla a `PROXIES_CONFIABLES` en `.env` y correr `docker compose up -d backend`. Si no se ajusta, todos los usuarios comparten la IP de Caddy en el límite de intentos del login.
@@ -204,7 +205,7 @@ Comandos destructivos (`docker compose down -v`, borrar volúmenes, reinstalar e
 
 ## 10. Checklist final
 - [ ] `docker compose ps`: todo `Up`, backend `healthy`; solo `proxy` publica puertos (`db` y `ollama` sin `->`).
-- [ ] `docker compose run --rm backend alembic current` = `0006 (head)`; seed corrido (antes de levantar la app).
+- [ ] `docker compose run --rm backend alembic current` = `0007 (head)`; seed corrido (antes de levantar la app).
 - [ ] `IA_TIMEOUT_S` fijado con la sugerencia en caliente de `verificar-ollama.sh` N=10 (medido antes de levantar `ia-precarga`) y la salida guardada. Con todos los documentos de la demo cargados, el humo no debe tardar más del 70 % de `IA_TIMEOUT_S` por sugerencia; si no, subirlo (en la PC pasó de 23 a 35 s al crecer el corpus).
 - [ ] `ia-precarga` con `200` en sus logs; `ollama ps` con los dos modelos cargados.
 - [ ] `python3 infra/humo.py --url https://DOMINIO --logs` → `HUMO OK`.

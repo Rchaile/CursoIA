@@ -1,7 +1,7 @@
 # AIMA · Asistente Inteligente para Mesa de Ayuda
 **Trabajo de Fin de Ciclo · Curso de IA para Programadores (UTN FRBA) · Entrega 2**
 
-> **Borrador (T-29).** Lo marcado con ⏳ falta completar: la lista está al final. Sigue las secciones de la plantilla de la cátedra (`Entrega_2_N2.docx`) y al final se vuelca a ese Word. Antes de entregar, quitar este aviso, los ⏳ y la lista.
+> Actualizado el 15/12/2026. Sigue las secciones de la plantilla de la cátedra (`Entrega_2_N2.docx`). Lo marcado con ⏳ depende de la publicación o de una persona: la lista está al final.
 
 ## Acceso directo
 | Recurso | Dónde |
@@ -12,7 +12,7 @@
 | Guía de instalación | [20-instalacion-servidor.md](20-instalacion-servidor.md) |
 | API (Swagger) | [Captura](evidencias/capturas/15-swagger.png). Apagada en el servidor por seguridad |
 | Registros con tiempos y tokens | [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl) |
-| Video de demostración | ⏳ (T-30) |
+| Video de demostración | ⏳ Se graba con la aplicación publicada; guion en [12-checklist-entrega2.md](12-checklist-entrega2.md) |
 
 El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, documento o normativa es real.
 
@@ -47,7 +47,7 @@ El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, docum
 | Organización destinataria | Obra Social Provincial |
 | Personas destinatarias | Operador base y operador avanzado de Mesa de Ayuda, jefe de Mesa de Ayuda, gerente de Sistemas e ingenieros de Sistemas (Nivel 2, los que conocen el SIA) |
 | Dominio | Salud: mesa de ayuda interna, módulo SIA (Sistema Asistencial) |
-| Estado | Aplicación completa para el flujo central. Probada en la PC de desarrollo; ⏳ servidor |
+| Estado | Aplicación completa para el flujo central. Probada en la PC de desarrollo; ⏳ publicación en el servidor |
 
 **Resumen.** La Mesa de Ayuda de una obra social provincial responde consultas de delegaciones, centros de atención y prestadores. La documentación está dispersa y cambia con el tiempo: un problema de agosto de 2025 se resuelve con la norma de esa fecha, no con la actual. AIMA es un asistente para el operador. Registra la consulta, oculta los datos personales, busca la documentación **vigente a la fecha del problema** y propone una respuesta que cita sus fuentes. El operador la usa, la corrige, resuelve a mano o deriva a Nivel 2. Las respuestas corregidas pueden aprobarse y alimentar sugerencias futuras, sin reentrenar el modelo. Todo corre en equipos propios con modelos locales, porque los datos de salud no pueden salir a la nube. El modelo solo redacta: permisos, vigencias, estados y validación de citas los decide el código. En la evaluación con 30 preguntas, la búsqueda encontró el documento correcto en las 17 que tenían respuesta, siempre en la versión vigente. Con el modelo de 7B, el sistema entregó una respuesta con cita válida en todas las preguntas con respuesta que llegó a procesar a tiempo. Quedan dos límites medidos: sin placa de video una sugerencia tarda unos 40 segundos, y a veces el modelo cita un dato parecido que no responde la pregunta. Por eso ninguna respuesta se envía sin que una persona la revise.
 
@@ -62,7 +62,7 @@ El repositorio y la demo usan **solo datos sintéticos**: ninguna persona, docum
 | Hecho | Fuera de esta entrega |
 |---|---|
 | Ingreso con cinco perfiles contra un simulador del login institucional | Integración con el login real |
-| Registro, sugerencia con citas, corrección, resolución manual, derivación y cierre | Clasificación automática de consultas: el gateway la soporta, pero el flujo no la usa |
+| Registro, sugerencia con citas, corrección, resolución manual, derivación y cierre. Si la respuesta no sirvió, la consulta vuelve a análisis con el motivo | Clasificación automática de consultas: el gateway la soporta, pero el flujo no la usa |
 | Documentos con versiones, vigencias e indexación en segundo plano; el original se abre desde la fuente citada | OCR: los escaneos quedan "Para revisión" |
 | Aprobación de conocimiento con separación de funciones | Consultas similares en pantalla |
 | Anonimización de entrada y de salida | Pantalla para administrar secciones y catálogos: se cargan con un script |
@@ -142,10 +142,10 @@ sequenceDiagram
 | Cola de trabajos | Tabla en PostgreSQL | Evita operar Redis o RabbitMQ |
 | Despliegue | Docker Compose + Caddy | Mismo entorno en la PC y en el servidor, con HTTPS |
 
-**Sobre la caché:** no se guardan respuestas, porque cada una depende de la fecha y del texto. Sí se aprovechan el modelo precargado en memoria y la caché interna de PostgreSQL y de Ollama. Las decisiones de diseño están en [13-decisiones.md](13-decisiones.md) (ADR-001 a ADR-021).
+**Sobre la caché:** no se guardan respuestas, porque cada una depende de la fecha y del texto. Sí se aprovechan el modelo precargado en memoria y la caché interna de PostgreSQL y de Ollama. Las decisiones de diseño están en [13-decisiones.md](13-decisiones.md) (ADR-001 a ADR-022).
 
 ## 3. Evidencia de funcionamiento
-Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026, con datos sintéticos. El índice completo está en [evidencias/README.md](evidencias/README.md). ⏳ Repetir la URL, los tiempos y Ollama en el servidor.
+Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026, con datos sintéticos. La 5 y la 6 son del 15/12/2026 y muestran la interfaz con datos simulados, sin servidor ni IA. El índice completo está en [evidencias/README.md](evidencias/README.md). ⏳ Repetir la URL, los tiempos y Ollama en el servidor.
 
 ### 3.1 Capturas de pantalla
 **1. Ingreso**
@@ -159,6 +159,12 @@ Capturas de la aplicación y la IA reales en la PC de desarrollo, el 12/12/2026,
 
 **4. La IA puede caerse; la mesa no.** Con Ollama desconectado a propósito, la consulta queda guardada y se puede resolver a mano.
 ![IA no disponible](evidencias/capturas/11-ia-caida-ex03.png)
+
+**5. Acciones desde la bandeja.** Cada consulta ofrece lo que su estado permite, sin tener que abrirla.
+![Bandeja con acciones](evidencias/capturas/16-bandeja-acciones.png)
+
+**6. "No se resolvió".** La consulta vuelve a análisis, la respuesta queda en el historial y el caso deja de alimentar sugerencias.
+![No se resolvió](evidencias/capturas/17-no-se-resolvio.png)
 
 ### 3.2 Registros del servidor
 Pedido real de la captura 3, del 12/12/2026. Los tres registros comparten `request_id`:
@@ -180,7 +186,7 @@ Campos principales de la respuesta JSON:
 ```
 El servidor **no registra a propósito el contenido** de los pedidos ni de las respuestas, solo medidas y códigos: así ningún dato personal queda en los registros. Los originales, en JSON, están en [`evidencias/logs-sugerencias.jsonl`](evidencias/logs-sugerencias.jsonl).
 
-**Pruebas automáticas:** 2.263 del backend, con PostgreSQL real e IA simulada, y 627 de la interfaz, con revisión de accesibilidad (14/12/2026).
+**Pruebas automáticas:** 2.279 del backend, con PostgreSQL real e IA simulada, y 640 de la interfaz, con revisión de accesibilidad (14/12/2026). El 15/12 se repitieron las 640 de la interfaz y las 1.474 del backend que no necesitan base de datos, todas correctas.
 
 ### 3.3 Evaluación de la IA
 Son 30 preguntas sobre 6 documentos: 17 con respuesta y 13 sin ella. El modelo de 7B se midió dos veces porque sus respuestas varían.
@@ -200,7 +206,7 @@ Los totales del 7B son menores porque 3 de las 60 preguntas superaron los 180 se
 |---|---|---|---|
 | 1. Visibilidad del estado | Sí | "Buscando en la documentación vigente al 05/05/2026…"; estados con texto e ícono | [06](evidencias/capturas/06-generando-sugerencia.png), [03](evidencias/capturas/03-bandeja.png) |
 | 2. Lenguaje del usuario | Sí | Fecha del problema, versión vigente, derivar a Nivel 2; sin códigos técnicos | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
-| 3. Control y libertad | Parcial | Cancelar la generación sin perder la consulta; confirmar antes de registrar. Falta avisar al salir con cambios sin guardar | [09](evidencias/capturas/09-dialogo-usar.png) |
+| 3. Control y libertad | Parcial | Cancelar la generación sin perder la consulta; confirmar antes de registrar; "No se resolvió" permite volver atrás. Falta avisar al salir con cambios sin guardar | [09](evidencias/capturas/09-dialogo-usar.png), [17](evidencias/capturas/17-no-se-resolvio.png) |
 | 5. Prevención de errores | Sí | Campos obligatorios señalados uno por uno; fecha futura no permitida | [05](evidencias/capturas/05-nueva-consulta-validacion.png) |
 | 6. Reconocer antes que recordar | Sí | Consulta, respuesta y fuentes con su vigencia, juntas en una pantalla | [07](evidencias/capturas/07-sugerencia-citas-vigencia.png) |
 | 9. Recuperarse de errores | Sí | Cada aviso dice qué pasó y qué se puede hacer | [11](evidencias/capturas/11-ia-caida-ex03.png), [14](evidencias/capturas/14-login-caido-ex04.png) |
@@ -239,13 +245,14 @@ El desarrollo se organizó con un **orquestador y nueve agentes especializados**
 | Guardar un texto inseguro que se había decidido no mostrar | Otra pantalla lo devolvía | Ese texto ya no se guarda (`bdb1672`) |
 | Una redirección después del ingreso que aceptaba direcciones externas | Permitía llevar al usuario a un sitio falso | Se valida la dirección final (`fca23ca`) |
 | Instrucciones que duplicaban las respuestas "con cita" de 6 a 12 | Las 12 eran solo referencias, sin texto | Se descartaron y se corrigió el control (`94486e5`) |
+| Un tope de procesador para la IA que limitaba el promedio y no los picos | La PC de desarrollo se volvió a apagar con el tope puesto | Además se fija la cantidad de hilos en cada pedido (ADR-021). Falta confirmarlo con una prueba de carga |
 | Concluir, con pocas preguntas, que la IA nunca respondía sin sustento | Con más preguntas apareció un caso | Se amplió la evaluación y se corrigió la afirmación (`68d25e6`) |
 
 La bitácora completa está en [14-registro-cowork.md](14-registro-cowork.md).
 
-**Reflexión de co-work** (⏳ borrador para corregir con palabras propias):
+**Reflexión de co-work** (⏳ propuesta: la revisa la desarrolladora):
 
-> Sin IA, lo que más hubiera demorado son las pruebas y la seguridad: más de 2.800 pruebas automáticas, la revisión de riesgos y el ensayo del despliegue nos hubieran llevado, como mínimo, el triple. Pero la velocidad tuvo un costo: había que desconfiar. El fallo más grave fue silencioso. El anonimizador daba por limpio un texto que todavía tenía un DNI visible, escrito con comas o partido en dos líneas. No había ningún error en pantalla, y ese dato llegaba al modelo. Se corrigió para que, ante la duda, el sistema frene y pida una revisión. También aprendimos a no creerle a la primera medición: con pocas preguntas la IA parecía no equivocarse nunca, y al ampliar la prueba aparecieron los errores. La IA escribió gran parte del código; decidir qué era aceptable siguió siendo nuestro trabajo.
+> Sin IA, lo que más hubiera demorado son las pruebas y la seguridad: más de 2.900 pruebas automáticas, la revisión de riesgos y el ensayo del despliegue nos hubieran llevado, como mínimo, el triple. Pero la velocidad tuvo un costo: había que desconfiar. El fallo más grave fue silencioso. El anonimizador daba por limpio un texto que todavía tenía un DNI visible, escrito con comas o partido en dos líneas. No había ningún error en pantalla, y ese dato llegaba al modelo. Se corrigió para que, ante la duda, el sistema frene y pida una revisión. También aprendimos a no creerle a la primera medición: con pocas preguntas la IA parecía no equivocarse nunca, y al ampliar la prueba aparecieron los errores. La IA escribió gran parte del código; decidir qué era aceptable siguió siendo nuestro trabajo.
 
 ## 7. Reflexión sobre la IA local
 **1. Qué componentes de la nube se reemplazaron.** Un diseño habitual usaría un modelo comercial para redactar y otro servicio para los vectores. En AIMA las dos tareas corren en Ollama, en el mismo servidor. La Primera Entrega estimó unos 7,7 millones de tokens de entrada y 1,3 millones de salida por mes: con modelos locales no hay costo por uso, aunque sí de equipo, energía y mantenimiento.
@@ -256,6 +263,7 @@ La bitácora completa está en [14-registro-cowork.md](14-registro-cowork.md).
 - **Memoria:** el de 3B ocupa 2,4 GB y el de 7B, 5,5 GB, más 1,2 GB del modelo de vectores. Con 8 GB para Docker, el de 7B entra justo.
 - **Arranque en frío:** la primera respuesta tarda entre 40 y 97 segundos, así que un servicio precarga los modelos.
 - **Velocidad en CPU:** 7,9 tokens por segundo con 3B y 3,6 con 7B.
+- **Carga sobre el equipo:** la inferencia en CPU es una carga sostenida. La PC de desarrollo se apagó tres veces en un día; la causa no está confirmada. Hubo que limitar los hilos de la IA y revisar el equipo.
 - **Tamaño del pedido:** se usan 3 fragmentos en lugar de 4 y respuestas de hasta 120 tokens, porque cada uno suma espera.
 
 **4. Qué límites tiene y cómo se mitigan.**
@@ -285,13 +293,13 @@ Próximos pasos:
 4. OCR, administración de catálogos e integración con el login institucional.
 
 ---
-## ⏳ Pendientes para cerrar este documento
+## ⏳ Lo que falta completar
 | Falta | Quién | Cuándo |
 |---|---|---|
-| Reflexión de la sección 6 (el borrador es solo una guía) | Desarrolladora | Al final, después de probar la aplicación |
-| Repositorio público: hoy, sin iniciar sesión, la dirección da error 404 | El equipo | Antes de entregar |
-| Prueba con un usuario real | Desarrolladora | Antes de entregar |
-| Captura de pantalla de `ollama ps` | Desarrolladora | Antes de entregar |
-| Sección "Datos de la publicación" y su URL en "Acceso directo" | El equipo | Al publicar |
-| Video | T-30 | Al final |
-| Volcar al Word de la cátedra, con los nombres de los integrantes | Orquestador | Con todo lo anterior listo |
+| Publicar y completar "Datos de la publicación" y las URL de "Acceso directo" | El equipo | Al instalar en el servidor |
+| Repositorio público: el 12/12, sin iniciar sesión, la dirección daba error 404 | El equipo | Antes de entregar |
+| Capturas del servidor, incluida `ollama ps` | El equipo | Al instalar en el servidor |
+| Prueba con un usuario real (15 minutos) | Desarrolladora | Con la aplicación publicada |
+| Revisar la reflexión de la sección 6 | Desarrolladora | Antes de entregar |
+| Video, de hasta 3 minutos | Desarrolladora y orquestador | Con la aplicación publicada |
+| Nombres de los integrantes y contraseña de prueba, solo en el Word | Desarrolladora | Antes de entregar |

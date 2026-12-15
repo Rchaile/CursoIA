@@ -28,6 +28,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 | `POST /consultas/{id}/derivaciones` | Operador | `{area_destino_id, motivo, version_esperada?}` → `DERIVADA` | ✅ |
 | `PATCH /consultas/{id}/derivaciones/{did}` | Operador | `{respuesta_nivel_2, observacion?, version_esperada?}` → `EN_ANALISIS` | ✅ |
 | `POST /consultas/{id}/respuesta` | Operador | `{texto, origen, sugerencia_id?, marca_codigo?, motivo?, confirmo_baja_confianza?, version_esperada?}` → `RESPONDIDA` | ✅ |
+| `POST /consultas/{id}/reapertura` | Operador | "No se resolvió": `{motivo, version_esperada?}` → `EN_ANALISIS` | ✅ |
 | `POST /consultas/{id}/cierre` | Operador | Cuerpo opcional `{version_esperada?}` → `CERRADA` | ✅ |
 | `PATCH /consultas/{id}/clasificacion` | Supervisor | `{tipo_id, categoria_id}` | ◐ |
 | `POST /documentos` | Referente | JSON `{seccion_id, tipo_documento_id, titulo}` → 201. Ver "Documentación" | ✅ |
@@ -51,7 +52,7 @@ REST sobre HTTPS, JSON, prefijo `/api/v1`. Sesión en cookie `aima_session` (Htt
 
 ## Indicadores (T-27)
 Perfil SUPERVISOR. `desde` y `hasta` (`AAAA-MM-DD`, opcionales) son días completos de Argentina, ambos inclusive; `desde > hasta` → 422 `DATOS_INVALIDOS` (campo `hasta`).
-- `GET /indicadores`: consultas **registradas** en el período. `{total, por_estado{…}, respondidas, por_origen{ACEPTADA,CORREGIDA,MANUAL,NIVEL_2}, minutos_medios_respuesta, aceptadas{cantidad,porcentaje}, derivadas{cantidad,porcentaje}}`. Tiempo medio = de la fecha de registro a la de la respuesta. `aceptadas` (sugerencia usada sin cambios) es sobre las respondidas; `derivadas`, sobre el total, aunque la consulta ya haya vuelto. Sin datos, el porcentaje y los minutos son `null`.
+- `GET /indicadores`: consultas **registradas** en el período. `{total, por_estado{…}, respondidas, por_origen{ACEPTADA,CORREGIDA,MANUAL,NIVEL_2}, minutos_medios_respuesta, aceptadas{cantidad,porcentaje}, derivadas{cantidad,porcentaje}, reabiertas{cantidad,porcentaje}}`. `reabiertas`: consultas con al menos una respuesta que no resolvió, sobre el total; el resto de los datos usa solo la respuesta vigente. Tiempo medio = de la fecha de registro a la de la respuesta. `aceptadas` (sugerencia usada sin cambios) es sobre las respondidas; `derivadas`, sobre el total, aunque la consulta ya haya vuelto. Sin datos, el porcentaje y los minutos son `null`.
 - `GET /indicadores/faltantes`: `{total, items[{consulta_id, numero, asunto, estado, motivo, fecha}]}`, hasta 50, de la más reciente a la más antigua. Cuenta la **última** sugerencia de cada consulta pedida en el período, si fue `SIN_DOCUMENTACION` (EX-01) o `BAJA_CONFIANZA` (EX-07). No incluye el texto de la consulta ni de la respuesta.
 
 ## Catálogos (T-19)
@@ -211,6 +212,11 @@ Implementado en `app/modules/consultas/` (router y servicio). Usa `asistente.ser
 | `PATCH .../derivaciones/{did}` | `DERIVADA` | Registra `respuesta_nivel_2`, `observacion` y `fecha_retorno` → `EN_ANALISIS` |
 | `POST .../respuesta` | `EN_ANALISIS`; desde `PENDIENTE_SUGERENCIA` solo `origen = MANUAL` | → `RESPONDIDA`. Ver "Respuesta final" |
 | `POST .../cierre` | `RESPONDIDA` | → `CERRADA` y `fecha_cierre` |
+| `POST .../reapertura` | `RESPONDIDA` | → `EN_ANALISIS`. Ver "No se resolvió" |
+
+**No se resolvió (2026-12-14, ADR-022).** `motivo` obligatorio (1 a 2.000). En una sola transacción: la respuesta vigente queda descartada (fecha, usuario y motivo), las sugerencias de la consulta pasan a `DESCARTADA` (se puede pedir otra) y el caso de conocimiento propuesto, pendiente o aprobado, pasa a `DADA_DE_BAJA`. `ConsultaDetalle.respuesta` es siempre la vigente (`null` tras reabrir) y `respuestas_descartadas[]` trae las anteriores, con `motivo_descarte`, `descartada_por` y `descartada_en`. Desde otro estado → 409 `TRANSICION_INVALIDA`. Una consulta `CERRADA` no se reabre. Auditoría: `CONSULTA_REABIERTA` y, si había caso, `CONOCIMIENTO_DADO_DE_BAJA`, sin el motivo escrito.
+
+**Bandeja.** `ConsultaResumen.con_retorno_nivel2` indica que ya volvió una derivación, para ofrecer "Responder con Nivel 2" desde la lista.
 
 **Revisión EX-08.** `texto_revisado` no puede conservar marcas `⟦` `⟧` (422 `MARCAS_SIN_RESOLVER`). Se re-anonimiza (modo salida, contra el texto original de la consulta): si sigue sin ser seguro → 422 `ANONIMIZACION_INSEGURA` y no se guarda ni se libera nada. Si es seguro, se guarda el texto **re-anonimizado** en lugar del marcado (el marcado no se conserva en ningún lado), `anonimizacion_ok = true` y la consulta pasa a `EN_ANALISIS`. La sugerencia debe estar `GENERADA`, sin revisar y con texto (si no, 409 `SUGERENCIA_NO_DISPONIBLE` o `SUGERENCIA_SIN_TEXTO`).
 

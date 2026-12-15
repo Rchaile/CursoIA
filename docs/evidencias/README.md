@@ -26,6 +26,19 @@ Se usó un entorno aparte, con base vacía, los documentos de `data/sinteticos/`
 | [14](capturas/14-login-caido-ex04.png) | — | Servicio de login apagado a propósito | EX-04, heurística 9 |
 | [15](capturas/15-swagger.png) | — | Swagger (`API_DOCS_HABILITADA=true` solo para la captura) | Tabla de acceso directo |
 
+**Salvedad de la 03:** es anterior al 14/12/2026; la bandeja actual, con acciones por fila, es la 16.
+
+### Interfaz con datos simulados (2026-12-15)
+Pantallas agregadas o cambiadas el 14/12. Son de la interfaz real en modo de desarrollo, **con datos simulados en el navegador: sin backend, base ni IA**. Sirven para ver la pantalla, no como evidencia de funcionamiento. Repetir en el servidor.
+
+| Archivo | Perfil | Qué muestra |
+|---|---|---|
+| [16](capturas/16-bandeja-acciones.png) | Operador | Bandeja con las acciones de cada estado |
+| [17](capturas/17-no-se-resolvio.png) | Operador | "No se resolvió", con el texto de la consulta y la respuesta |
+| [17b](capturas/17b-respuesta-que-no-resolvio.png) | Operador | La respuesta anterior en el historial |
+| [18](capturas/18-tablero.png) | Supervisor | Tablero |
+| [19](capturas/19-auditoria.png) | Auditor | Auditoría |
+
 **Salvedad de la 08:** el asistente respondió que no encontró documentación, pero la normativa sí tiene el dato (tope de 45 días desde el 01/04/2026). Es un "sin información" falso del modelo: la captura vale como evidencia de la anonimización, no de la respuesta.
 
 ## Logs y modelo

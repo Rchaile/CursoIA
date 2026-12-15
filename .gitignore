@@ -51,6 +51,7 @@ desktop.ini
 # (los sintéticos de data/sinteticos/ sí se versionan; la excepción va después)
 *.pdf
 *.docx
+/entrega/
 *.xlsx
 *.sql
 !data/sinteticos/**

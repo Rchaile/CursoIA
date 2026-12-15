@@ -2,7 +2,7 @@
 
 Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corrección · repo público con **commits progresivos** (un solo commit = desaprobado) · prohibido subir .zip · con confidencialidad: código sanitizado + **datos sintéticos**.
 
-**Documento final (borrador, T-29):** [`19-documento-final.md`](19-documento-final.md), con la lista de lo que falta al final.
+**Documento final (T-29):** [`19-documento-final.md`](19-documento-final.md), con la lista de lo que falta al final. El Word de la cátedra se genera a partir de él y no se sube al repositorio, porque lleva nombres.
 
 ## Primera página: tabla de acceso directo
 | Recurso | Estado | Dónde se obtiene |
@@ -10,17 +10,16 @@ Pautas de la cátedra: app **desplegada y funcionando** en el momento de la corr
 | Repositorio GitHub público | ☐ | <https://github.com/Rchaile/CursoIA>: al 2026-12-12 da 404 sin iniciar sesión; hay que hacerlo público |
 | Aplicación en vivo | ☐ | La publica el equipo con `20-instalacion-servidor.md`; los datos van en "Datos de la publicación" de `19-documento-final.md` |
 | Swagger / logs / dashboard | ☐ | `/api/docs` (apagado por defecto: `API_DOCS_HABILITADA=true` solo para la captura, docs/11); opcional Grafana o endpoint `/salud` |
-| Video demo ≤ 3 min (opcional) | ☐ | Guion en `08-ux-pantallas.md` |
+| Video demo ≤ 3 min (opcional) | ☐ | "Guion del video", al final de este archivo |
 
-## Avance de implementación (al 2026-12-05, según `TAREAS.md`)
-Lo que sigue **no** marca las casillas de entrega (URL viva, capturas y documento final dependen de T-19 a T-30): resume qué respaldo en código ya existe para cada criterio.
-| Criterio | Ya implementado (tareas HECHA) | Falta |
+## Avance (al 2026-12-15)
+| Criterio | Listo | Falta |
 |---|---|---|
-| App funcionando | Backend: sesión, consultas, sugerencia RAG, documentación, ingesta, auditoría, `/salud` (T-03, T-08, T-09, T-11 a T-13, T-15 a T-18). Front: pantallas 0, 1, 2, 3 (detalle, sugerencia, resolución y edición), 5 a 9 (T-10, T-14, T-19, T-22, T-24, T-27), identidad visual con el logo. Compose con `db`, `ollama`, `backend`, `worker`, `login-mock` y proxy | Despliegue en el servidor con HTTPS (T-20, lo hace el equipo con `20-instalacion-servidor.md`; el ensayo completo en la PC dio `HUMO OK` con `infra/humo.py` y el runbook está en `16-runbook-servidor.md`, T-20a), verificación final (T-30) |
-| Arquitectura | Monolito modular, gateway y recuperador detrás de interfaz, cola en PostgreSQL, ADR-001 a ADR-018 | Diagramas finales y UML de secuencia en el documento (T-29) |
-| UX/UI | Pantallas 0 a 3, 5, 6 y 7 con accesibilidad verificada por axe, mensajes en lenguaje del dominio, identidad visual con contraste AA medido (docs/08) | Capturas de 6 heurísticas listas (T-28, docs/08); falta la prueba con usuario real |
-| Reflexión IA local | Medición en PC de desarrollo (ADR-003: ~33 s estimados) y en T-18 (~5 s en caliente, ~50 s en frío en CPU) | Medición en el servidor con N≥10 (en la PC, T-20a: N=10, frío 40,6 s, p95 en caliente 9,6 s, sugerencias reales de 8 a 14 s con k=3; docs/11); captura de Ollama (T-28, T-29) |
-| OWASP | Con código y tests: anonimización doble pasada, validación de citas, `require_perfil` + auditoría de accesos denegados, sesión firmada/revocable, validación de archivos, `?volver=` sin open redirect, gitleaks | Capturas de evidencia (T-28). Rate limit, cabeceras, neutralización de tokens de control y pruebas XSS/SQLi/prompt injection ya hechos (T-25) |
+| App funcionando | Todas las pantallas y el flujo completo; guía de instalación y prueba de humo | Publicar en el servidor (T-20, el equipo) y hacer público el repositorio |
+| Arquitectura | Diagrama, secuencia, tabla de tecnologías y ADR-001 a ADR-022 | — |
+| UX/UI | Seis heurísticas con capturas, accesibilidad verificada | Prueba con un usuario real |
+| Reflexión IA local | Las cuatro preguntas, con mediciones de la PC | Repetir la medición en el servidor |
+| OWASP | Ocho riesgos con su archivo en el código | — |
 
 ## Ficha técnica
 Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organización, abstract ≤ 250 palabras actualizado con lo efectivamente construido).
@@ -46,12 +45,23 @@ Reutilizar la de la Primera Entrega (nombre, integrantes y roles, dominio, organ
 ## Sección 6 · Registro de co-work
 Completar desde `14-registro-cowork.md` (herramienta, uso, evaluación crítica) + reflexión: qué hubiera tardado el triple sin IA y qué fallo grave tuvo que corregir la programadora.
 
-## Sección 7 · IA local — borrador de respuestas
-1. **Sustitución de componentes.** En AIMA no hay llamadas a la nube: generación y embeddings corren en Ollama (la clasificación está en el gateway, pero el flujo no la usa). Analizar qué haría un diseño cloud típico (GPT-4o para generar, `text-embedding-3` para vectores) y el costo evitado (~7,7 M tokens de entrada y 1,3 M de salida al mes según la Primera Entrega).
-2. **Aporte al negocio.** Datos de salud bajo Ley 25.326: operar sin internet convierte un proyecto inviable en viable; además costo marginal cero por consulta y repago del hardware estimado en < 45 días hábiles.
-3. **Transformación profesional.** Aprendizajes concretos medidos en el VPS: VRAM/RAM por modelo, cuantización Q4, efecto de `num_ctx` y `keep_alive`, latencia de carga en frío vs. en caliente, tokens/s en CPU vs. GPU.
-4. **Limitaciones.** Latencia real medida (p50/p90) frente a RNF-06; degradación de razonamiento de un 3B (6/17 respuestas con cita válida contra 16/16 y 17/17 del 7B, que en CPU tarda 4 veces más; `10-pruebas.md`); respuestas con cita real a un dato parecido (EV-19, EV-26), que obligan a que el operador lea la fuente; límite de contexto que obliga a k=3–4 fragmentos; concurrencia limitada (`OLLAMA_NUM_PARALLEL`). Mitigaciones: confianza determinística, validación de citas, timeout + modo manual.
-- [ ] Captura opcional: `ollama run qwen2.5:3b-instruct` respondiendo una pregunta sobre el SIA con un fragmento del modelo de datos.
+## Sección 7 · IA local
+Las cuatro respuestas están en la sección 7 de [`19-documento-final.md`](19-documento-final.md).
+- [ ] Captura opcional: `ollama run` respondiendo una pregunta sobre el SIA con un fragmento del modelo de datos.
 
 ## Guía visual
 Portada sin estética caricaturesca; profesionales de 40–60 años. Hay un prompt sugerido en la plantilla de la cátedra.
+
+## Guion del video (hasta 3 minutos)
+Solo datos inventados. Antes de grabar: documentos de ejemplo cargados, una sugerencia de calentamiento y sesión cerrada. La espera de la IA se corta en la edición, avisándolo en pantalla con el tiempo real.
+
+| Tiempo | Qué se ve | Qué se dice |
+|---|---|---|
+| 0:00–0:20 | Ingreso como `operador1` y bandeja | La mesa responde con normas que cambian; AIMA busca la que regía el día del problema |
+| 0:20–0:50 | Nueva consulta con un DNI inventado y fecha 10/08/2025 | Los datos personales se ocultan antes de llegar a la IA |
+| 0:50–1:30 | Sugerencia con cita, vigencia y aviso de versión actual | Todo corre en un servidor propio; cada cita se valida. Tiempo real de espera |
+| 1:30–1:50 | Corregir y registrar la respuesta | La IA propone y la persona decide |
+| 1:50–2:10 | "No se resolvió" desde la bandeja | Si no sirvió, vuelve a análisis y ese caso no alimenta sugerencias |
+| 2:10–2:30 | `referente1` aprueba un caso | Nadie aprueba lo que redactó |
+| 2:30–2:45 | IA apagada: la consulta queda guardada | La IA puede caerse; la mesa no |
+| 2:45–3:00 | Tablero y auditoría | Qué se mide y qué límites tiene |

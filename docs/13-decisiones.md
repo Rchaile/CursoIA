@@ -144,6 +144,15 @@ Formato: contexto → decisión → consecuencias. Agregar una entrada cada vez 
 - **Contexto:** la PC de desarrollo se apagó de golpe dos veces segundos después de empezar a indexar un documento, con Ollama usando todos los núcleos. La causa no está confirmada; se sospecha temperatura o fuente de alimentación.
 - **Decisión:** variable `IA_CPUS` (servicio `ollama` de Compose). `0` = sin límite, valor por defecto del repo. En la PC de desarrollo, `4` de 16 hilos. La indexación cortada se retoma con "Continuar indexación".
 - **Consecuencias:** con tope, sugerencias e indexación tardan más: hay que volver a medir `IA_TIMEOUT_S`. No reemplaza revisar el equipo.
+- **Corrección (2026-12-14, tercer corte, con el tope puesto):** `cpus` de Docker limita el **promedio**, no la cantidad de hilos: Ollama puede abrir uno por núcleo, y el equipo alterna carga máxima y reposo varias veces por segundo. Ahora `IA_CPUS` también fija `num_thread` en todas las llamadas (gateway, precarga y `verificar-ollama.sh`). Con `IA_REINICIO=no`, después de un corte la IA no se prende sola. En la PC de desarrollo, además, `OLLAMA_NUM_PARALLEL=1`.
+- **Causa:** sin confirmar. Windows registró cortes sin pantalla azul ni error de hardware, también el 21/8 y el 3/12. Un equipo sano soporta carga completa: hay que revisar temperatura, ventilación y fuente.
+
+## ADR-022 · "No se resolvió" vuelve a En análisis, sin estado nuevo
+- **Fecha:** 2026-12-14 (pedido de la desarrolladora).
+- **Contexto:** desde Respondida solo se podía cerrar. Si la respuesta no servía, no había cómo decirlo ni pedir otra sugerencia, y los dos pasos (responder y cerrar) no tenían sentido.
+- **Decisión:** Respondida tiene dos salidas: cerrar, o "No se resolvió" con motivo, que vuelve a `EN_ANALISIS`. La respuesta no se borra: queda en el historial. Sus sugerencias se descartan y el caso de conocimiento que había propuesto se da de baja, aunque ya estuviera aprobado.
+- **Motivo:** un caso que no resolvió el problema no puede servir de fuente para otras consultas.
+- **Consecuencias:** una consulta puede tener varias respuestas, pero una sola vigente (índice único parcial, migración 0007). Cerrada sigue siendo final. El tablero cuenta las que no se resolvieron a la primera.
 
 ## Pendientes de definir con la institución
 - Catálogo inicial de tipos y categorías (se usa uno propuesto).

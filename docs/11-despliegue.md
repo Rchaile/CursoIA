@@ -61,6 +61,8 @@ La lista completa, con placeholders, está en `.env.example` (fuente de verdad; 
 | `PROXIES_CONFIABLES` | `127.0.0.1/32,::1/128,172.16.0.0/12` | Redes del proxy cuyo `X-Forwarded-For` se acepta (Caddy en la red de Compose). Si la red de Compose usa otro rango (`docker network inspect aima_default`), ajustarlo; si no coincide, todos los usuarios comparten la IP de Caddy en el límite del login. Verificado en T-20a: la red quedó en `172.18.0.0/16`, dentro del default |
 | `API_DOCS_HABILITADA` | `false` | Swagger en `https://DOMINIO/api/docs` (pasa por Caddy; el backend no publica puertos). Encenderlo solo en desarrollo o para tomar la captura de la entrega (`docker compose up -d backend`), y volver a apagarlo |
 | `PROXY_HTTP_PUERTO` / `PROXY_HTTPS_PUERTO` | `80` / `443` | Puertos del host de Caddy. En la PC de desarrollo el 80 lo tiene IIS/HTTP.sys (Windows) y se usa `8080` (solo redirige a HTTPS) |
+| `IA_CPUS` | `0` | Núcleos para la IA: tope del contenedor e hilos por llamada (`num_thread`). `0` = sin límite (ADR-021) |
+| `IA_REINICIO` | `unless-stopped` | Con `no`, `ollama`, `ia-precarga` y `worker` no arrancan solos con Docker (ADR-021) |
 | `IA_PRECARGA_CADA_S` | `600` | Cada cuánto `ia-precarga` vuelve a cargar los modelos (menos que el `keep_alive` de 30 min que pide el gateway) |
 Sin vida máxima de sesión (ADR-013).
 
