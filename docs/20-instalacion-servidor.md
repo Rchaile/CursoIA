@@ -1,10 +1,10 @@
 # 20 · Guía de instalación en el servidor
 
-Para quien publica AIMA. Son pasos en orden, para un servidor **Linux (Ubuntu o Debian)**. Si algo no coincide con lo esperado, el detalle y los casos especiales están en el [runbook técnico](16-runbook-servidor.md).
+Para quien publica AIMA. Son pasos en orden, para un servidor **Debian 12 o más nuevo**. Si algo no coincide con lo esperado, el detalle y los casos especiales están en el [runbook técnico](16-runbook-servidor.md).
 
 **Tiempo estimado:** 1 a 2 horas; lo que más demora es la descarga de los modelos (unos 3 GB, u 8 GB con el modelo más grande).
 
-> **Estado de la guía (15/12/2026).** El recorrido se ensayó completo en la PC de desarrollo con la versión del 4/12; los cambios posteriores se probaron por separado. No se pudo probar lo propio del servidor: instalación de Docker en Linux, certificado público, firewall y placa de video.
+> **Estado de la guía (15/12/2026).** El recorrido se ensayó completo en la PC de desarrollo con la versión del 4/12; los cambios posteriores se probaron por separado. No se pudo probar lo propio del servidor: instalación en Debian, certificado público, firewall y placa de video.
 
 ## Antes de empezar
 | Hace falta | Mínimo | Recomendado |
@@ -21,7 +21,19 @@ Para quien publica AIMA. Son pasos en orden, para un servidor **Linux (Ubuntu o 
 2. El archivo `.env` tiene las contraseñas: no subirlo, no copiarlo en un chat ni mostrarlo en una captura.
 3. No correr `docker compose down -v`: borra la base, los documentos y los modelos.
 
-## Paso 1 · Instalar Docker
+## Paso 1 · Preparar Debian e instalar Docker
+Ver la versión, instalar los programas básicos y comprobar si ya hay un Docker:
+```bash
+grep PRETTY_NAME /etc/os-release
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git openssl nano python3
+docker compose version
+```
+**Si aparece `sudo: command not found`:** entrar como administrador con `su -`, correr `apt-get install -y sudo` y `usermod -aG sudo USUARIO` (con el usuario propio), y volver a entrar por SSH.
+
+**Si ya hay un Docker instalado**, no reinstalarlo: puede estar en uso por otro sistema. Si muestra Compose 2.24 o más nuevo, pasar al paso 2; si no, consultar con quien administra el servidor.
+
+Si el último comando dio error, no hay Docker. Instalarlo:
 ```bash
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker "$USER"
@@ -105,9 +117,9 @@ docker compose ps
 ```
 **Tiene que verse:** `db`, `ollama` y `backend` en `healthy`; `worker`, `proxy`, `login-mock` e `ia-precarga` en `Up`; `ollama-init` terminado. Solo `proxy` tiene que mostrar puertos publicados (`0.0.0.0:443->`).
 
-Si el servidor usa `ufw`, habilitar SSH **antes** de activarlo para no quedarse afuera:
+**Firewall.** Debian no trae `ufw` instalado. Si el firewall lo maneja la institución o el proveedor, pedir que abran 80 y 443 y saltear esto. Si se usa `ufw`, habilitar SSH **antes** de activarlo para no quedarse afuera (cambiar `22` si SSH usa otro puerto):
 ```bash
-sudo ufw allow OpenSSH
+sudo ufw allow 22/tcp
 sudo ufw allow 80,443/tcp
 sudo ufw enable
 ```

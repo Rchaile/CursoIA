@@ -7,7 +7,7 @@
 **No hay fecha fija de entrega:** el 2026-12-12 la desarrolladora informó que le dieron plazo y que se entrega cuando el proyecto esté terminado (antes era el 2026-12-10). La URL viva vale 30 % de la nota.
 
 - Todo se prepara y ensaya **en la PC** de la desarrolladora (Windows 11 + Docker Desktop). El 2026-12-15 la desarrolladora decidió que, si la PC no permite terminar la prueba general, esa prueba y el video se hacen en el servidor.
-- El **servidor Linux** (características desconocidas) lo instala **el equipo** con `docs/20-instalacion-servidor.md` (detalle técnico en `docs/16`). También hacen ellos la publicación del repositorio.
+- El **servidor Debian** (confirmado el 2026-12-15; versión y hardware desconocidos) lo instala **el equipo** con `docs/20-instalacion-servidor.md` (detalle técnico en `docs/16`). También hacen ellos la publicación del repositorio.
 
 **Ruta crítica restante:** T-29 (documento final) → T-20 (servidor) → T-30 (verificación final). T-31 (OCR) es **opcional** y puede quedar como trabajo futuro.
 
@@ -56,7 +56,7 @@ Tests: backend **2279 passed, 3 skipped** (2026-12-14, con Postgres temporal); f
 - **Stack:** proyecto compose `aima` (`aima-db-1`, `aima-ollama-1` con `bge-m3`, `qwen2.5:7b-instruct` (en uso) y `qwen2.5:3b-instruct`, más el perfil `app`: login-mock, backend, worker, proxy Caddy, `ia-precarga`). Hay que tener **Docker Desktop abierto**.
 - **URL local:** `https://localhost` (certificado interno de Caddy; aceptarlo en el navegador). El puerto 80 lo ocupa IIS de Windows, por eso en su `.env` `PROXY_HTTP_PUERTO=8080`.
 - **`IA_MODELO_LLM=qwen2.5:7b-instruct` e `IA_TIMEOUT_S=120`** en su `.env` local (ADR-019; en CPU las sugerencias tardan ~40 s y algunas más de un minuto). Para volver al 3B: `qwen2.5:3b-instruct` y `35`, y recrear `backend`, `worker` e `ia-precarga`. En el servidor se mide de nuevo (runbook 4.3).
-- **`IA_CPUS=4`** en su `.env`: la PC se apagó sola tres veces el 2026-12-14, la última con el tope puesto (ADR-021). También `IA_REINICIO=no` y `OLLAMA_NUM_PARALLEL=1`. **No prender Docker ni la IA, ni lanzar cargas pesadas, sin avisarle.**
+- **`IA_CPUS=4`** en su `.env`: la PC se apagó sola tres veces el 2026-12-14, la última con el tope puesto (ADR-021). También `IA_REINICIO=no` y `OLLAMA_NUM_PARALLEL=1`. El 2026-12-15 se apagó tres veces más, siempre con Docker abierto y sin prueba de carga: sus contenedores todavía tienen la configuración vieja y la IA arranca sola. La prueba general y el video pasan al servidor. **No prender Docker ni la IA, ni lanzar cargas pesadas, sin avisarle.**
 - **Hay un documento real cargado en su base:** no leerlo ni usarlo en capturas, evaluaciones, docs ni en el servidor.
 - **Usuarios de prueba:** `operador1`, `supervisor1`, `referente1`, `auditor1`, `admin1`; la contraseña es `LOGIN_MOCK_PASSWORD` del `.env` (no copiarla en docs ni en el chat).
 - **Datos cargados en `aima-db-1`:** Manual SIA v1/v2, Normativa Internación v1/v2, Guía de Errores, Planilla de Prestaciones y "Autorizaciones" indexados, y consultas sintéticas de prueba. **Los tests nunca usan `aima-db-1`**: usan un contenedor temporal.

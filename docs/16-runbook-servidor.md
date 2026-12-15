@@ -2,7 +2,7 @@
 
 > Para instalar, empezar por [20-instalacion-servidor.md](20-instalacion-servidor.md): es la versión corta y en orden. Este runbook tiene el detalle técnico y los casos especiales.
 
-Pasos exactos para dejar AIMA en un servidor Linux del que todavía no sabemos sus características. Todo lo que sigue **se ensayó el 2026-12-04 en la PC de desarrollo** (Windows 11 + Docker Desktop, T-20a), con los mismos archivos del repo. Lo único que no se pudo probar ahí es lo propio de Linux: la instalación de Docker, la GPU, `ufw` y el certificado público. Esas partes están marcadas **(sin ensayar)**.
+Pasos exactos para dejar AIMA en el servidor, que es **Debian** (confirmado el 2026-12-15); la versión y el hardware todavía no los sabemos. Todo lo que sigue **se ensayó el 2026-12-04 en la PC de desarrollo** (Windows 11 + Docker Desktop, T-20a), con los mismos archivos del repo. Lo único que no se pudo probar ahí es lo propio de Linux: la instalación de Docker, la GPU, `ufw` y el certificado público. Esas partes están marcadas **(sin ensayar)**.
 
 Convenciones: los comandos se corren **desde la raíz del repo** (`~/AIMA`) con un usuario del grupo `docker`. Nunca pegar en un chat, issue o captura el contenido de `.env`.
 
@@ -33,7 +33,7 @@ Cómo leerlo:
 | Hora | Sincronizada | Con la hora mal, las fechas de las consultas y los certificados fallan |
 
 ## 1. Docker (si falta) (sin ensayar)
-Ubuntu/Debian:
+Debian (antes, los programas básicos del paso 1 de [docs/20](20-instalacion-servidor.md)):
 ```bash
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker "$USER"      # cerrar y volver a abrir la sesión SSH
@@ -68,7 +68,7 @@ Después editar `.env` (`nano .env`) y completar:
 `LOGIN_MOCK_PASSWORD` es la contraseña de demo de **todos** los usuarios sintéticos (`operador1`, `operador2`, `supervisor1`, `referente1`, `admin1`, `auditor1`). Para dársela al profesor, leerla con `grep ^LOGIN_MOCK_PASSWORD= .env` y pasarla **solo** en el documento de entrega, nunca en el repo.
 
 ## 3. Frontend
-La SPA se sirve desde `frontend/dist` (montado en Caddy). `package.json` pide Node 20 o más nuevo y Ubuntu 24.04 trae Node 18, así que conviene compilar dentro de un contenedor. No instala nada en el servidor; se probó en T-20a y genera los mismos archivos (en Windows, sin `-u`, que en Linux evita que `dist` quede a nombre de root):
+La SPA se sirve desde `frontend/dist` (montado en Caddy). `package.json` pide Node 20 o más nuevo y Debian 12 trae Node 18, así que conviene compilar dentro de un contenedor. No instala nada en el servidor; se probó en T-20a y genera los mismos archivos (en Windows, sin `-u`, que en Linux evita que `dist` quede a nombre de root):
 ```bash
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:22.23.5-alpine \
   sh -c "npm ci --no-audit --no-fund && npm run build"
@@ -102,7 +102,7 @@ El valor que decide es el de la línea `Sugerencia para este host (CPU): IA_TIME
 ```bash
 docker compose --profile app up -d --build
 ```
-Opción B, con GPU NVIDIA (sin ensayar). Requiere el driver NVIDIA (`nvidia-smi` responde) y el NVIDIA Container Toolkit, que **no** está en los repositorios de Ubuntu: primero hay que agregar el repositorio de NVIDIA, según la guía oficial (<https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html>, sección "Installing with Apt"):
+Opción B, con GPU NVIDIA (sin ensayar). Requiere el driver NVIDIA (`nvidia-smi` responde) y el NVIDIA Container Toolkit, que **no** está en los repositorios de Debian. El driver está en el paquete `nvidia-driver`, en las secciones `contrib non-free non-free-firmware`, que hay que habilitar. Para el Toolkit, primero hay que agregar el repositorio de NVIDIA, según la guía oficial (<https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html>, sección "Installing with Apt"):
 ```bash
 curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
   | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
@@ -177,7 +177,7 @@ HSTS: la SPA manda `Strict-Transport-Security` de un año. Con un dominio propio
 ## 8. Firewall (sin ensayar; **no ejecutar sin revisar**)
 Cuidado: un `ufw enable` mal hecho corta el SSH. Antes de habilitarlo, confirmar el puerto de SSH (`sudo ss -ltnp | grep sshd`).
 ```bash
-sudo ufw allow OpenSSH          # o: sudo ufw allow <puerto-ssh>/tcp
+sudo ufw allow 22/tcp           # o el puerto que use SSH
 sudo ufw allow 80,443/tcp
 sudo ufw allow 443/udp          # HTTP/3 (Caddy publica 443/udp); opcional
 sudo ufw status verbose         # revisar que la regla de SSH esté ANTES de habilitar
