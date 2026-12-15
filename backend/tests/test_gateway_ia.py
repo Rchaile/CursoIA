@@ -171,6 +171,25 @@ async def test_generar_defaults_del_contrato(gw: GatewayIA, ollama: Ollama) -> N
     assert opciones == {"temperature": 0.1, "num_predict": 400}
 
 
+@pytest.mark.parametrize(("cpus", "hilos"), [("4", 4), ("2.5", 2), ("0.5", 1), ("0", None)])
+async def test_ia_cpus_limita_los_hilos(
+    monkeypatch: pytest.MonkeyPatch, ollama: Ollama, cpus: str, hilos: int | None
+) -> None:
+    """ADR-021: el tope del contenedor no alcanza; todas las llamadas piden la misma cantidad de hilos."""
+    monkeypatch.setenv("IA_CPUS", cpus)
+    modulo_client.get_settings.cache_clear()
+    try:
+        gw = GatewayIA(transport=httpx.MockTransport(ollama))
+    finally:
+        monkeypatch.delenv("IA_CPUS")
+        modulo_client.get_settings.cache_clear()
+    await gw.generar(MENSAJES)
+    await gw.embeddings(["texto"])
+    opciones = [json.loads(p.content).get("options", {}) for p in ollama.pedidos]
+    assert [o.get("num_thread") for o in opciones] == [hilos, hilos]
+    assert opciones[0]["num_predict"] == 400
+
+
 async def test_generar_rol_invalido(gw: GatewayIA, ollama: Ollama) -> None:
     with pytest.raises(ValueError):
         await gw.generar([{"role": "tool", "content": "x"}])  # type: ignore[list-item]

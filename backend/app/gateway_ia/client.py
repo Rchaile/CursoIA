@@ -171,6 +171,9 @@ class GatewayIA:
             abierto_s=cb_abierto_s if cb_abierto_s is not None else s.ia_cb_open_s,
             reloj=reloj,
         )
+        # El tope del contenedor solo limita el promedio: sin esto Ollama puede abrir un hilo por núcleo
+        # y el equipo pasa de la carga máxima al reposo varias veces por segundo (ADR-021).
+        self.hilos = max(1, int(s.ia_cpus)) if s.ia_cpus else None
         self._transport = transport
         self._clientes: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
             weakref.WeakKeyDictionary()
@@ -220,6 +223,8 @@ class GatewayIA:
         if not self.circuito.intentar_paso():
             registro.resultado = "circuito_abierto"
             raise IACircuitoAbierto()
+        if self.hilos is not None:
+            payload = {**payload, "options": {**payload.get("options", {}), "num_thread": self.hilos}}
         cliente = self._cliente_http()
         try:
             async with asyncio.timeout(self.timeout_s):

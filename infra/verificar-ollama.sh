@@ -10,7 +10,7 @@
 #
 # Variables: N (corridas, default 5), NUM_PREDICT (tokens de salida, default 120 - ADR-003 b),
 #            AIMA_RED (red de Docker, default aima_default).
-# Lee de .env solo IA_MODELO_LLM, IA_MODELO_EMB e IA_TIMEOUT_S (nunca secretos).
+# Lee de .env solo IA_MODELO_LLM, IA_MODELO_EMB, IA_CPUS e IA_TIMEOUT_S (nunca secretos).
 # Usa solo texto sintético; no imprime respuestas del modelo completas.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash en Windows: no reescribir rutas
@@ -25,6 +25,9 @@ EMB="${IA_MODELO_EMB:-$(leer_env IA_MODELO_EMB)}"; EMB="${EMB:-bge-m3}"
 TIMEOUT="${IA_TIMEOUT_S:-$(leer_env IA_TIMEOUT_S)}"; TIMEOUT="${TIMEOUT:-8.5}"
 N="${N:-5}"
 NUM_PREDICT="${NUM_PREDICT:-120}"
+# Mismos hilos que usa la app (ADR-021); sin esto se mediría otra cosa.
+CPUS="${IA_CPUS:-$(leer_env IA_CPUS)}"; CPUS="${CPUS:-0}"; HILOS=""
+if [ "$CPUS" != "0" ]; then H="${CPUS%%.*}"; [ "$H" = "0" ] && H=1; HILOS=",\"num_thread\":$H"; fi
 RED="${AIMA_RED:-aima_default}"
 CURL_IMG="curlimages/curl:8.11.1"
 
@@ -99,7 +102,7 @@ done
 
 # --- Embeddings ---------------------------------------------------------
 TXT_EMB="Error B-412 al cargar una autorización de práctica en el sistema SIA para el afiliado [AFILIADO_1]."
-BODY_EMB="{\"model\":\"$EMB\",\"input\":\"$TXT_EMB\"}"
+BODY_EMB="{\"model\":\"$EMB\",\"input\":\"$TXT_EMB\",\"options\":{\"temperature\":0$HILOS}}"
 
 echo
 echo "== 2. Embeddings ($EMB) - dimensión esperada 1024"
@@ -117,7 +120,7 @@ done
 
 # --- Generación ---------------------------------------------------------
 PROMPT="Sos asistente de una mesa de ayuda. Respondé en dos oraciones, sin inventar datos: ¿qué debe verificar un operador cuando el sistema SIA rechaza una autorización con el error B-412?"
-BODY_GEN="{\"model\":\"$LLM\",\"prompt\":\"$PROMPT\",\"stream\":false,\"options\":{\"temperature\":0,\"seed\":42,\"num_predict\":$NUM_PREDICT}}"
+BODY_GEN="{\"model\":\"$LLM\",\"prompt\":\"$PROMPT\",\"stream\":false,\"options\":{\"temperature\":0,\"seed\":42,\"num_predict\":$NUM_PREDICT$HILOS}}"
 
 echo
 echo "== 3. Generación corta ($LLM, hasta $NUM_PREDICT tokens)"

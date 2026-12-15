@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     ia_modelo_llm: str = "qwen2.5:3b-instruct"
     ia_modelo_emb: str = "bge-m3"
     ia_timeout_s: float = Field(default=8.5, gt=0)
+    # Mismo valor que el tope del contenedor (docker-compose): 0 = sin límite.
+    ia_cpus: float = Field(default=0, ge=0)
     ia_cb_fallos: int = Field(default=3, ge=1)
     ia_cb_open_s: int = Field(default=60, ge=1)
 

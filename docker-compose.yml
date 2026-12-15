@@ -38,7 +38,8 @@ services:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}     # evita recargar el modelo en cada consulta
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}   # consultas simultáneas por modelo
       OLLAMA_MAX_LOADED_MODELS: 2                      # LLM + embeddings a la vez
-    # Tope de procesador de la IA: sin tope, indexar o generar usa todos los núcleos a la vez. 0 = sin límite.
+    # Tope de procesador de la IA. 0 = sin límite. Limita el promedio; la cantidad de hilos la piden el
+    # gateway y la precarga con el mismo IA_CPUS (ADR-021).
     cpus: ${IA_CPUS:-0}
     volumes:
       - ollama:/root/.ollama
@@ -48,7 +49,8 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    restart: unless-stopped
+    # IA_REINICIO=no: tras un corte, Docker levanta la mesa pero no la IA (ollama, ia-precarga, worker).
+    restart: ${IA_REINICIO:-unless-stopped}
     # Sin "ports": Ollama no tiene autenticación; solo lo ven los contenedores.
     # Para probar desde el host en desarrollo: docker-compose.dev.yml (solo 127.0.0.1).
 
@@ -93,20 +95,24 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        # Mismos hilos que el gateway: si difieren, Ollama vuelve a cargar el modelo en cada cambio.
+        n=$$(printf '%s' "$$IA_CPUS" | cut -d. -f1)
+        if [ "$$IA_CPUS" = "0" ]; then hilos=""; elif [ "$$n" = "0" ]; then hilos=",\"num_thread\":1"; else hilos=",\"num_thread\":$$n"; fi
         while true; do
           curl -sS -m 300 -o /dev/null -w "precarga $${IA_MODELO_EMB}: %{http_code} %{time_total}s\n" \
             http://ollama:11434/api/embed \
-            -d "{\"model\":\"$${IA_MODELO_EMB}\",\"input\":\"precarga\",\"keep_alive\":\"30m\"}" || true
+            -d "{\"model\":\"$${IA_MODELO_EMB}\",\"input\":\"precarga\",\"keep_alive\":\"30m\",\"options\":{\"temperature\":0$${hilos}}}" || true
           curl -sS -m 300 -o /dev/null -w "precarga $${IA_MODELO_LLM}: %{http_code} %{time_total}s\n" \
             http://ollama:11434/api/generate \
-            -d "{\"model\":\"$${IA_MODELO_LLM}\",\"prompt\":\"Hola\",\"stream\":false,\"keep_alive\":\"30m\",\"options\":{\"num_predict\":1}}" || true
+            -d "{\"model\":\"$${IA_MODELO_LLM}\",\"prompt\":\"Hola\",\"stream\":false,\"keep_alive\":\"30m\",\"options\":{\"num_predict\":1$${hilos}}}" || true
           sleep "$${IA_PRECARGA_CADA_S}"
         done
     environment:
       IA_MODELO_LLM: ${IA_MODELO_LLM:-qwen2.5:3b-instruct}
       IA_MODELO_EMB: ${IA_MODELO_EMB:-bge-m3}
       IA_PRECARGA_CADA_S: ${IA_PRECARGA_CADA_S:-600}
-    restart: unless-stopped
+      IA_CPUS: "${IA_CPUS:-0}"
+    restart: ${IA_REINICIO:-unless-stopped}
 
   # ---------- Aplicación (profile "app") ----------
   login-mock:
@@ -158,7 +164,7 @@ services:
         condition: service_healthy
     volumes:
       - archivos:/data/archivos
-    restart: unless-stopped
+    restart: ${IA_REINICIO:-unless-stopped}
 
   proxy:
     profiles: ["app"]
